@@ -2285,6 +2285,7 @@ function seasonMarkEl(kind) {
     $("top").classList.toggle("in", signed);
     $("lede").textContent = signed ? t.lede_in : t.lede_out;
     $("signin").hidden = signed;
+    if (signed) dropPass();
     $("tools").hidden = !signed;
     $("signed").hidden = !signed;
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
@@ -2428,9 +2429,18 @@ function seasonMarkEl(kind) {
     hush();
     me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null; missed = false;
     render();
-    var p = $("pass"); p.value = "";
-    try { p.focus({ preventScroll: true }); } catch (e) { }
+    dropPass();
+    try { $("pass").focus({ preventScroll: true }); } catch (e) { }
   }
+  var PASS_MS = 60000, passClock = 0, passAt = 0, passWaits = false;
+  function keepPass() { clearTimeout(passClock); passAt = Date.now(); passClock = setTimeout(dropPass, PASS_MS); }
+  function dropPass() { clearTimeout(passClock); passAt = 0; passWaits = false; $("pass").value = ""; }
+  function pickPass() { if (passWaits) $("pass").select(); }
+  $("pass").addEventListener("input", function () { passWaits = false; keepPass(); });
+  $("pass").addEventListener("focus", pickPass);
+  $("pass").addEventListener("click", pickPass);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) dropPass(); });
+  window.addEventListener("pagehide", dropPass);
   function lockNow() {
     if (me) inTime(kitHubCall("lock", { token: me.token })).then(function (r) {
       if (r.status === 200 || r.status === 401 || me || notice || busy) return;
@@ -2469,20 +2479,23 @@ function seasonMarkEl(kind) {
     ev.preventDefault();
     if (busy) return;
     var p = $("pass");
+    if (passAt && Date.now() - passAt >= PASS_MS) dropPass();
     if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
     busy = true; signErr = null; render();
+    clearTimeout(passClock);
     inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
       busy = false;
       if (r.status === 200 && r.data.token) {
-        p.value = ""; notice = null;
+        dropPass(); notice = null;
         kitHubSet(KIT_HUB_ACTIVE, String(Date.now()));
         signedIn(r.data);
         return;
       }
       signErr = r.status === 0 ? "offline" : r.status === SLOW ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
-      if (r.status === 401 || r.status === 429) p.value = "";
-      p.focus();
+      if (r.status === 401 || r.status === 429) dropPass();
+      else { passWaits = true; keepPass(); }
+      p.focus(); pickPass();
     });
   });
   $("tools").addEventListener("click", function (ev) {

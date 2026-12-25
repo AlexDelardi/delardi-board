@@ -338,6 +338,102 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  const field = (page) => page.inputValue("#pass");
+  await run("home passcode left", async () => {
+    // a passcode that waits after a failed answer is for the person who typed it, not for the next one at a shared iPad: 60
+    // seconds after the last key or the failed answer the field is empty, and nothing is said about it
+    const iPad = { clock: true, touch: true, viewport: { width: 1024, height: 768 } };
+    const unlocks = (w) => w.calls.filter((c) => c.action === "unlock").length;
+    const failed = async (how, code, more) => {
+      const w = world(); w.net = { unlock: [how] };
+      const o = await open(browser, w, "", Object.assign({}, iPad, more));
+      await o.page.waitForSelector("#signin:not([hidden])");
+      await signIn(o.page, code); await wait(o.page);
+      return Object.assign(o, { w });
+    };
+    for (const how of ["abort", 500]) {
+      const { ctx, page, w, errors } = await failed(how, "boss"), says = await err(page);
+      await page.clock.fastForward(57000); await wait(page);
+      check("passcode left (" + how + "): under a minute it waits for one more press", (await field(page)) === "boss");
+      await page.clock.fastForward(5000); await wait(page);
+      check("passcode left (" + how + "): after a minute the field is empty, and nothing is said about it", (await field(page)) === "" && (await err(page)) === says && says !== "" && (await said(page)) === "", [await field(page), await err(page)]);
+      await page.tap("#signin-btn"); await wait(page);
+      check("passcode left (" + how + "): the next person's press signs nobody in", !(await vis(page, "#tools")) && (await stored(page)) === null && unlocks(w) === 1 && (await err(page)) === "Enter your passcode.", { asked: unlocks(w), says: await err(page) });
+      check("passcode left (" + how + "): no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // every key starts the minute again; so does the failed answer, however long it took
+    {
+      const { ctx, page } = await failed(500, "bos");
+      await page.clock.fastForward(50000); await page.focus("#pass"); await page.keyboard.press("End"); await page.keyboard.type("s");
+      await page.clock.fastForward(50000); await wait(page);
+      check("passcode left: a key starts the minute again", (await field(page)) === "boss", await field(page));
+      await page.clock.fastForward(11000); await wait(page);
+      check("passcode left: a minute after the last key it is gone", (await field(page)) === "", await field(page));
+      await ctx.close();
+      const w = world(); w.net = { unlock: ["hang"] };
+      const o = await open(browser, w, "", iPad); await o.page.waitForSelector("#signin:not([hidden])");
+      await o.page.fill("#pass", "boss"); await o.page.clock.fastForward(50000); await o.page.click("#signin-btn"); await wait(o.page);
+      await o.page.clock.fastForward(21000); await wait(o.page);
+      check("passcode left: typed long ago, sent now, no answer: it still waits for one more press", (await err(o.page)) === SLOW && (await field(o.page)) === "boss", [await err(o.page), await field(o.page)]);
+      await o.page.clock.fastForward(61000); await wait(o.page);
+      check("passcode left: a minute after the failed answer it is gone", (await field(o.page)) === "", await field(o.page));
+      await o.ctx.close();
+    }
+    // typed and never sent
+    {
+      const w = world(), { ctx, page } = await open(browser, w, "", iPad); await page.waitForSelector("#signin:not([hidden])");
+      await page.fill("#pass", "boss"); await page.clock.fastForward(61000); await wait(page);
+      check("passcode typed and never sent: gone after a minute too", (await field(page)) === "" && (await err(page)) === "", await field(page));
+      await ctx.close();
+    }
+    // the page is hidden (another program, the screen off) or left
+    for (const [what, go] of [["hidden", () => { for (const [k, v] of [["hidden", true], ["visibilityState", "hidden"]]) Object.defineProperty(document, k, { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); }],
+      ["left", () => { window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); }]]) {
+      const { ctx, page } = await failed("abort", "boss");
+      await page.evaluate(go);
+      check("passcode left, the page is " + what + ": the field is empty at once", (await field(page)) === "" && (await err(page)) === EN_LINE, await field(page));
+      await ctx.close();
+    }
+    // the device slept: its clock is on, no timer has run
+    {
+      const { ctx, page, w } = await failed(500, "boss");
+      await page.evaluate(() => { const now = Date.now; Date.now = () => now.call(Date) + 45 * 60000; });
+      await page.tap("#signin-btn"); await wait(page);
+      check("passcode left, the device slept: a press sends nothing", unlocks(w) === 1 && !(await vis(page, "#tools")) && (await field(page)) === "" && (await err(page)) === "Enter your passcode.", { asked: unlocks(w), says: await err(page) });
+      await ctx.close();
+    }
+    // another tab signed in: this one keeps no passcode behind its tiles
+    {
+      const { ctx, page } = await failed(500, "boss");
+      const two = await ctx.newPage(); await two.goto(BASE + "?season=off"); await two.waitForSelector("#signin:not([hidden])");
+      await signIn(two, "rep"); await page.waitForSelector("#tools:not([hidden])");
+      check("passcode left, signed in from another tab: the field behind the tiles is empty", (await field(page)) === "", await field(page));
+      await ctx.close();
+    }
+  });
+  await run("home passcode replaced", async () => {
+    // coming back to a passcode that waits selects it, so that the next person's typing replaces it
+    const pc = {};
+    for (const [how, come] of [["still in the field", async () => {}], ["by the keyboard", async (page) => { await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab"); }],
+      ["by a click", async (page) => { await page.click("#lede"); await page.click("#pass"); }], ["by a tap", async (page) => { await page.tap("#lede"); await page.tap("#pass"); }]]) {
+      const w = world(); w.net = { unlock: ["abort"] };
+      const { ctx, page } = await open(browser, w, "", how === "by a tap" ? { touch: true, viewport: { width: 768, height: 1024 } } : pc);
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss"); await wait(page);
+      await come(page); await page.keyboard.type("rep");
+      check("a passcode that waits, the focus " + how + ": typing replaces it", (await field(page)) === "rep", await field(page));
+      await ctx.close();
+    }
+    // a half-typed one that was never sent is the same person's: a change of language in between, and they type on
+    const w = world(), { ctx, page } = await open(browser, w, "");
+    await page.waitForSelector("#signin:not([hidden])");
+    await page.click("#pass"); await page.keyboard.type("re");
+    await page.click('.kit-head button[lang="ru"]'); await page.click("#pass"); await page.keyboard.press("End"); await page.keyboard.type("p");
+    check("a half-typed passcode survives a change of language and is typed on", (await field(page)) === "rep", await field(page));
+    await ctx.close();
+  });
+
   const online = (page) => page.evaluate(() => { window.dispatchEvent(new Event("online")); });
   await run("home line back", async () => {
     for (const [how, text] of [["abort", EN_LINE], [500, EN_SERVER]]) {

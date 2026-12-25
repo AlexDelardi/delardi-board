@@ -271,6 +271,7 @@
     $("top").classList.toggle("in", signed);
     $("lede").textContent = signed ? t.lede_in : t.lede_out;
     $("signin").hidden = signed;
+    if (signed) dropPass();                                      // signed in from another tab: nothing waits behind the tiles
     $("tools").hidden = !signed;
     $("signed").hidden = !signed;
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
@@ -427,9 +428,21 @@
     hush();
     me = null; unread = 0; busy = false; signErr = null; notice = why || null; trouble = null; missed = false;
     render();
-    var p = $("pass"); p.value = "";
-    try { p.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    dropPass();
+    try { $("pass").focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
+  // A passcode in the field is for the person who typed it, not for the next one at a shared iPad: 60 seconds after the last
+  // key or a failed answer it is taken out, and at once when the page is hidden or left. Nothing is said about it. passWaits:
+  // it stayed after a failed answer; then coming back to the field selects it, so that typing replaces it.
+  var PASS_MS = 60000, passClock = 0, passAt = 0, passWaits = false;
+  function keepPass() { clearTimeout(passClock); passAt = Date.now(); passClock = setTimeout(dropPass, PASS_MS); }
+  function dropPass() { clearTimeout(passClock); passAt = 0; passWaits = false; $("pass").value = ""; }
+  function pickPass() { if (passWaits) $("pass").select(); }
+  $("pass").addEventListener("input", function () { passWaits = false; keepPass(); });
+  $("pass").addEventListener("focus", pickPass);
+  $("pass").addEventListener("click", pickPass);                 // a tap puts the caret in after the focus
+  document.addEventListener("visibilitychange", function () { if (document.hidden) dropPass(); });
+  window.addEventListener("pagehide", dropPass);
   // Lock, from the bar or the menu: the session ends here and on the server. When the server did not hear it, it ends the
   // session itself after 30 minutes without use, and the sign-in card says so.
   function lockNow() {
@@ -474,21 +487,24 @@
     ev.preventDefault();
     if (busy) return;
     var p = $("pass");
+    if (passAt && Date.now() - passAt >= PASS_MS) dropPass();    // the device slept, so the clock above has not run
     if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
     busy = true; signErr = null; render();
+    clearTimeout(passClock);                                     // the minute starts again with the answer
     // A yes that comes too late is not followed. The session it opened is ended, so that nobody is left half signed in.
     inTime(unlockWith(p.value), function (r) { if (r.status === 200 && r.data.token) kitHubCall("lock", { token: r.data.token }); }).then(function (r) {
       busy = false;
       if (r.status === 200 && r.data.token) {
-        p.value = ""; notice = null;
+        dropPass(); notice = null;
         kitHubSet(KIT_HUB_ACTIVE, String(Date.now()));
         signedIn(r.data);
         return;
       }
       signErr = r.status === 0 ? "offline" : r.status === SLOW ? "slow" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
-      if (r.status === 401 || r.status === 429) p.value = "";     // refused; when only the line or the server failed the passcode stays, and one press tries again
-      p.focus();
+      if (r.status === 401 || r.status === 429) dropPass();       // refused; when only the line or the server failed the passcode stays, and one press tries again
+      else { passWaits = true; keepPass(); }
+      p.focus(); pickPass();
     });
   });
   // A greyed tile says why and goes nowhere: no access, or a tool still to come.
