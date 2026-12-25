@@ -189,6 +189,8 @@ const API_COCKPIT = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-c
 async function call(action, payload = {}) {
   const body = { action, ...payload };
   if (S.session) body.token = S.session.token;
+  // asked by a start that has failed since: whether this one is answered says nothing about the line any more (start)
+  const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
   let res;
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
@@ -196,14 +198,15 @@ async function call(action, payload = {}) {
     });
   } catch (e) {
     // No answer at all: the connection, not the request. Said once, on the banner.
-    netDown();
+    if (!late()) netDown();
     const err = new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
     err.status = 0;
     throw err;
   }
-  netUp();
+  if (!late()) netUp();
   let data = {};
   try { data = await res.json(); } catch (e) { /* empty body */ }
+  if (!res.ok && !data) data = {};
   if (!res.ok) {
     // A failed session locks the page. A refused write does not: the person
     // is still signed in and can keep reading.
@@ -216,16 +219,19 @@ async function call(action, payload = {}) {
   }
   return data;
 }
+const isList = (d) => !!d && Array.isArray(d.rows);
 // What the page opens with. live(): still the start that asked, nothing is kept otherwise (start).
 async function loadAll(live) {
   const [ref, stats, list] = await Promise.all([
     call("reference"), call("stats"), call("clients", listParams()),
   ]);
   if (!live()) return;
+  // a 200 that is not the service's answer: nothing is opened on it
+  if (!ref || !Array.isArray(ref.sales_reps) || !stats || typeof stats.clients !== "number" || !isList(list)) throw START_SLOW;
   S.ref = ref; S.stats = stats;                    // myClientsDefault reads whose clients these are; chosen already where a start failed after it
   const rows = myClientsDefault() || S.f.quick === "mine" ? await call("clients", listParams()) : list;
   if (!live()) return;
-  if (!Array.isArray(rows.rows)) throw START_SLOW;                 // a 200 that is not the service's answer
+  if (!isList(rows)) throw START_SLOW;
   S.rows = rows.rows; S.total = rows.total || 0; S.error = null;
 }
 // After a write: the counts and the list move, quietly, behind the open card.
@@ -736,7 +742,8 @@ function lockNow() {
    client the address names. Refused (401, or 403: no right to Clients): call() has locked, and the home page takes over.
    Anything else (no line, an error of the service, no answer in 20 seconds, an answer that is not one) says nothing about
    the person: they stay signed in, and the page says why and offers Try again under the bar, with the menu and Lock in
-   reach (startPage). Without a line it opens by itself when the line is back (netUp, idle.js). */
+   reach (startPage). Without a line it opens by itself when the browser says that the line is back (idle.js): an answer that
+   comes after the start has failed changes nothing (call). */
 const startPage = () => S.locked && !!S.session && (!!S.startErr || S.startBusy);
 const START_SLOW = { status: 0, slow: true };
 // 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it. An answer after that is not taken.

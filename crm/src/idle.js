@@ -75,14 +75,15 @@ function renderNet() {
   document.body.classList.toggle("offline", on);
 }
 function netDown() { if (!S.offline) { S.offline = true; renderNet(); } }
+// An answer came. Of a start that has failed it never is one (call, app.js): what still comes in after it changes nothing.
 function netUp() {
   if (!S.offline) return;
   S.offline = false; renderNet();
-  if (S.locked && starting) return;                // an answer to the start itself: it says how it went
+  if (S.locked) return;                            // an answer to the start itself: it says how it went
   toast(tr("Connection is back."));
-  if (S.locked) { if (S.session) start(); return; }                // it could not open without a line: now it can
   quietRefresh();
 }
 window.addEventListener("offline", netDown);
-window.addEventListener("online", netUp);
+// The browser says that the line is back. The one thing that starts a tool again that could not open: once each time it is said.
+window.addEventListener("online", () => { if (startPage() && S.startErr && S.offline) start(); else netUp(); });
 if (navigator.onLine === false) S.offline = true;
