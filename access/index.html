@@ -421,11 +421,11 @@ button.cell.row:hover { background: var(--card); }
 .dev-here .tag { border-color: var(--sky); }
 .dev-first .btn { flex: none; padding: 0 12px; }
 .dev-first.is-open { flex-wrap: wrap; }
-.dev-input { flex: 1 1 180px; width: 180px; min-width: 0; }
-.dev-first.is-open .dev-input { max-width: calc(100% - 60px); }
+.dev-form { display: flex; flex: 1 1 140px; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.dev-input { flex: 1 1 140px; width: 140px; min-width: 0; max-width: 420px; }
 .dev-do { display: flex; flex: none; gap: 8px; }
 .dev-first.is-open .dev-here { flex: 1 0 100%; }
-.tbl.devices :is(th, td) { padding-left: 8px; padding-right: 8px; }
+.tbl.devices tr > :is(th, td, [scope]) { padding-left: 8px; padding-right: 8px; }
 .tbl.devices td { overflow-wrap: anywhere; }
 .tbl.devices :is(thead, tbody) th { overflow-wrap: normal; }
 .tbl.devices tr > :where(:first-child) { width: 32%; min-width: 260px; }
@@ -439,16 +439,15 @@ button.cell.row:hover { background: var(--card); }
     .tbl.devices tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 16px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
     .tbl.devices tbody tr:hover { background: none; }
     .tbl.devices tbody tr:nth-child(even):hover { background: var(--card); }
-    .tbl.devices tbody tr > * { display: flex; flex-direction: column; width: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .tbl.devices tbody tr > :is(th, td, [scope]) { display: flex; flex-direction: column; width: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
     .tbl.devices tbody tr > :is(th, .act) { grid-column: 1 / -1; }
     .tbl.devices td:not(.act)::before { content: attr(data-label); color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-    .tbl.devices td.act { flex-direction: row; }
+    .tbl.devices tbody tr > td.act { flex-direction: row; }
     .dev-forget { min-width: 120px; }
     .dev-name { font: normal 17px/1.35 var(--serif); }
-    .dev-names { flex: 0 1 auto; }
-    .dev-input { flex: 1 1 200px; max-width: 420px; }
   }
 }
+@container kit-frame (min-width: 1300px) { .tbl.devices td > span { white-space: nowrap; } }
 @media print {
   .tbl.devices .act { display: none; }
   .tbl.devices tr > :where(:first-child) { width: 28%; min-width: 0; }
@@ -3444,12 +3443,12 @@ function nameCell(d) {
   const here = isMine(d) ? el("span", { class: "dev-here" }, el("span", { class: "tag info", text: tr("This device") })) : null;
   if (open || held) {
     return el("div", { class: "dev-first is-open", onkeydown: (e) => { if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dropName(d); } } },
-      num, el("input", { type: "text", class: "dev-input", id: open ? "dev-input" : null, maxlength: "40", value: open ? st.typed : save.o.typed, disabled: held ? true : null, autocomplete: "off", "aria-label": tr("Name this device"),
+      num, el("span", { class: "dev-form" }, el("input", { type: "text", class: "dev-input", id: open ? "dev-input" : null, maxlength: "40", value: open ? st.typed : save.o.typed, disabled: held ? true : null, autocomplete: "off", "aria-label": tr("Name this device"),
         oninput: (e) => { st.typed = e.target.value; },
         onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveName(d); } } }),
       el("span", { class: "dev-do" },
         el("button", { type: "button", class: "btn primary dev-save", disabled: held ? true : null, onclick: () => saveName(d), text: tr(held ? "Saving…" : "Save") }),
-        el("button", { type: "button", class: "btn dev-cancel", disabled: held ? true : null, onclick: () => dropName(d), text: tr("Cancel") })), here);
+        el("button", { type: "button", class: "btn dev-cancel", disabled: held ? true : null, onclick: () => dropName(d), text: tr("Cancel") }))), here);
   }
   if (save && save.unsure) return el("div", { class: "dev-first" }, num, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"));
   return el("div", { class: "dev-first" },
@@ -3457,7 +3456,7 @@ function nameCell(d) {
       el("span", { class: "dev-name" + (blank(d.name) ? " none" : ""), onclick: () => editName(d), text: blank(d.name) ? tr("Not named") : d.name })), here),
     el("button", { type: "button", class: "btn dev-edit", disabled: save ? true : null, onclick: () => editName(d), "aria-label": tr("Edit") + ": " + deviceNamed(d), text: tr("Edit") }));
 }
-const whenCell = (iso) => (blank(iso) ? "—" : [el("span", { class: "num", text: fmtDate(iso) + "," }), " ", el("span", { class: "num", text: fmtTime(iso) })]);
+const whenCell = (iso) => (blank(iso) ? "—" : el("span", {}, el("span", { class: "num", text: fmtDate(iso) + "," }), " ", el("span", { class: "num", text: fmtTime(iso) })));
 function renderDevices() {
   const st = S.devices, sec = screenBox("devices", tr("Devices"), "devices");
   sec.addEventListener("click", (e) => { if (e.target.id === "refresh" && deviceDirty()) { e.stopPropagation(); nameMayGo().then((ok) => { if (ok) askAgain(); }); } }, true);

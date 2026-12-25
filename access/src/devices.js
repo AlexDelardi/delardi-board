@@ -99,12 +99,12 @@ function nameCell(d) {
   const here = isMine(d) ? el("span", { class: "dev-here" }, el("span", { class: "tag info", text: tr("This device") })) : null;
   if (open || held) {
     return el("div", { class: "dev-first is-open", onkeydown: (e) => { if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dropName(d); } } },
-      num, el("input", { type: "text", class: "dev-input", id: open ? "dev-input" : null, maxlength: "40", value: open ? st.typed : save.o.typed, disabled: held ? true : null, autocomplete: "off", "aria-label": tr("Name this device"),
+      num, el("span", { class: "dev-form" }, el("input", { type: "text", class: "dev-input", id: open ? "dev-input" : null, maxlength: "40", value: open ? st.typed : save.o.typed, disabled: held ? true : null, autocomplete: "off", "aria-label": tr("Name this device"),
         oninput: (e) => { st.typed = e.target.value; },
         onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveName(d); } } }),
       el("span", { class: "dev-do" },
         el("button", { type: "button", class: "btn primary dev-save", disabled: held ? true : null, onclick: () => saveName(d), text: tr(held ? "Saving…" : "Save") }),
-        el("button", { type: "button", class: "btn dev-cancel", disabled: held ? true : null, onclick: () => dropName(d), text: tr("Cancel") })), here);
+        el("button", { type: "button", class: "btn dev-cancel", disabled: held ? true : null, onclick: () => dropName(d), text: tr("Cancel") }))), here);
   }
   if (save && save.unsure) return el("div", { class: "dev-first" }, num, el("span", { class: "tag line" }, "?\u00a0", tr("Not known")), againBtn("devices"));
   return el("div", { class: "dev-first" },
@@ -113,7 +113,7 @@ function nameCell(d) {
     el("button", { type: "button", class: "btn dev-edit", disabled: save ? true : null, onclick: () => editName(d), "aria-label": tr("Edit") + ": " + deviceNamed(d), text: tr("Edit") }));
 }
 // A date and its time: each stays whole, the time may stand under the date.
-const whenCell = (iso) => (blank(iso) ? "—" : [el("span", { class: "num", text: fmtDate(iso) + "," }), " ", el("span", { class: "num", text: fmtTime(iso) })]);
+const whenCell = (iso) => (blank(iso) ? "—" : el("span", {}, el("span", { class: "num", text: fmtDate(iso) + "," }), " ", el("span", { class: "num", text: fmtTime(iso) })));
 function renderDevices() {
   const st = S.devices, sec = screenBox("devices", tr("Devices"), "devices");
   // "Refresh" asks as a way out does; the reading itself would leave the field alone
