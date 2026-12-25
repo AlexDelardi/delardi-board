@@ -12,7 +12,7 @@ Object.assign(RU, {
   "{m} so far, against the whole month last year": "{m} ещё идёт, сравнение с целым месяцем прошлого года",
   "Against plan, planned months": "К плану, месяцы с планом", "plan to date {v}": "план на сегодня: {v}", "sales of those months {v}": "продажи этих месяцев: {v}", "plan of the year {v}": "план на год: {v}",
   "{m} counts with its whole plan": "{m}: план учтён за весь месяц", "{m} has no plan": "Нет плана: {m}", "{m} have no plan": "Нет плана: {m}",
-  "{no}, so the plan line ends with {m}.": "{no}. Последний месяц на линии плана: {m}.", "{no}, so there is no plan line.": "{no}. Поэтому линии плана нет.",
+  "{no}, so the plan line stays level there.": "{no}. Линия плана в это время не растёт.", "{no}, so the plan line ends with {m}.": "{no}. Последний месяц на линии плана: {m}.", "{no}, so there is no plan line.": "{no}. Поэтому линии плана нет.",
   "No plan typed in for this year.": "На этот год план не введён.", "No sales in the same months last year.": "В те же месяцы прошлого года продаж не было.", "No sales on file for last year.": "За прошлый год продаж в базе нет.",
   "No sales yet in {y}.": "В {y} году продаж пока нет.",
   "Net sales by month, this year and last": "Чистые продажи по месяцам, этот год и прошлый", "Cumulative net sales": "Чистые продажи накопительно",
@@ -74,13 +74,15 @@ function renderYear(main) {
   const base = (m) => ({ key: m.key, label: monthName(m.key, true).split(" ")[0], name: monthName(m.key), open: m.state === "running" });
   const both = { main: tr("This year"), second: tr("Last year"), open: ms.some((m) => m.state === "running") ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null };
   const bars = (id, title, now, last, more) => barChart(Object.assign({ id, title: tr(title), rows: ms.map((m) => Object.assign(base(m), { v: m[now], v2: m[last], more: id === "yr-chart-net" && m.plan !== null ? [[tr("Plan"), fmtMoney(m.plan)]] : [] })) }, both, more));
-  // cumulative: this year as far as it counts, last year from its first month on file, the plan while every month has one
+  /* cumulative: this year as far as it counts, last year from its first month on file, the plan from January to the last month
+     that has one. A month between without a plan adds nothing, and the words under the title name it. */
   let sum = 0, sumLy = 0, sumPlan = 0;
-  const gap = ms.findIndex((m) => m.plan === null), cum = ms.map((m, i) => ({
-    now: m.inside && m.net !== null ? (sum += m.net) : null, last: m.lyNet !== null ? (sumLy += m.lyNet) : null, plan: gap < 0 || i < gap ? (sumPlan += m.plan) : null }));
-  const gapWords = gap < 0 || ms.every((m) => m.plan === null) ? null
-    : tr(gap ? "{no}, so the plan line ends with {m}." : "{no}, so there is no plan line.", { no: noPlanWords(ms.filter((m) => m.plan === null).map((m) => m.key)), m: gap ? monthLow(ms[gap - 1].key) : "" });
-  const lines = [["main", "This year", "now"], ["second", "Last year", "last"]].concat(gap ? [["plan", "Plan", "plan"]] : []).filter(([, , k]) => cum.some((x) => x[k] !== null));
+  const bare = ms.map((m, i) => (m.plan === null ? i : -1)).filter((i) => i >= 0), planEnd = ms[0].plan === null ? -1 : ms.reduce((a, m, i) => (m.plan === null ? a : i), -1), cum = ms.map((m, i) => ({
+    now: m.inside && m.net !== null ? (sum += m.net) : null, last: m.lyNet !== null ? (sumLy += m.lyNet) : null, plan: i <= planEnd ? (sumPlan += m.plan || 0) : null }));
+  const gapSay = (text, list) => (list.length ? tr(text, { no: noPlanWords(list.map((i) => ms[i].key)), m: planEnd < 0 ? "" : monthLow(ms[planEnd].key) }) : null);
+  const gapWords = bare.length === ms.length ? null : planEnd < 0 ? gapSay("{no}, so there is no plan line.", bare)
+    : [gapSay("{no}, so the plan line stays level there.", bare.filter((i) => i < planEnd)), gapSay("{no}, so the plan line ends with {m}.", bare.filter((i) => i > planEnd))].filter(Boolean).join(" ") || null;
+  const lines = [["main", "This year", "now"], ["second", "Last year", "last"]].concat(planEnd < 0 ? [] : [["plan", "Plan", "plan"]]).filter(([, , k]) => cum.some((x) => x[k] !== null));
   const cumChart = valuesUnder(lineChart({ id: "yr-chart-cum", title: tr("Cumulative net sales"), sub: gapWords, money: true, rows: ms.map(base), series: lines.map(([kind, name, k]) => ({ kind, name: tr(name), values: cum.map((x) => x[k]) })) }), "yr-chart-cum",
     kitTable({ cls: "yr-cum", fold: 425, cols: [{ label: tr("Month") }].concat(lines.map(([, name]) => ({ label: tr(name), r: true }))), rows: ms.map((m, i) => ({ attrs: { "data-key": m.key }, cells: [monthName(m.key, true)].concat(lines.map(([, , k]) => fmtAmt(cum[i][k]))) })) }));
   sec.append(bars("yr-chart-net", "Net sales by month, this year and last", "net", "lyNet", { money: true }),

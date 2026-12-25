@@ -172,7 +172,8 @@ module.exports = Object.assign(async (run, browser) => {
     await o.ctx.close();
   });
 
-  // The plan line stops where a month has no plan: going on without it, it would lie too low (P20).
+  // A month without a plan between planned ones adds nothing: the plan line passes it level and goes on (Alex, 25 Dec 2026). It ends
+  // with the last month planned, and there is none where the year itself begins without a plan.
   await run("year: months without a plan", async () => {
     const plans = (list) => (d) => { let td = 0, sold = 0; d.months.forEach((m, i) => { m.plan = list.includes(i + 1) ? 100000000 : null; if (m.plan && i < 10) { td += m.plan; sold += m.net; } }); d.plan = { to_date: td || null, full: list.length ? list.length * 1e8 : null, net_planned_months: td ? sold : null, attainment: td ? sold / td : null }; return d; };
     const at = async (list, lang) => { const o = await setup(browser, { width: 1280, height: 800 }, { hash: "#/year", patch: { year: plans(list) } }); await o.page.waitForSelector("#yr-chart-cum"); if (lang) await chooseLang(o.page, lang);
@@ -181,9 +182,13 @@ module.exports = Object.assign(async (run, browser) => {
       await o.ctx.close(); return r; };
     const all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
     const sep = await at(all.filter((m) => m !== 9));
-    check("plan: September without one ends the line in August and is named, on the card too", sep.n === 8 && /September has no plan, so the plan line ends with August\./.test(sep.head) && /September has no plan/.test(sep.card) && sep.values[7] === "800 000 000" && sep.values.slice(8).join("") === "————", JSON.stringify(sep));
+    check("plan: September without one is passed level, October to December go on, and it is named, on the card too", sep.n === 12 && /September has no plan, so the plan line stays level there\./.test(sep.head) && !/ends with/.test(sep.head) && /September has no plan/.test(sep.card)
+      && sep.values.slice(7).join("|") === "800 000 000|800 000 000|900 000 000|1 000 000 000|1 100 000 000", JSON.stringify(sep));
     const ru = await at(all.filter((m) => m !== 9 && m !== 11 && m !== 12), "ru");
-    check("plan: in Russian, months in small letters, one after another as a range", /Нет плана: сентябрь, ноябрь – декабрь\. Последний месяц на линии плана: август\./.test(ru.head) && /Нет плана: сентябрь(?!,)/.test(ru.card), JSON.stringify(ru));
+    check("plan: in Russian, months in small letters, one after another as a range", /Нет плана: сентябрь\. Линия плана в это время не растёт\. Нет плана: ноябрь – декабрь\. Последний месяц на линии плана: октябрь\./.test(ru.head) && ru.n === 10 && /Нет плана: сентябрь(?!,)/.test(ru.card), JSON.stringify(ru));
+    const two = await at([1, 2, 5, 6, 7, 9]);
+    check("plan: two gaps and an open end: both are named, the line ends with the last month planned", two.n === 9 && /March to April, August have no plan, so the plan line stays level there\. October to December have no plan, so the plan line ends with September\./.test(two.head)
+      && two.values.slice(1, 5).join("|") === "200 000 000|200 000 000|200 000 000|300 000 000" && two.values.slice(9).join("") === "———", JSON.stringify(two));
     const late = await at([10, 11, 12]);
     check("plan: only the last months planned gives no line, and says why", late.n === 0 && !/Plan/.test(late.legend) && /January to September have no plan, so there is no plan line\./.test(late.head), JSON.stringify(late));
     const none = await at([]);
