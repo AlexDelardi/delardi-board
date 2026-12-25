@@ -135,12 +135,13 @@ function rebase(base, mine, now, sent, ticks) {
 }
 // What a save has to send, and the fields both have changed. picked: how the question about a field was answered, and for which
 // value of theirs: a field → { theirs, mine: true or false }. When theirs has changed again it is asked again.
+// A name goes out plain: the service takes blanks off its ends, not a tab or a hard space that came with it from a table.
 function meet(base, mine, now, picked) {
   const out = {}, clash = [];
   for (const [k] of FIELDS) {
     const m = plain(mine[k]), n = plain(now[k]), said = picked.get(k), answered = !!said && said.theirs === n;
     if (m === plain(base[k]) || m === n) continue;
-    if (n === plain(base[k]) || (answered && said.mine)) out[k] = mine[k];
+    if (n === plain(base[k]) || (answered && said.mine)) out[k] = k === "owner" || k === "helper" ? m : mine[k];
     else if (!answered) clash.push(k);
   }
   const clients = mergeClients(base.clients, mine.clients, now.clients), steps = mergeSteps(base.checklist, mine.checklist, now.checklist);

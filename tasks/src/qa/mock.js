@@ -76,7 +76,7 @@ function session(token) {
   return u;
 }
 const seesSensitive = (u) => !!(u && u.sensitive && u.backoffice);          // the rule of tsk_me
-const namedSees = (name) => Object.values(PASSCODES).some((u) => u.name.toLowerCase() === name.trim().toLowerCase() && seesSensitive(u));          // "With" is text (tsk_save)
+const namedSees = (name) => Object.values(PASSCODES).some((u) => u.name.toLowerCase() === String(kept(name)).toLowerCase() && seesSensitive(u));          // "With" is text (tsk_save: btrim takes blanks off, not a tab or a hard space)
 const canSee = (u, t) => !!u[ribbonOf(t.scope_id)] && (!t.sensitive || u.sensitive);
 function out(u, t) {
   return Object.assign({}, t, { ribbon: ribbonOf(t.scope_id),
