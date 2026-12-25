@@ -378,8 +378,9 @@ function attrsOf(m, first) {
       motif_story_en: a("A made-up story about light."), motif_story_ru: a("Выдуманная история о свете."),
       brand_icon: a("yes"), occasion: a("everyday, gift"), total_weight_g: a("5.1", "conflict"),
       extra: { ...a("Polished by hand in the workshop."), ru: "Отполировано вручную в мастерской." } });
-    // Stones follow stone_keys: a stoneless piece has no stone attributes.
+    // Stones follow stone_keys: a stoneless piece has no stone but the word "none".
     if ((m.stone_keys || []).length) Object.assign(out, { stones: a("diamonds"), total_stone_carat: a("0.55"), setting: a("pavé", "unconfirmed") });
+    else out.stones = a("none");   // as the database may say it: still a piece with no stones
   } else if (m.category === "watch") {
     Object.assign(out, { case_material: a("titanium"), case_diameter_mm: a(m.case_mm), movement_type: a(m.movement), water_resistance_m: a("100"), dial_colour_finish: a("blue sunburst") });
   } else {
