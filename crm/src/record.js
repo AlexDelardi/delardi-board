@@ -1,7 +1,7 @@
 /* ===========================================================================
    A client's page: opening and closing it, its head, tabs and foot, and what is on Details, in "Full record" and on
    History: the record's state, the fields, a merge, the owner, the contact preferences, the questionnaire, notes and events.
-   The Overview is in overview.js, the purchases in purchases.js, phones, contacts and personal data in personal.js. A
+   The Overview is in overview.js, the purchases in purchases.js, the reservations in reservations.js, phones, contacts and personal data in personal.js. A
    save, and what a form needs for one, is in app.js; a phone shows the forms in a panel (sheet.js).
    ========================================================================= */
 Object.assign(RU, {
@@ -138,7 +138,7 @@ function syncCardPage() {
 }
 
 /* ---------------------------------------------------- its tabs and its foot */
-const CARD_TABS = [["overview", "Overview"], ["purchases", "Purchases"], ["cleanup", "Details"], ["history", "History"]];   // "cleanup" keeps its key: remembered tabs still open
+const CARD_TABS = [["overview", "Overview"], ["purchases", "Purchases"], ["reservations", "Reservations"], ["cleanup", "Details"], ["history", "History"]];   // "cleanup" keeps its key: remembered tabs still open
 function defaultCardTab() {
   const t = pref("crm_card_tab");
   if (CARD_TABS.some((x) => x[0] === t)) return t;
@@ -162,20 +162,23 @@ function setCardTabNow(t, focus) {
   cardToTabs();
   if (focus !== false) { const tab = $('#drawer .card-tab[data-tab="' + t + '"]'); if (tab) tab.focus({ preventScroll: true }); }
 }
+// A service from before the reservations gives none: no tab, and the Overview for whoever would open on it.
+const cardTabsOf = (data) => CARD_TABS.filter((x) => x[0] !== "reservations" || reservedOf(data));
 function cardTabs(data) {
+  const tabs = cardTabsOf(data);
   const c = data && data.client;
   const lines = data ? (data.transactions || []).length : 0;
-  return el("div", { class: "kit-tabs card-tabs", role: "tablist", "aria-label": tr("Card sections") }, CARD_TABS.map(([k, label]) => {
+  return el("div", { class: "kit-tabs card-tabs", role: "tablist", "aria-label": tr("Card sections") }, tabs.map(([k, label]) => {
     const on = S.cardTab === k;
-    const badge = k === "purchases" && lines ? lines : null;
+    const badge = (k === "purchases" ? lines : k === "reservations" ? reservedNow(data).length : 0) || null;
     return el("button", { type: "button", role: "tab", class: "kit-tab card-tab", "data-tab": k, "aria-selected": on ? "true" : "false", "aria-current": on ? "page" : null,
       tabindex: on ? "0" : "-1", "aria-controls": "card-panel",
       onclick: () => setCardTab(k),
       onkeydown: (e) => {
-        const i = CARD_TABS.findIndex((x) => x[0] === k);
+        const i = tabs.findIndex((x) => x[0] === k);
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
-          const n = CARD_TABS[(i + (e.key === "ArrowRight" ? 1 : CARD_TABS.length - 1)) % CARD_TABS.length][0];
+          const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length][0];
           setCardTab(n);
         }
       } }, [el("span", { class: "tl", "data-bold": tr(label), text: tr(label) }), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
@@ -261,12 +264,14 @@ function sectionReview(data) {
   }
   // A record with purchases cannot be deleted (the database refuses it, 3.4-3): the page does not offer it, says why,
   // and points to the merge below or to setting it aside (only the merge once it is already set aside).
-  const bought = (data.transactions || []).length > 0;
+  // Nor one with a piece reserved for it now.
+  const bought = (data.transactions || []).length > 0, held = !bought && reservedNow(data).length > 0;
   const btns = [];
   if (c.record_state === "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "restore", disabled: S.busy ? true : null,
     onclick: () => act("set_state", { state: "open" }, tr("Restored.")), text: tr("Restore") }));
-  if (bought) {
-    kids.push(el("p", { class: "summary-line no-delete", text: c.record_state === "parked"
+  if (bought || held) {
+    kids.push(el("p", { class: "summary-line no-delete", text: held ? tr("A piece is reserved for this client, so the record cannot be deleted. Put the piece back in stock first.")
+      : c.record_state === "parked"
       ? tr("This client has purchases, so the record cannot be deleted. Merge it into the right record.")
       : tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
     if (c.record_state !== "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
@@ -754,7 +759,7 @@ function cardOldLine() {
 function renderDrawer() {
   const d = $("#drawer");
   if (!S.cardId) return;
-  if (!S.cardTab) S.cardTab = defaultCardTab();
+  if (!S.cardTab || (S.card && !cardTabsOf(S.card).some((x) => x[0] === S.cardTab))) S.cardTab = S.cardTab ? "overview" : defaultCardTab();
   // the page scrolls with the window: a redraw of the same tab keeps the place
   const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
   // the same page and form drawn again: the cursor stays, and a phone's panel stays scrolled
@@ -786,6 +791,7 @@ function renderDrawer() {
     body.append(...[cardOldLine(), band].filter(Boolean));      // on every tab, whatever else the record is
     if (t === "overview") body.append(...sectionOverview(data));        // overview.js
     else if (t === "purchases") body.append(...sectionPurchasesFloor(data), ...[sectionMissed(data)].filter(Boolean));
+    else if (t === "reservations") body.append(...sectionReservations(data));      // reservations.js
     else if (t === "cleanup") {
       // what the record is comes first when that is the news (closed, set aside), else after the details
       const rec = sectionReview(data), news = c.record_state === "parked" || recordClosed(c), side = [news ? null : rec, sectionDuplicates(data)].filter(Boolean);

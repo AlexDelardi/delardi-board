@@ -95,6 +95,9 @@ function world(js) {
       if (u.searchParams.get("active") === "is.true") rows = rows.filter((r) => r.active === true);
       return res(200, rows);
     }
+    // a client's card (crm-api): w.card is the record; what stands beside it is empty
+    if (w.card && p === "crm_clients") return res(200, [w.card]);
+    if (w.card && ["crm_lines", "crm_telegram_chats", "crm_missed_demand", "crm_contacts", "crm_personal", "crm_important_dates"].includes(p)) return res(200, []);
     if (p === "crm_import_tokens" || p.startsWith("cat_import_runs") || p.startsWith("crm_clients") || p.startsWith("cat_reports")) return res(200, []);
     if (p.startsWith("crm_queue")) return res(200, w.queue || [{ client_id: "DLD-0001" }]);
     if (p === "crm_value_mappings" || p === "crm_events") return res(200, []);
@@ -484,6 +487,14 @@ function sessionChecks(s, js) {
       w = world(js); w.sellers = sellers; w.sellerNames = names;
       [st, d] = await w.post({ token: TOKEN, action: "contact_add", id: "DLD-0001", on: "2026-10-01", channel: "call", by: "Zz Off" });
       check(n + "contact_add by a seller who has left: refused, nothing written", st === 409 && !w.reqs.some((q) => q.p === "rpc/crm_contact_add"), [st, d]);
+      // v18: the pieces reserved for the client come with the card, who reserved each by label
+      w = world(js); w.sellers = sellers; w.sellerNames = names; w.card = { client_id: "DLD-0001", record_type: "client" };
+      const hold = (by, more) => ({ piece_id: "00000000-0000-4000-8000-0000000000b1", brand: "Zz", serial: "ZZ-1", by, ...more });
+      w.answers["rpc/crm_client_reservations"] = { now: [hold("Zz Ann Colibri", { until: "2026-12-29", note: "Zz", price_uzs: 5 })], before: [hold(null, { ended: "bought", ticket_no: "T-1" })] };
+      [st, d] = await w.post({ token: TOKEN, action: "client", id: "DLD-0001" });
+      const cr = w.reqs.find((q) => q.p === "rpc/crm_client_reservations");
+      check(n + "client: the reservations of that client, who reserved by label", st === 200 && cr && cr.body.p_id === "DLD-0001" && JSON.stringify(d.reservations) === JSON.stringify({
+        now: [hold("Zz Ann", { until: "2026-12-29", note: "Zz", price_uzs: 5 })], before: [hold(null, { ended: "bought", ticket_no: "T-1" })] }), [st, d && d.reservations, d && d.error]);
       // the export: crm_export_rows gives the owner's stored name (as for v15); v16 labels it with crm_queue's owner_label
       w = world(js); w.sellers = sellers; w.sellerNames = names;
       w.queue = [{ client_id: "DLD-0001", client_owner: "Zz Ann Colibri", owner_label: "Zz Ann", owner_kind: "named" },

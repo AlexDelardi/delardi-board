@@ -26,7 +26,7 @@ from inline_registry import registry_js
 # After app.js, in this order: parts.js first, what every screen is built of. What a script does while it is read (a listener, a word, a push to another's list) needs
 # only what stands before it: list.js and record.js before listx.js, floor.js before all that ask what device it is,
 # sheet.js before personal.js, telegram.js before insights-telegram.js. Of two words for the same English the later holds.
-MODULES = ['parts.js', 'list.js', 'record.js', 'insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'typing.js', 'quick.js', 'purchases.js', 'sheet.js', 'idle.js',
+MODULES = ['parts.js', 'list.js', 'record.js', 'insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'typing.js', 'quick.js', 'purchases.js', 'reservations.js', 'sheet.js', 'idle.js',
            'telegram.js', 'insights-telegram.js', 'personal.js', 'overview.js', 'listx.js', 'addclient.js', 'addlayer.js', 'xlsx.js', 'export.js']
 assert sorted(f.name for f in HERE.glob('*.js')) == sorted(MODULES + ['words.js', 'app.js']), 'a script of this folder is not named in MODULES, or the other way round'
 ins = '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES)

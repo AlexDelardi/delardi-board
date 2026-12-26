@@ -726,6 +726,7 @@ q { color: var(--navy-deep); font-style: italic; }
   .tbl.bought-by :is(th, td) { padding-left: 8px; padding-right: 8px; letter-spacing: 0; }
 }
 @container kit-frame (max-width: 330px) { .tbl.bought-by :is(th, td) { padding-left: 8px; padding-right: 8px; letter-spacing: 0; } }
+.res-note { overflow-wrap: anywhere; white-space: pre-line; }
 .missed-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .missed-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 16px; padding: 12px; border-top: 1px solid var(--mist); }
 .missed-list li:nth-child(odd) { background: var(--card); }
@@ -887,6 +888,8 @@ body:has(> .addwrap, > .box-wrap, .toolbar.open) #toast-stay { max-height: 84px;
 @media (min-width: 1400px) {
   .ck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; }
   .ck-grid > :has(#ck-contact) { grid-column: 2; grid-row: 1 / 4; }
+  .ck-grid:has(#ck-reservations) { grid-template-rows: auto auto auto 1fr; }
+  .ck-grid:has(#ck-reservations) > :has(#ck-contact) { grid-row: 1 / 5; }
   .ck-grid > .ck-wide { grid-column: 1 / -1; }
 }
 .view-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 16px; }
@@ -4322,7 +4325,7 @@ function syncCardPage() {
   }
 }
 
-const CARD_TABS = [["overview", "Overview"], ["purchases", "Purchases"], ["cleanup", "Details"], ["history", "History"]];
+const CARD_TABS = [["overview", "Overview"], ["purchases", "Purchases"], ["reservations", "Reservations"], ["cleanup", "Details"], ["history", "History"]];
 function defaultCardTab() {
   const t = pref("crm_card_tab");
   if (CARD_TABS.some((x) => x[0] === t)) return t;
@@ -4345,20 +4348,22 @@ function setCardTabNow(t, focus) {
   cardToTabs();
   if (focus !== false) { const tab = $('#drawer .card-tab[data-tab="' + t + '"]'); if (tab) tab.focus({ preventScroll: true }); }
 }
+const cardTabsOf = (data) => CARD_TABS.filter((x) => x[0] !== "reservations" || reservedOf(data));
 function cardTabs(data) {
+  const tabs = cardTabsOf(data);
   const c = data && data.client;
   const lines = data ? (data.transactions || []).length : 0;
-  return el("div", { class: "kit-tabs card-tabs", role: "tablist", "aria-label": tr("Card sections") }, CARD_TABS.map(([k, label]) => {
+  return el("div", { class: "kit-tabs card-tabs", role: "tablist", "aria-label": tr("Card sections") }, tabs.map(([k, label]) => {
     const on = S.cardTab === k;
-    const badge = k === "purchases" && lines ? lines : null;
+    const badge = (k === "purchases" ? lines : k === "reservations" ? reservedNow(data).length : 0) || null;
     return el("button", { type: "button", role: "tab", class: "kit-tab card-tab", "data-tab": k, "aria-selected": on ? "true" : "false", "aria-current": on ? "page" : null,
       tabindex: on ? "0" : "-1", "aria-controls": "card-panel",
       onclick: () => setCardTab(k),
       onkeydown: (e) => {
-        const i = CARD_TABS.findIndex((x) => x[0] === k);
+        const i = tabs.findIndex((x) => x[0] === k);
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
-          const n = CARD_TABS[(i + (e.key === "ArrowRight" ? 1 : CARD_TABS.length - 1)) % CARD_TABS.length][0];
+          const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length][0];
           setCardTab(n);
         }
       } }, [el("span", { class: "tl", "data-bold": tr(label), text: tr(label) }), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
@@ -4431,12 +4436,13 @@ function sectionReview(data) {
     kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
     return cardBlock("review", tr("Record"), null, kids);
   }
-  const bought = (data.transactions || []).length > 0;
+  const bought = (data.transactions || []).length > 0, held = !bought && reservedNow(data).length > 0;
   const btns = [];
   if (c.record_state === "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "restore", disabled: S.busy ? true : null,
     onclick: () => act("set_state", { state: "open" }, tr("Restored.")), text: tr("Restore") }));
-  if (bought) {
-    kids.push(el("p", { class: "summary-line no-delete", text: c.record_state === "parked"
+  if (bought || held) {
+    kids.push(el("p", { class: "summary-line no-delete", text: held ? tr("A piece is reserved for this client, so the record cannot be deleted. Put the piece back in stock first.")
+      : c.record_state === "parked"
       ? tr("This client has purchases, so the record cannot be deleted. Merge it into the right record.")
       : tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
     if (c.record_state !== "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
@@ -4895,7 +4901,7 @@ function cardOldLine() {
 function renderDrawer() {
   const d = $("#drawer");
   if (!S.cardId) return;
-  if (!S.cardTab) S.cardTab = defaultCardTab();
+  if (!S.cardTab || (S.card && !cardTabsOf(S.card).some((x) => x[0] === S.cardTab))) S.cardTab = S.cardTab ? "overview" : defaultCardTab();
   const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
   const same = S.edit === S.drawn && d.dataset.id === S.cardId, caret = same ? caretNow(document.activeElement, "#drawer") : null;
   const on = document.activeElement, held = same && !caret && !on.id && d.contains(on) && on.closest("button, a") ? standIn(on) : null;
@@ -4924,6 +4930,7 @@ function renderDrawer() {
     body.append(...[cardOldLine(), band].filter(Boolean));
     if (t === "overview") body.append(...sectionOverview(data));
     else if (t === "purchases") body.append(...sectionPurchasesFloor(data), ...[sectionMissed(data)].filter(Boolean));
+    else if (t === "reservations") body.append(...sectionReservations(data));
     else if (t === "cleanup") {
       const rec = sectionReview(data), news = c.record_state === "parked" || recordClosed(c), side = [news ? null : rec, sectionDuplicates(data)].filter(Boolean);
       body.append(...[news ? rec : null, sectionTgSuggest(data),
@@ -5721,8 +5728,8 @@ function ckRel(n) {
   return n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n === -1 ? tr("yesterday") : n > 0 ? tr("in {n}", { n: pl(n, "day") }) : tr("{n} ago", { n: pl(-n, "day") });
 }
 const ckName = (r) => blank(r.name || r.display_name) ? tr("Unnamed record") : (r.name || r.display_name);
-function ckTable(id, px, title, heads, rows, cells, right) {
-  const t = kitTable(id, px, [tr("Client"), ...heads].map((label, i) => ({ label, r: i >= right })), rows.map((r) => ({ id: r.client_id, open: () => openCard(r.client_id),
+function ckTable(id, px, title, heads, rows, cells, right, open) {
+  const t = kitTable(id, px, [tr("Client"), ...heads].map((label, i) => ({ label, r: i >= right })), rows.map((r) => ({ id: r.client_id, open: () => (open ? open(r) : openCard(r.client_id)),
     name: tr("Open {id}", { id: r.client_id }) + " — " + ckName(r), cells: cells(r) })), title);
   t.id = id;
   return t;
@@ -5824,7 +5831,7 @@ function renderCockpit() {
     return;
   }
   host.setAttribute("aria-busy", k.loading ? "true" : "false");
-  host.append(head, ckKpis(d, own), el("div", { class: "ck-grid" }, [ckDates(d), ckContact(d), ckFollow(d), ckMissed(d), ckClients(d, own)]));
+  host.append(head, ckKpis(d, own), el("div", { class: "ck-grid" }, [ckDates(d), ckReservations(d), ckContact(d), ckFollow(d), ckMissed(d), ckClients(d, own)]));
 }
 
 Object.assign(RU, {
@@ -6241,6 +6248,91 @@ function sectionPurchasesFloor(data) {
         ...brands.map(([b, v]) => pchip(b, brandLabel(b) + " · " + v.lines))]) : null,
       table]),
   ];
+}
+
+Object.assign(RU, {
+  "Reservations": "Резервы",
+  "Reserved now": "В резерве сейчас",
+  "Before": "Ранее",
+  "Until": "До",
+  "no date": "без срока",
+  "its day has passed": "срок прошёл",
+  "Reserved": "В резерве",
+  "Reserved by": "Кто поставил",
+  "Note": "Заметка",
+  "How it ended": "Чем закончилось",
+  "Bought, {d}": "Куплено, {d}",
+  "Sold, {d}": "Продано, {d}",
+  "Put back in stock, {d}": "Возвращено в наличие, {d}",
+  "No longer for this client, {d}": "Больше не для этого клиента, {d}",
+  "Ended, {d}": "Завершено, {d}",
+  "Size {n}": "Размер {n}",
+  "Nothing is reserved for this client.": "Для этого клиента ничего не зарезервировано.",
+  "Nothing is reserved for this client. A piece is reserved on its page in the Catalogue.": "Для этого клиента ничего не зарезервировано. Изделие ставят в резерв на его странице в каталоге.",
+  "A piece is reserved for this client, so the record cannot be deleted. Put the piece back in stock first.":
+    "Для клиента зарезервировано изделие, поэтому запись нельзя удалить. Сначала верните изделие в наличие.",
+  "Reservations ending": "Резервы заканчиваются",
+  "Pieces reserved for these clients whose day is today or has passed. Each stays reserved until it is put back in stock in the Catalogue.":
+    "Изделия в резерве для этих клиентов, срок которых сегодня или уже прошёл. Они остаются в резерве, пока их не вернут в наличие в каталоге.",
+});
+Object.assign(PL, {
+  piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
+  reservation: { en: ["reservation", "reservations"], ru: ["резерв", "резерва", "резервов"] },
+});
+
+const reservedOf = (data) => (data && data.reservations) || null;
+const reservedNow = (data) => { const r = reservedOf(data); return (r && r.now) || []; };
+const RES_ENDED = { bought: "Bought, {d}", sold: "Sold, {d}", released: "Put back in stock, {d}", changed: "No longer for this client, {d}", other: "Ended, {d}" };
+
+const daysTo = (iso) => Math.round((Date.parse(String(iso).slice(0, 10) + "T00:00:00Z") - Date.parse(todayIso() + "T00:00:00Z")) / 86400000);
+function daySpan(from, to) {
+  const a = boutiqueDay(from), b = boutiqueDay(to);
+  if (a === b) return fmtDate(b);
+  const [y, m, d] = a.split("-").map(Number);
+  return (a.slice(0, 7) === b.slice(0, 7) ? String(d) : dayText(d, m, a.slice(0, 4) === b.slice(0, 4) ? null : y)) + " – " + fmtDate(b);
+}
+const reservedName = (l) => pieceName({ ...l, item: blank(l.item) ? l.article || l.serial : l.item });
+const reservedMeta = (l) => [l.serial, blank(l.size) ? null : tr("Size {n}", { n: l.size })].filter((x) => !blank(x)).join(" · ");
+const reservedPiece = (l) => el("div", { class: "piece" }, [pieceThumb(l), el("div", {}, [
+  el("div", { class: "item", text: reservedName(l) }),
+  el("div", { class: "l1" }, [blank(l.brand) ? null : el("b", { text: brandLabel(l.brand) }), (blank(l.brand) || !reservedMeta(l) ? "" : " · ") + reservedMeta(l)])])]);
+function untilCell(iso) {
+  if (!iso) return el("span", { class: "muted", text: tr("no date") });
+  const n = daysTo(iso);
+  return nearCell(fmtDate(iso), n < 0 ? tr("its day has passed") : ckRel(n), n <= 0);
+}
+function reservedTable(cols, rows, title) {
+  const t = kitTable("lines", 740, cols, rows, title);
+  t.querySelectorAll("td:last-child").forEach((n) => n.classList.add("act"));
+  return t;
+}
+const reservedLinks = (l) => { const acts = [catalogueLink(l), ticketLink(l)].filter(Boolean); return acts.length ? el("div", { class: "line-acts" }, acts) : null; };
+
+function sectionReservations(data) {
+  const r = reservedOf(data) || {}, now = r.now || [], before = r.before || [];
+  const price = tr("Price") + ", " + SUM_UNIT();
+  return [
+    cardBlock("reserved-now", tr("Reserved now"), now.length ? pl(now.length, "piece") : null, [now.length
+      ? reservedTable([{ label: tr("Piece") }, { label: tr("Until") }, { label: tr("Reserved by") }, { label: tr("Note") }, { label: price, r: true }, { label: tr("Links") }],
+        now.map((l) => [reservedPiece(l), untilCell(l.until), [blank(l.by) ? null : who(l.by), l.since ? fmtDate(l.since) : null].filter(Boolean).join(", ") || null,
+          blank(l.note) ? null : el("span", { class: "res-note", text: l.note }), l.price_uzs ? fmtSum(l.price_uzs, false) : null, reservedLinks(l)]), tr("Reserved now"))
+      : el("p", { class: "muted", text: tr(before.length ? "Nothing is reserved for this client." : "Nothing is reserved for this client. A piece is reserved on its page in the Catalogue.") })]),
+    before.length ? cardBlock("reserved-before", tr("Before"), pl(before.length, "reservation"), [
+      reservedTable([{ label: tr("Piece") }, { label: tr("Reserved") }, { label: tr("Reserved by") }, { label: tr("How it ended") }, { label: tr("Links") }],
+        before.map((l) => [reservedPiece(l), daySpan(l.since, l.to), blank(l.by) ? null : who(l.by),
+          tr(RES_ENDED[l.ended] || RES_ENDED.other, { d: fmtDate(l.ended === "bought" && l.sold_at ? l.sold_at : l.to) }), reservedLinks(l)]), tr("Before"))]) : null,
+  ].filter(Boolean);
+}
+
+function ckReservations(d) {
+  const rows = d.reservations || [];
+  if (!rows.length) return null;
+  return card(tr("Reservations ending"), tr("Pieces reserved for these clients whose day is today or has passed. Each stays reserved until it is put back in stock in the Catalogue."), [
+    ckTable("ck-reservations", 480, tr("Reservations ending"), [tr("Until"), tr("Piece")], rows, (r) => [
+      ckWho(r), nearCell(fmtNear(r.until), ckRel(num(r.in_days)), true),
+      el("div", {}, [el("div", { text: reservedName(r) }), el("div", { class: "small", text: [r.brand ? brandLabel(r.brand) : null, reservedMeta(r)].filter(Boolean).join(" · ") })])], 9,
+      (r) => { S.cardTab = "reservations"; openCard(r.client_id); }),
+  ], "ck-card");
 }
 
 Object.assign(RU, {
