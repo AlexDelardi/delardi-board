@@ -30,6 +30,13 @@ Object.assign(RU, {
   "Below is the list as it was last read.": "Ниже список, прочитанный раньше.",
   "It is not known whether the sale was suspended. Look in Suspended before you do it again.":
     "Неизвестно, отложена ли продажа. Посмотрите «Отложенные», прежде чем повторять.",
+  "Suspended sale #{n} belongs to {mode} and stays in its list. Take the pieces off to begin a new sale.":
+    "Отложенная продажа №{n} относится к режиму «{mode}» и остаётся в его списке. Уберите изделия, чтобы начать новую продажу.",
+  "Suspend this as a real sale?": "Отложить как настоящую продажу?",
+  "Suspend as a real sale": "Отложить настоящую",
+  "Suspend this as a test sale?": "Отложить как учебную продажу?",
+  "Suspend as a test sale": "Отложить учебную",
+  "Do not suspend": "Не откладывать",
   "It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.":
     "Неизвестно, отменена ли отложенная продажа №{n}. Посмотрите «Отложенные», прежде чем повторять.",
   "Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.":
@@ -98,9 +105,21 @@ function newClientBody(nc) {
   return o;
 }
 let suspending = false;
+// A suspended sale belongs to the mode it is suspended in, and comes back as a sale of that mode. So the question of Post
+// (pay.js otherModeOk) comes here already: a practice sale never becomes a real one without a word, by this way either.
+async function suspendModeOk(s) {
+  const now = S.mode, live = now === "live";
+  if (s.draft_id || !s.made_in || s.made_in === now) return true;          // with a number the server refuses the other mode
+  const ok = await kitConfirm({ title: live ? tr("Suspend this as a real sale?") : tr("Suspend this as a test sale?"),
+    body: live ? tr("It was begun in Training, and the till is Live now.") : tr("It was begun in Live, and the till is in Training now. A test sale does not count."),
+    ok: live ? tr("Suspend as a real sale") : tr("Suspend as a test sale"), cancel: tr("Do not suspend"), lang: LANG });
+  if (!ok || S.sale !== s || S.mode !== now || S.locked || S.attempt || !s.lines.length) return false;      // changed while the question stood
+  s.made_in = now;
+  return true;
+}
 async function suspendSale() {
   const s = S.sale;
-  if (suspending || !s.lines.length) return;
+  if (suspending || !s.lines.length || !(await suspendModeOk(s)) || suspending) return;
   const sale = suspendBody(s);
   suspending = true;
   if (S.back) { S.back.suspending = true; saveBack(); }   // comeback.js: a reload before the answer finds out
@@ -118,7 +137,11 @@ async function suspendSale() {
     else if (notKnown(e)) {
       toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
       loadDrafts();                                // the number on the button, as it is now
-    } else if (e.status !== 401) { toast(e.message, true, s); numberGone(s, e); }
+    } else if (e.status !== 401) {
+      const other = /^suspended sale \d+ not found$/.test(e.raw || "") && s.draft_mode && s.draft_mode !== S.mode;
+      toast(other ? tr("Suspended sale #{n} belongs to {mode} and stays in its list. Take the pieces off to begin a new sale.", { n: s.draft_id, mode: modeName(s.draft_mode) }) : e.message, true, s);
+      numberGone(s, e);
+    }
   } finally { suspending = false; }
 }
 // The client of a suspended sale in words: the name (with the Clients right), the reference, the new client or Walk-in.
@@ -188,8 +211,8 @@ async function resumeDraft(d, ask) {
    suspended in (pay.js otherModeOk), and a new client that only the suspended sale held is gone with it. The page is not
    drawn again: something may be half typed there. */
 function letDraftGo(s, mode) {
+  s.made_in = s.made_in || s.draft_mode || mode;
   s.draft_id = null; s.draft_mode = undefined; s.cancel_asked = undefined;
-  s.made_in = s.made_in || mode;
   s.held_new = null;
   document.querySelectorAll("#screen-sale .resumed, #held-new-client").forEach((n) => n.remove());
   saveBack();

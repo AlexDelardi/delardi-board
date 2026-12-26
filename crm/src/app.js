@@ -404,7 +404,10 @@ async function act(action, payload, okMsg) {
   const left = () => unsent(tr(S.visit === visit ? "the form was closed first." : "the client's page was closed first."));
   // the same save before this one had no answer (S.unsure), or what the page knew before this first try
   const twice = SAVED_ALREADY[action], again = twice && S.unsure[action];
-  const had = again || (twice && { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] });
+  const had = again || (twice && ((edit && edit.look) || { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] }));
+  // An earlier save of this client is still on its way, and the page does not know it as this entry: it may be the same one, sent
+  // before the page was locked, by whoever was signed in then (any). Looked for before this one is sent, on a later press as well.
+  if (twice && edit && !again && underWay.has(id)) edit.look = { ...had, any: true };
   // w: this save, for an answer that comes after the limit (lateAnswer)
   const w = { id, visit, action, payload, edit, open, gone, okMsg: okMsg || tr("Saved.") };
   let data = null, err = null, msg = w.okMsg, sent = false, earlier = false;
@@ -460,23 +463,24 @@ async function act(action, payload, okMsg) {
       }
       if (!edit.clash && edit.lost && isStored(edit)) { data = S.card; msg = tr("It was already saved."); }
       if (edit.clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
-    } else if (ends) {
-      await ends;
+    } else if (ends || (edit && edit.look)) {
+      if (ends) await ends;
       if (gone()) return;
       if (edit ? !open() : S.visit !== visit) throw left();
       if (underWay.has(id)) throw notYet(!!edit);
-      if (twice && edit) {                           // it may have been this very entry, sent before the page was locked
+      if (edit && edit.look) {
         const now = await readFirst(id);
         if (gone()) return;
-        await settle(savedAlready(action, now, payload, had), now);
+        await settle(savedAlready(action, now, payload, edit.look), now);
         if (gone()) return;
+        edit.look = null;
       }
     }
     if (!data) {
       if (edit) { edit.sentKey = formHolds(edit); edit.cut = w; }
       if (edit && edit.opened) Object.assign(edit, { before: { ...edit.opened }, sent: Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))])) });
       if (twice) {                                   // kept while it is under way, whatever page is open (newVisit)
-        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w, said: false };
+        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w, said: false, any: false };
         adding.set(id, { ...adding.get(id), [action]: w.unsure });
       }
       sent = true; w.seq = cardAsk;
@@ -606,7 +610,7 @@ const ASK_BOTH = {
 function savedAlready(action, d, p, u) {
   const how = SAVED_ALREADY[action];
   const found = how.list(d).filter((x) => !u.ids.has(x.id) && how.same(x, p) && !isColleague(how.by(x)));
-  const mine = found.find((x) => u.sure && (how.words(p) || isMe(how.by(x))));
+  const mine = found.find((x) => u.sure && ((how.words(p) && !u.any) || isMe(how.by(x))));
   return mine ? { sure: true, entry: mine } : found.length ? { sure: false, entry: found[0] } : null;
 }
 // true: save this one as well; false: the one on the record is enough.

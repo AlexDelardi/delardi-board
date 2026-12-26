@@ -269,7 +269,11 @@ function closeSugg() {
 function addPiece(p, fromScan) {
   if (inSale(p)) { toast(tr("Already in this sale.")); return; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
-  if (!S.sale.lines.length) S.sale.made_in = S.mode;             // pay.js otherModeOk
+  if (!S.sale.lines.length) {
+    // emptied since: a number of the other mode stays with the suspended sale there (drafts.js), this is a new one
+    if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
+    S.sale.made_in = S.mode;                                     // pay.js otherModeOk
+  }
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,

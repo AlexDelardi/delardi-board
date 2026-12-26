@@ -3481,7 +3481,10 @@ function closeSugg() {
 function addPiece(p, fromScan) {
   if (inSale(p)) { toast(tr("Already in this sale.")); return; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
-  if (!S.sale.lines.length) S.sale.made_in = S.mode;
+  if (!S.sale.lines.length) {
+    if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
+    S.sale.made_in = S.mode;
+  }
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,
@@ -3794,6 +3797,13 @@ Object.assign(RU, {
   "Below is the list as it was last read.": "Ниже список, прочитанный раньше.",
   "It is not known whether the sale was suspended. Look in Suspended before you do it again.":
     "Неизвестно, отложена ли продажа. Посмотрите «Отложенные», прежде чем повторять.",
+  "Suspended sale #{n} belongs to {mode} and stays in its list. Take the pieces off to begin a new sale.":
+    "Отложенная продажа №{n} относится к режиму «{mode}» и остаётся в его списке. Уберите изделия, чтобы начать новую продажу.",
+  "Suspend this as a real sale?": "Отложить как настоящую продажу?",
+  "Suspend as a real sale": "Отложить настоящую",
+  "Suspend this as a test sale?": "Отложить как учебную продажу?",
+  "Suspend as a test sale": "Отложить учебную",
+  "Do not suspend": "Не откладывать",
   "It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.":
     "Неизвестно, отменена ли отложенная продажа №{n}. Посмотрите «Отложенные», прежде чем повторять.",
   "Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.":
@@ -3848,9 +3858,19 @@ function newClientBody(nc) {
   return o;
 }
 let suspending = false;
+async function suspendModeOk(s) {
+  const now = S.mode, live = now === "live";
+  if (s.draft_id || !s.made_in || s.made_in === now) return true;
+  const ok = await kitConfirm({ title: live ? tr("Suspend this as a real sale?") : tr("Suspend this as a test sale?"),
+    body: live ? tr("It was begun in Training, and the till is Live now.") : tr("It was begun in Live, and the till is in Training now. A test sale does not count."),
+    ok: live ? tr("Suspend as a real sale") : tr("Suspend as a test sale"), cancel: tr("Do not suspend"), lang: LANG });
+  if (!ok || S.sale !== s || S.mode !== now || S.locked || S.attempt || !s.lines.length) return false;
+  s.made_in = now;
+  return true;
+}
 async function suspendSale() {
   const s = S.sale;
-  if (suspending || !s.lines.length) return;
+  if (suspending || !s.lines.length || !(await suspendModeOk(s)) || suspending) return;
   const sale = suspendBody(s);
   suspending = true;
   if (S.back) { S.back.suspending = true; saveBack(); }
@@ -3867,7 +3887,11 @@ async function suspendSale() {
     else if (notKnown(e)) {
       toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
       loadDrafts();
-    } else if (e.status !== 401) { toast(e.message, true, s); numberGone(s, e); }
+    } else if (e.status !== 401) {
+      const other = /^suspended sale \d+ not found$/.test(e.raw || "") && s.draft_mode && s.draft_mode !== S.mode;
+      toast(other ? tr("Suspended sale #{n} belongs to {mode} and stays in its list. Take the pieces off to begin a new sale.", { n: s.draft_id, mode: modeName(s.draft_mode) }) : e.message, true, s);
+      numberGone(s, e);
+    }
   } finally { suspending = false; }
 }
 function draftClient(d) {
@@ -3931,8 +3955,8 @@ async function resumeDraft(d, ask) {
   }
 }
 function letDraftGo(s, mode) {
+  s.made_in = s.made_in || s.draft_mode || mode;
   s.draft_id = null; s.draft_mode = undefined; s.cancel_asked = undefined;
-  s.made_in = s.made_in || mode;
   s.held_new = null;
   document.querySelectorAll("#screen-sale .resumed, #held-new-client").forEach((n) => n.remove());
   saveBack();
@@ -4824,6 +4848,7 @@ async function readDraft(subj) {
     setDraftNote(subj, tr("Suspended sale #{n} could not be read: {e}", { n: id, e: tr("The answer could not be read.") }), true);
     return false;
   }
+  r.drafts.forEach((d) => { d.mode = r.mode; });
   S.drafts = r.drafts; S.draftsErr = null; refreshSuspended();
   const d = r.drafts.find((x) => x.draft_id === id);
   if (!d) { setDraftNote(subj, tr("Suspended sale #{n} is no longer on file. That does not prove this sale was posted.", { n: id }), false); return true; }

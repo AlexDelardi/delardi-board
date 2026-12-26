@@ -304,4 +304,45 @@ module.exports = async (go1, browser) => {
     check("two new clients: no script errors", !errors.length, errors);
     await ctx.close();
   });
+  // the same, the first still on its way after the wait: the next press looks as well
+  for (const [name, F] of Object.entries(ADDS)) await run("late 13: " + name + ", locked, pressed twice", async () => {
+    const { ctx, page, st, errors } = await open(browser), N = `locked, ${name} typed again, pressed twice: `, had = F.n("Zz same");
+    const write = async (t) => { await F.open(page); await calm(page); await page.fill(F.box, t); await page.click(SAVE); };
+    await go(page, A); const g = first(st, F.action); await write("Zz same"); await free(page);
+    await page.evaluate(() => { window.__s = JSON.stringify(S.session); lockNow(); }); await calm(page);
+    await page.evaluate(() => { S.session = { ...JSON.parse(window.__s) }; start(); }); await until(page, () => !S.locked); await calm(page);
+    await go(page, A); await write("Zz same"); await free(page);
+    check(N + "not saved yet, the text stays", (await at(page)).err === NOT_YET.en && (await page.inputValue(F.box)) === "Zz same", (await at(page)).err);
+    g.open(); await calm(page); await calm(page);
+    await page.click(SAVE); await until(page, () => !!document.querySelector(".kit-confirm") || (!S.busy && !S.edit)); await calm(page);
+    check(N + "it is there once, or the page asks", F.n("Zz same") === had + 1 && (!!(await page.$(".kit-confirm")) || (await said(page)) === "It was already saved."), F.n("Zz same") - had + " " + await said(page));
+    check(N + "no script errors", !errors.length, errors);
+    await ctx.close();
+  });
+  // after a lock the first one may be somebody else's: only the person's own is taken for saved
+  await run("late 14: another person's note with the same words", async () => {
+    const { ctx, page, st, errors } = await open(browser), F = ADDS["a note"], N = "another person's note with the same words: ";
+    const g = first(st, F.action); await go(page, A); await F.open(page); await page.fill(F.box, "Zz same"); await page.click(SAVE); await free(page);
+    await page.evaluate(() => { window.__s = JSON.stringify(S.session); lockNow(); }); await calm(page);
+    await page.evaluate(() => { S.session = { ...JSON.parse(window.__s), name: "Zz Somebody Else" }; start(); }); await until(page, () => !S.locked); await calm(page);
+    await page.evaluate(() => { S.session.name = "Zz Somebody Else"; if (S.ref) S.ref.my_rep = null; });
+    await go(page, A); await F.open(page); await calm(page); await page.fill(F.box, "Zz same"); await page.click(SAVE); await page.waitForTimeout(80);
+    g.open(); await until(page, () => !!document.querySelector(".kit-confirm") || (!S.busy && !S.edit)); await calm(page);
+    check(N + "the page asks, and does not say that it was saved already", !!(await page.$(".kit-confirm")) || F.n("Zz same") === 2, await said(page));
+    check(N + "no script errors", !errors.length, errors);
+    await ctx.close();
+  });
+  await run("late 15: another new client, refused, pressed again", async () => {
+    const { ctx, page, st, errors } = await open(browser), g = gate(); let k = 0;
+    st.on = (b) => { if (b.action !== "client_add") return null; k++; return k === 1 ? { late: g.p } : k === 2 ? { answer: [409, { error: "Already on file: DLD-0003" }] } : null; };
+    const add = async (name) => { await page.evaluate(() => openAddClient()); await page.fill("#add-name", name); await page.click("#add-ok"); };
+    await add("Zz Newcomer Cc"); await until(page, () => !S.addBusy && !!document.querySelector("#add-err"));
+    await page.click("#add-cancel"); await page.waitForFunction(() => !S.add && !S.popping);
+    await add("Zz Another Dd"); await page.waitForSelector("[data-act=add-force]"); await page.click("[data-act=add-force]");
+    await until(page, () => !S.add && !!S.card); await calm(page);
+    check("another new client, refused and pressed again: it does not wait for the one that hangs", /Another Dd/.test(await text(page, "#drawer-title")) && count(st, "client_add") === 3, await text(page, "#add-err") + " " + count(st, "client_add"));
+    g.open(); await calm(page);
+    check("another new client, refused and pressed again: no script errors", !errors.length, errors);
+    await ctx.close();
+  });
 };

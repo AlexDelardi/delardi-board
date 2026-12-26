@@ -839,12 +839,42 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await resumed7(), N = "resumed in Training, now Live: ", had = mock.state.tickets.length;
     mock.switchModeBehind("live");
     await page.click("#suspend"); await said(page, /switched to live/i); await page.waitForFunction(() => S.mode === "live");
-    await page.click("#suspend"); await said(page, /#7 not found/);
+    await page.click("#suspend"); await said(page, /#7 belongs to Training/);
     await page.waitForTimeout(300);
     check(N + "the sale keeps its number, and nothing is said about the list", (await onScreen(page)) === "7,1,true" && !/no longer in the list/.test(await toastText(page)) && mock.state.drafts.length === 1, await onScreen(page) + " " + await toastText(page));
     await toPay(page, { walkIn: false }); await addPay(page, "cash", "245 000 000"); await toReview(page);
     await page.click("#post"); await page.waitForTimeout(500);
     check(N + "Post makes no real ticket of it", mock.state.tickets.length === had, String(mock.state.tickets.length - had));
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // the way out of a sale whose number belongs to the other mode: it is named, and an emptied sale lets the number go
+  for (const lang of ["en", "ru"]) await run("a number of the other mode, the way out " + lang, async () => {
+    const { ctx, page, errors } = await resumed7(), N = `a number of the other mode ${lang}: `;
+    await page.evaluate((l) => setLang(l), lang);
+    mock.switchModeBehind("live");
+    await page.click("#suspend"); await page.waitForFunction(() => S.mode === "live");
+    await page.click("#suspend"); await said(page, /Take the pieces off|Уберите изделия/);
+    check(N + "said where it belongs and what to do", (await toastText(page)) === "err: " + { en: "Suspended sale #7 belongs to Training and stays in its list. Take the pieces off to begin a new sale.", ru: "Отложенная продажа №7 относится к режиму «Обучение» и остаётся в его списке. Уберите изделия, чтобы начать новую продажу." }[lang], await toastText(page));
+    await page.click("#lines .line .btn.subtle"); await addLine(page, "2000000000031");
+    check(N + "emptied, a new piece: a new sale of the mode the till is in now", (await onScreen(page)) === ",1,false" && await page.evaluate(() => S.sale.made_in === "live"), await onScreen(page));
+    await page.click("#suspend"); await page.waitForFunction(() => !S.sale.lines.length, null, { timeout: 3000 }).catch(() => {});
+    check(N + "it can be suspended, the practice one still stands", mock.state.drafts.map((d) => d.draft_id + d.mode).join() === "7training,8live", mock.state.drafts.map((d) => d.draft_id + d.mode).join());
+    check(N + "no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // Suspended in the other mode it would come back as a sale of that mode: the question of Post comes before that
+  for (const [from, to, re] of [["training", "live", /Suspend this as a real sale\?/], ["live", "training", /Suspend this as a test sale\?/]]) await run(`begun in ${from}, suspended in ${to}`, async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: from }), N = `begun in ${from}, suspended in ${to}: `;
+    const asks = () => page.waitForSelector(".kit-confirm", { timeout: 2000 }).then((n) => n.textContent(), () => "");
+    await addLine(page, "2000000000031"); mock.switchModeBehind(to);
+    await page.click("#suspend"); await page.waitForFunction((m) => S.mode === m, to); await page.waitForTimeout(150);
+    await page.click("#suspend"); const q = await asks();
+    check(N + "it is asked first", re.test(q) && !mock.state.drafts.length, q);
+    if (q) { await no(page); await page.waitForTimeout(150); }
+    check(N + "No: it is not suspended, and the sale stays", !mock.state.drafts.length && (await onScreen(page)) === ",1,false", await onScreen(page));
+    await page.click("#suspend"); if (await asks()) await yes(page); await said(page, /Sale suspended as #8/);
+    check(N + "Yes: suspended, in the mode that was agreed to", mock.state.drafts.map((d) => d.mode).join() === to, JSON.stringify(mock.state.drafts.map((d) => d.mode)));
     check(N + "no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

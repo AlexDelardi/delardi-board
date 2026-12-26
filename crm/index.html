@@ -1643,7 +1643,8 @@ async function act(action, payload, okMsg) {
   const gone = () => S.locked || S.session !== session;
   const left = () => unsent(tr(S.visit === visit ? "the form was closed first." : "the client's page was closed first."));
   const twice = SAVED_ALREADY[action], again = twice && S.unsure[action];
-  const had = again || (twice && { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] });
+  const had = again || (twice && ((edit && edit.look) || { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] }));
+  if (twice && edit && !again && underWay.has(id)) edit.look = { ...had, any: true };
   const w = { id, visit, action, payload, edit, open, gone, okMsg: okMsg || tr("Saved.") };
   let data = null, err = null, msg = w.okMsg, sent = false, earlier = false;
   S.busy = true;
@@ -1696,23 +1697,24 @@ async function act(action, payload, okMsg) {
       }
       if (!edit.clash && edit.lost && isStored(edit)) { data = S.card; msg = tr("It was already saved."); }
       if (edit.clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
-    } else if (ends) {
-      await ends;
+    } else if (ends || (edit && edit.look)) {
+      if (ends) await ends;
       if (gone()) return;
       if (edit ? !open() : S.visit !== visit) throw left();
       if (underWay.has(id)) throw notYet(!!edit);
-      if (twice && edit) {
+      if (edit && edit.look) {
         const now = await readFirst(id);
         if (gone()) return;
-        await settle(savedAlready(action, now, payload, had), now);
+        await settle(savedAlready(action, now, payload, edit.look), now);
         if (gone()) return;
+        edit.look = null;
       }
     }
     if (!data) {
       if (edit) { edit.sentKey = formHolds(edit); edit.cut = w; }
       if (edit && edit.opened) Object.assign(edit, { before: { ...edit.opened }, sent: Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))])) });
       if (twice) {
-        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w, said: false };
+        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w, said: false, any: false };
         adding.set(id, { ...adding.get(id), [action]: w.unsure });
       }
       sent = true; w.seq = cardAsk;
@@ -1824,7 +1826,7 @@ const ASK_BOTH = {
 function savedAlready(action, d, p, u) {
   const how = SAVED_ALREADY[action];
   const found = how.list(d).filter((x) => !u.ids.has(x.id) && how.same(x, p) && !isColleague(how.by(x)));
-  const mine = found.find((x) => u.sure && (how.words(p) || isMe(how.by(x))));
+  const mine = found.find((x) => u.sure && ((how.words(p) && !u.any) || isMe(how.by(x))));
   return mine ? { sure: true, entry: mine } : found.length ? { sure: false, entry: found[0] } : null;
 }
 async function askBoth(edit, action, x) {
@@ -8272,19 +8274,20 @@ call = (action, payload, limit, times) => (action === "client_add" && !times ? s
 async function sendNew(payload) {
   const e = S.add, session = S.session, holds = addHolds(e);
   const was = addSent && addSent.form === e ? addSent : null;
-  if (was && underWay.has(NEW)) {
-    await earlierEnds(NEW);
+  if (was && !was.over) {
+    await inTime(was.ends, apiLimit() * 0.75);
     if (S.locked || S.session !== session || S.add !== e) throw unsent(tr("the form was closed first."));
-    if (underWay.has(NEW)) throw notYet(true);
+    if (!was.over) throw notYet(true);
   }
   if (was && was.holds === holds && was.err) { addSent = null; throw was.err; }
   if (was && was.id && !payload.force) {
     if (was.holds === holds) return was.data;
     throw Object.assign(new Error(tr("Already on file") + ": " + was.id), { status: 409 });
   }
-  const now = addSent = { form: e, session, holds };
-  try { return await sendWrite(NEW, "client_add", payload, (data, err) => lateNew(now, data, err)); }
-  catch (x) { throw x.status === undefined ? new Error(tr(NO_ANSWER)) : x; }
+  const now = addSent = { form: e, session, holds, over: false };
+  now.ends = new Promise((done) => { now.end = () => { now.over = true; done(); }; });
+  try { const r = await sendWrite(NEW, "client_add", payload, (data, err) => { now.end(); lateNew(now, data, err); }); now.end(); return r; }
+  catch (x) { if (!x.cut) now.end(); throw x.status === undefined ? new Error(tr(NO_ANSWER)) : x; }
 }
 function lateNew(w, data, err) {
   if (S.locked || S.session !== w.session || (err && lostAnswer(err))) return;

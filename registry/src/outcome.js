@@ -519,6 +519,7 @@ async function readDraft(subj) {
     setDraftNote(subj, tr("Suspended sale #{n} could not be read: {e}", { n: id, e: tr("The answer could not be read.") }), true);
     return false;
   }
+  r.drafts.forEach((d) => { d.mode = r.mode; });               // as loadDrafts does (drafts.js)
   S.drafts = r.drafts; S.draftsErr = null; refreshSuspended();
   const d = r.drafts.find((x) => x.draft_id === id);
   if (!d) { setDraftNote(subj, tr("Suspended sale #{n} is no longer on file. That does not prove this sale was posted.", { n: id }), false); return true; }
