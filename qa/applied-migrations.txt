@@ -3,3 +3,4 @@
 # db/dev/refresh_baseline.sh moves a migration there only when it is named here, and takes the name off.
 # What reads this list: qa/public-check.py (a listed or archived migration is never edited, so it is exempt from
 # the private-word check) and db/dev/refresh_baseline.sh.
+20270121_tsk_w6_02_helper_crm_requests.sql
