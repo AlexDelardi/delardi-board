@@ -572,7 +572,13 @@ body.card-open #app { display: contents; }
   .card-tab { gap: 4px; padding: 0 6px; line-height: 1.2; }
   .card-tab[data-tab="cleanup"] { flex: 0 1 auto; white-space: normal; }
 }
-@media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } .card-tab[data-tab="cleanup"] .tl { width: min-content; } }
+@media (max-width: 480px) {
+  .card-tabs { padding: 0 8px; }
+  .card-tab { gap: 3px; padding: 0 3px; font-size: 14px; }
+  .card-tab .badge { min-width: 18px; padding: 0 3px; }
+  .card-tab[data-tab="cleanup"] .tl { width: min-content; }
+}
+@media (max-width: 389px) { .card-tab { font-size: 13px; } .card-tab .badge { min-width: 0; padding: 0; background: none; border: 0; } }
 #drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px) 0 calc(max(var(--foot-h, 0px), var(--stay, 0px)) + 12px); }
 
 .drawer-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px var(--pad) calc(12px + var(--stay, 0px)); }
@@ -4353,6 +4359,7 @@ function cardTabs(data) {
   const tabs = cardTabsOf(data);
   const c = data && data.client;
   const lines = data ? (data.transactions || []).length : 0;
+  const said = (k, label) => tr(k === "reservations" && isPhone() ? "Reserved" : label);
   return el("div", { class: "kit-tabs card-tabs", role: "tablist", "aria-label": tr("Card sections") }, tabs.map(([k, label]) => {
     const on = S.cardTab === k;
     const badge = (k === "purchases" ? lines : k === "reservations" ? reservedNow(data).length : 0) || null;
@@ -4366,7 +4373,7 @@ function cardTabs(data) {
           const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length][0];
           setCardTab(n);
         }
-      } }, [el("span", { class: "tl", "data-bold": tr(label), text: tr(label) }), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
+      } }, [el("span", { class: "tl", "data-bold": said(k, label), text: said(k, label) }), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
   }));
 }
 function cardToTabs() {
@@ -6257,9 +6264,8 @@ Object.assign(RU, {
   "Until": "До",
   "no date": "без срока",
   "its day has passed": "срок прошёл",
-  "Reserved": "В резерве",
+  "Reserved": "Резерв",
   "Reserved by": "Кто поставил",
-  "Note": "Заметка",
   "How it ended": "Чем закончилось",
   "Bought, {d}": "Куплено, {d}",
   "Sold, {d}": "Продано, {d}",

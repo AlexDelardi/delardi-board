@@ -168,6 +168,7 @@ function cardTabs(data) {
   const tabs = cardTabsOf(data);
   const c = data && data.client;
   const lines = data ? (data.transactions || []).length : 0;
+  const said = (k, label) => tr(k === "reservations" && isPhone() ? "Reserved" : label);      // a phone has room for the shorter word
   return el("div", { class: "kit-tabs card-tabs", role: "tablist", "aria-label": tr("Card sections") }, tabs.map(([k, label]) => {
     const on = S.cardTab === k;
     const badge = (k === "purchases" ? lines : k === "reservations" ? reservedNow(data).length : 0) || null;
@@ -181,7 +182,7 @@ function cardTabs(data) {
           const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length][0];
           setCardTab(n);
         }
-      } }, [el("span", { class: "tl", "data-bold": tr(label), text: tr(label) }), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
+      } }, [el("span", { class: "tl", "data-bold": said(k, label), text: said(k, label) }), badge ? el("span", { class: "badge" + (k === "cleanup" ? " todo" : ""), text: String(badge) }) : null]);
   }));
 }
 // Another tab: the page goes back up to its tabs, if it was scrolled past them.

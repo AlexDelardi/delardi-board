@@ -62,13 +62,19 @@ body.card-open #app { display: contents; }
 .kit-bar-held.card-bar-goes .card-tabs { top: calc(var(--top-h) + var(--kit-bar-h, 56px)); }
 @media (max-width: 599px) {
   .kit-bar-held .card-tabs { top: calc(var(--top-h) + var(--kit-bar-h, 56px)); }
-  /* all four fit a phone, in Russian too: a long name ("Данные клиента") takes two lines rather than going off the edge */
+  /* all five fit a phone, in Russian too: a long name ("Данные клиента") takes two lines rather than going off the edge */
   .card-tabs { column-gap: 0; justify-content: space-between; }
   .card-tabs { padding: 0 calc(var(--pad) - 6px); }
   .card-tab { gap: 4px; padding: 0 6px; line-height: 1.2; }
   .card-tab[data-tab="cleanup"] { flex: 0 1 auto; white-space: normal; }
 }
-@media (max-width: 389px) { .card-tab { font-size: 14px; padding: 0 4px; } .card-tab[data-tab="cleanup"] .tl { width: min-content; } }
+@media (max-width: 480px) {   /* five tabs in one row, whole, down to 360 px */
+  .card-tabs { padding: 0 8px; }
+  .card-tab { gap: 3px; padding: 0 3px; font-size: 14px; }
+  .card-tab .badge { min-width: 18px; padding: 0 3px; }
+  .card-tab[data-tab="cleanup"] .tl { width: min-content; }
+}
+@media (max-width: 389px) { .card-tab { font-size: 13px; } .card-tab .badge { min-width: 0; padding: 0; background: none; border: 0; } }
 /* what takes the keyboard stops clear of the tabs above it, and of the bar at a phone's foot and the lines that stay below it (--foot-h, --stay: toastPlace) */
 #drawer :is(.drawer-body, .drawer-foot) :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]), #drawer .ov-more { scroll-margin: calc(var(--top-h) + var(--card-tabs-h, 48px) + 8px) 0 calc(max(var(--foot-h, 0px), var(--stay, 0px)) + 12px); }
 

@@ -71,7 +71,7 @@ module.exports = async (run, browser) => {
       check(P + at + " " + tab + ": Call, Telegram and Log contact in one row, at most 80 px, their words whole", d.words === (lang === "ru" ? "Позвонить|Telegram|Отметить контакт" : "Call|Telegram|Log contact") && d.one === 1 && d.fit && d.h <= 80 && d.tap >= 44, JSON.stringify(d));
       check(P + at + " " + tab + ": the end of the page can come up over the foot", d.free);
       const tabs = await page.$$eval("#drawer .card-tab", (ns) => ns.map((n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && n.scrollWidth <= n.clientWidth + 1; }));
-      check(P + at + " " + tab + ": the four tabs are in sight, whole", tabs.length === 4 && tabs.every(Boolean) && (await noHScroll(page)), String(tabs));
+      check(P + at + " " + tab + ": the five tabs are in sight, whole", tabs.length === 5 && tabs.every(Boolean) && (await noHScroll(page)), String(tabs));
     }
     check(P + at + ": WhatsApp and Add note are at the top", (await txt(page, "#drawer .head-acts .btn")).join("|") === (lang === "ru" ? "WhatsApp|Добавить заметку" : "WhatsApp|Add note"));
     clear(errors, at); await ctx.close();
