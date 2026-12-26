@@ -35,6 +35,7 @@
 .tk-none p { margin: 0; }
 .tk-none .h2 { margin: 0 0 4px; }
 .tk-none .btn { margin-top: 16px; }
+#tk-err { margin-top: 12px; }                                    /* clear of the dates in words above it */
 
 /* the list. A name wraps inside its column and a number breaks only when it is longer than its column, so the list is never
    wider than its frame and the net is always whole: the least widths below leave room for that at 900 px */

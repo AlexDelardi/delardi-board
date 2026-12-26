@@ -235,6 +235,7 @@ module.exports = async (run, browser) => {
       const parts = async () => { await page.waitForSelector("#tk-err", { timeout: 4000 }); return (await page.$$eval("#tk-err p", (ns) => ns.map((n) => n.textContent))).join("|"); };
       const t = await parts();
       check(N + "the panel: what failed and why", t === L("The list of tickets could not be read.|No connection. Check the Wi-Fi and try again.", "Список чеков не удалось прочитать.|Нет связи. Проверьте Wi-Fi и попробуйте ещё раз."), t);
+      check(N + "it stands clear of the dates above it", await page.evaluate(() => document.querySelector("#tk-err").getBoundingClientRect().top - Math.max(...[...document.querySelectorAll("#tk-body")].map((n) => n.previousElementSibling.getBoundingClientRect().bottom)) >= 12));
       check(N + "it is an alert in the look of the till's other error panels", await page.$eval("#tk-err", (n) => n.matches(".err-panel[role=alert]")));
       how = "hold";
       await page.click("#tk-again");
