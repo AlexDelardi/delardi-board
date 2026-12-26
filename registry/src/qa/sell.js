@@ -236,6 +236,26 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  await run("sell: a typed total on the trip", async () => {
+    // the steps back to the design, against the entries really there
+    const { ctx, page } = await setup(browser, V, { hash: "#/tickets" });
+    await fromCatalogue(page, "ZZ.00.30001"); await page.waitForSelector("#sell-back");
+    const from = await page.evaluate(() => history.length - sellSteps());
+    const right = () => page.evaluate((f) => sellSteps() === history.length - f, from);
+    const tickets = async () => { await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForSelector("#screen-tickets"); await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#sell-back"); };
+    const typed = async () => { await page.click("#set-total"); await page.fill("#set-total-in", "1000"); await page.waitForFunction(() => history.state && history.state.kitUnsavedGuard); };
+    const cancel = async () => { await page.click("#set-total-box button:text-is('Cancel')"); await page.waitForFunction(() => !document.querySelector("#set-total-box")); await settle(page); };
+    await typed(); await cancel(); await tickets();
+    check("sell: a total typed on the first screen and left is counted in the way back", await right());
+    await typed(); await cancel(); await tickets();
+    check("sell: and on a later one", await right());
+    await typed(); await page.evaluate(() => history.back()); await settle(page); await no(page); await settle(page);
+    check("sell: a Back that was answered with Stay adds nothing", await right());
+    await cancel(); await page.evaluate(() => { window.zzOld = 1; }); await page.click("#sell-back"); await page.waitForFunction(() => !window.zzOld && typeof S !== "undefined" && S.ref);
+    check("sell: the button leads to the page before the till", !(await page.evaluate(() => location.search)) && await hash(page) === "#/tickets", page.url());
+    await ctx.close();
+  });
+
   await run("sell: Suspend without an answer", async () => {
     const { ctx, page } = await setup(browser, V, { hash: at("ZZ.00.30001") }); await page.waitForSelector("#lines .line");
     let how = "lost";

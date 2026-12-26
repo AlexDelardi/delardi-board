@@ -89,6 +89,13 @@ function sellSteps() {
   else if (sellAt) { sellAt++; try { history.replaceState(Object.assign({}, st, { sellSteps: sellAt }), ""); } catch (e) { sellAt = 0; } }
   return sellAt;
 }
+// ui/unsaved.js adds an entry of its own while a total is being typed, and carries only the kit's mark on it. It is counted at
+// once: after the input, change, click or key that made the kit add it (so this is switched on after the kit's, app.js boot),
+// and a Back is counted before the kit answers it with another such entry (so this one listens before the kit's).
+window.addEventListener("popstate", () => { sellSteps(); });
+function sellCountGuards() {
+  for (const t of ["input", "change", "click", "keyup"]) document.addEventListener(t, () => { setTimeout(sellSteps, 0); }, true);
+}
 function sellBack() {
   if (!sellSteps() || history.length <= sellAt) return null;
   return el("button", { type: "button", class: "btn quiet", id: "sell-back", onclick: () => {

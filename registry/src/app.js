@@ -817,6 +817,7 @@ function restoreSession() {
   document.documentElement.lang = LANG;
   kitUnsaved(setTotalDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
+  sellCountGuards();   // sell.js: after the line above
   if (restoreSession()) { start(); return; }
   $("#app").innerHTML = "";                        // nothing behind the gate
   renderAll();

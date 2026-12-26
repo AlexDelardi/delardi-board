@@ -5796,6 +5796,10 @@ function sellSteps() {
   else if (sellAt) { sellAt++; try { history.replaceState(Object.assign({}, st, { sellSteps: sellAt }), ""); } catch (e) { sellAt = 0; } }
   return sellAt;
 }
+window.addEventListener("popstate", () => { sellSteps(); });
+function sellCountGuards() {
+  for (const t of ["input", "change", "click", "keyup"]) document.addEventListener(t, () => { setTimeout(sellSteps, 0); }, true);
+}
 function sellBack() {
   if (!sellSteps() || history.length <= sellAt) return null;
   return el("button", { type: "button", class: "btn quiet", id: "sell-back", onclick: () => {
@@ -7085,6 +7089,7 @@ function restoreSession() {
   document.documentElement.lang = LANG;
   kitUnsaved(setTotalDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
+  sellCountGuards();
   if (restoreSession()) { start(); return; }
   $("#app").innerHTML = "";
   renderAll();
