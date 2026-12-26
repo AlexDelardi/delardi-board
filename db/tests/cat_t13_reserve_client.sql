@@ -107,6 +107,8 @@ begin
   perform crm_set_state('ZZRC-3', 'open', null, 'Zz Boss');
   perform crm_set_state('ZZRC-4', 'deleted', 'test entry', 'Zz Boss');
   assert pg_temp.zz_set('1', 'in_stock', 'reserved', 'ZZRC-4') = 'No client with that reference.', 'nobody reserves for a deleted record';
+  assert pg_temp.zz_said(format($q$select ops_move_state(%L, 'reserved', 'Zz Boss', null, 'ZZRC-4', null, null, 'manual', null)$q$, pg_temp.zz_p('1'))) = 'No client with that reference.'
+     and pg_temp.zz_said(format($q$select ops_edit_state(%L, 'reserved', 'Zz Holder', 'Zz why', 'ZZRC-4', null)$q$, pg_temp.zz_p('1'))) = 'No client with that reference.', 'nor in Inventory';
 
   -- ---- merge: what is held and what was goes with the client; the old reference finds the one that was kept
   perform crm_merge('ZZRC-1', 'ZZRC-3', null, 'Zz Boss');

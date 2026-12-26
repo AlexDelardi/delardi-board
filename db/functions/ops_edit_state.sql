@@ -26,6 +26,7 @@ begin
   v_hold := p_state in ('reserved', 'booked_out');
   -- for whom it is held: a merged record stands for the one that was kept. The history keeps it too (26 Dec 2026).
   v_client := case when v_hold then coalesce((select n.client_now from crm_client_now n where n.client_id = v_client), v_client) end;
+  if exists (select 1 from crm_clients c where c.client_id = v_client and c.record_state in ('deleted', 'to_delete')) then raise exception 'No client with that reference.'; end if;
   begin
     update ops_pieces set state = p_state, state_since = now(),
            state_note = case when p_state = 'in_stock' then null else v_note end,

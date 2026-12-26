@@ -4747,6 +4747,7 @@ const crmClients = (function (PAGE, pageTr, say) {
     "Client for this reservation": "Клиент для резерва",
     "No client": "Без клиента",
     "Searching…": "Ищем…",
+    "{id} is deleted in the CRM. Choose another client.": "Запись {id} удалена в клиентской базе. Выберите другого клиента.",
     "so'm": "сум",
     "Saved: {id}.": "Сохранено: {id}.",
     "The CRM session has ended. Lock the Catalogue and sign in again to search clients.":
@@ -4759,7 +4760,7 @@ const crmClients = (function (PAGE, pageTr, say) {
   };
   const PL = {}, MONTHS = KIT_MONTHS;
   const S = { crm: null, cp: null, ref: {}, get locked() { return PAGE.locked; }, get session() { return PAGE.session; } };
-  let use = null, refAsked = false;
+  let use = null, refBusy = false;
 
   const tr = (s, vars) => (LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, s) ? RU[s].replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)) : pageTr(s, vars));
   const blank = (v) => v === null || v === undefined || String(v).trim() === "";
@@ -4827,7 +4828,10 @@ const crmClients = (function (PAGE, pageTr, say) {
     if (!id || !to) return;
     closeClientPanel();
     to.use(id, null);
-    try { to.use(id, cardName(await call("client", { id })), true); } catch (e) { }
+    let d;
+    try { d = await call("client", { id }); } catch (e) { return; }
+    if (/^(deleted|to_delete)$/.test((d.client || {}).record_state)) { if (to.gone(id)) toast(tr("{id} is deleted in the CRM. Choose another client.", { id }), true); }
+    else to.use(id, cardName(d), true);
   }
   function refreshBehind() { }
 
@@ -5345,12 +5349,24 @@ renderAddClient = function () {
 };
 
 
+  async function loadRef() {
+    if (refBusy || !S.crm || S.crm.ref) return;
+    const crm = S.crm;
+    refBusy = true;
+    try { await crmLoadRef(); } finally { refBusy = false; }
+    if (S.crm !== crm) return loadRef();
+    if (!crm.ref || !S.add || S.addBusy) return;
+    if (S.add.owner === S.add.ownerWas && S.ref.my_rep) S.add.owner = S.add.ownerWas = S.ref.my_rep;
+    renderAddClient();
+  }
+
   const CLIENT_PANEL = {
     title: () => tr("Client for this reservation"),
     use: (id, name) => { const to = use; closeClientPanel(); if (to) to.use(id, name); },
     none: { id: "panel-no-client", text: () => tr("No client"), act: () => { if (use) use.use(null, null); } },
     link: () => null,
     openTicket: () => null,
+    addWords: () => { loadRef(); },
     addLeave: () => !typed() || kitUnsavedAsk(LANG),
   };
   function close() { closeAddClient(true); closeClientPanel(); use = null; }
@@ -5358,10 +5374,10 @@ renderAddClient = function () {
   return {
     on: () => !!S.crm && new Date(S.crm.expires_at).getTime() > Date.now(),
     restore() { const s = crmStore(); S.crm = s && s.token ? Object.assign({ ref: null }, s) : null; },
-    drop() { close(); crmDrop(); S.ref = {}; refAsked = false; },
+    drop() { close(); crmDrop(); S.ref = {}; },
     open(to) {
       use = to;
-      if (!refAsked) { refAsked = true; crmLoadRef(); }
+      loadRef();
       openClientPanel();
     },
     isOpen: () => !!(S.cp || S.add),
@@ -5597,9 +5613,12 @@ function setPieceClient(P, id, name) {
 }
 function findClient(P) {
   if (P.sending) return;
+  const ended = () => { if (S.piece !== P) return; P.find = false; P.lang = null; renderPieceForm(); if (P.els.client) P.els.client.focus(); };
+  if (!crmClients.on()) { ended(); return; }
   crmClients.open({
     use: (id, name, later) => { if (!later || P.client === id) setPieceClient(P, id, name); },
-    ended: () => { if (S.piece !== P) return; P.find = false; P.lang = null; renderPieceForm(); if (P.els.client) P.els.client.focus(); },
+    gone: (id) => { const here = S.piece === P && P.client === id; if (here) setPieceClient(P, null, null); return here; },
+    ended,
   });
 }
 function syncPiece(P) {

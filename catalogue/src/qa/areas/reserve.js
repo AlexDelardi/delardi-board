@@ -1,7 +1,7 @@
 // A reservation for a client of the CRM: Find client in the Reserve window, + New client, Change, the name on the piece.
 //   node qa/test.js reserve
 const { ok, open, unlock, count, settle, setLangUI, PAGE, setHeld, setPieces, pieceAt } = require("../page");
-const { setCrm, crmLog, crmGate } = require("../crm");
+const { setCrm, crmLog, crmGate, crmClient } = require("../crm");
 
 const day = (n) => new Date(Date.now() + (5 + 24 * n) * 3600e3).toISOString().slice(0, 10);   // Tashkent's day
 const PRIVATE = /Zz Соколов|DLD-000|Zz likes|crm-token|Zz Pieces Client/;
@@ -87,7 +87,36 @@ module.exports = async (browser) => {
     await page.waitForSelector(".p-client"); await page.click(".piece button:has-text('Change')"); await x.find(); await page.click("#new-client"); await page.fill("#add-name", "Zz Соколова Мария"); await page.click("#add-ok"); await page.waitForSelector("[data-act=add-force]");
     await page.click("#addwrap .actions [data-open=DLD-0002]"); await x.leave(); await page.waitForFunction(() => /Соколова/.test(document.querySelector("#pc-slot").innerText));
     ok((await x.said("#pc-slot")).startsWith("Zz Соколова Мария|DLD-0002") && await count(page, "#client-panel") === 0, "new client: already on file, that one is chosen");
+    // already on file, but a deleted record: it does not stay on the reservation
+    crmClient("DLD-0002").record_state = "deleted";
+    await page.click("#pc-nobody"); await x.find(); await page.click("#new-client"); await page.fill("#add-name", "Zz Соколова Мария"); await page.click("#add-ok"); await page.waitForSelector("[data-act=add-force]");
+    await page.click("#addwrap .actions [data-open=DLD-0002]"); await x.leave(); await page.waitForFunction(() => /is deleted in the CRM/.test(document.body.innerText));
+    ok(await count(page, "#pc-chip") === 0 && (await page.textContent("#pc-find")) === "Find client", "new client: a deleted record on file is said so and not kept");
     ok(!errors.length, "new client: no script errors", errors); await x.ctx.close();
+  }
+  // whose client it is: the person's own, also when the CRM says late who that is, or only the second time
+  for (const [how, sure] of [["late", true], ["not the first time", false]]) {
+    const x = await start(), { page } = x; let answer; const held = new Promise((r) => { answer = r; });
+    crmGate.ref = () => held;
+    await x.mp("HD0005"); await x.reserve(); await x.find();
+    if (!sure) { answer(false); await settle(page); }
+    await page.click("#new-client"); await page.waitForSelector("#addwrap"); await page.fill("#add-name", "Zz Поздний");
+    if (sure) { ok((await page.inputValue("#add-owner")) === "Shared (store)", "new client, the reference " + how + ": the shared list until then"); answer(true); }
+    await page.waitForFunction(() => document.querySelector("#add-owner").options.length === 3);
+    ok((await page.inputValue("#add-owner")) === "Zz Rep A." && (await page.inputValue("#add-name")) === "Zz Поздний" && await x.focus() === "add-name", "new client, the reference " + how + ": the person's own, what was typed stays");
+    await page.click("#add-ok"); await page.waitForSelector("#pc-chip .cid");
+    ok(crmLog.find((b) => b.action === "client_add").owner === "Zz Rep A.", "new client, the reference " + how + ": saved as the person's own"); await x.ctx.close();
+  }
+  // the session ends on a search of a form that is closed by then: the next form still takes the reference
+  {
+    const x = await start(), { page } = x; let go; const held = new Promise((r) => { go = r; });
+    await x.mp("HD0005"); await x.reserve(); await x.find(); await settle(page);
+    crmGate.answer = [401, "Your session has expired."]; crmGate.hold = held; await page.fill("#client-q", "сок"); await page.waitForTimeout(500);
+    await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector("#client-panel")); await page.keyboard.press("Escape"); await x.gone();
+    await x.reserve(); crmGate.hold = null; go(); await settle(page); await page.waitForTimeout(200);
+    if (await count(page, "#pc-find")) await page.click("#pc-find");
+    await page.waitForSelector("#pc-client");
+    ok(await x.focus() === "pc-client" || await count(page, "#pc-client") === 1, "a session that ended behind the form: the reference is typed"); await x.ctx.close();
   }
 
   // ------------------------------------------------ Back, client view, lock: nothing of a client stays

@@ -260,11 +260,14 @@ function setPieceClient(P, id, name) {
 }
 function findClient(P) {
   if (P.sending) return;
+  // the CRM's session is over: the reference is typed from here on
+  const ended = () => { if (S.piece !== P) return; P.find = false; P.lang = null; renderPieceForm(); if (P.els.client) P.els.client.focus(); };
+  if (!crmClients.on()) { ended(); return; }
   crmClients.open({
     // later: the name of a client just chosen by the reference alone; somebody else may stand there by now
     use: (id, name, later) => { if (!later || P.client === id) setPieceClient(P, id, name); },
-    // the CRM's session is over: the reference is typed from here on
-    ended: () => { if (S.piece !== P) return; P.find = false; P.lang = null; renderPieceForm(); if (P.els.client) P.els.client.focus(); },
+    gone: (id) => { const here = S.piece === P && P.client === id; if (here) setPieceClient(P, null, null); return here; },
+    ended,
   });
 }
 function syncPiece(P) {

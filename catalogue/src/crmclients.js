@@ -12,6 +12,7 @@ const crmClients = (function (PAGE, pageTr, say) {
     "Client for this reservation": "Клиент для резерва",
     "No client": "Без клиента",
     "Searching…": "Ищем…",
+    "{id} is deleted in the CRM. Choose another client.": "Запись {id} удалена в клиентской базе. Выберите другого клиента.",
     "so'm": "сум",
     "Saved: {id}.": "Сохранено: {id}.",
     "The CRM session has ended. Lock the Catalogue and sign in again to search clients.":
@@ -25,7 +26,7 @@ const crmClients = (function (PAGE, pageTr, say) {
   };
   const PL = {}, MONTHS = KIT_MONTHS;
   const S = { crm: null, cp: null, ref: {}, get locked() { return PAGE.locked; }, get session() { return PAGE.session; } };
-  let use = null, refAsked = false;            // what a chosen client is handed to, while the panel is open
+  let use = null, refBusy = false;            // what a chosen client is handed to, while the panel is open
 
   /* ------------------------------------------------------- the helpers those files write with */
   const tr = (s, vars) => (LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, s) ? RU[s].replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)) : pageTr(s, vars));
@@ -99,12 +100,28 @@ const crmClients = (function (PAGE, pageTr, say) {
     if (!id || !to) return;
     closeClientPanel();
     to.use(id, null);
-    try { to.use(id, cardName(await call("client", { id })), true); } catch (e) { /* the reference alone still says who it is */ }
+    let d;
+    try { d = await call("client", { id }); } catch (e) { return; }      // the reference alone still says who it is
+    if (/^(deleted|to_delete)$/.test((d.client || {}).record_state)) { if (to.gone(id)) toast(tr("{id} is deleted in the CRM. Choose another client.", { id }), true); }
+    else to.use(id, cardName(d), true);
   }
   function refreshBehind() { /* nothing behind the form shows clients */ }
 
 /*__ADD_CLIENT__*/
 /*__FIND_CLIENT__*/
+
+  // Who the person is as a sales rep, and the list of them: asked with the panel, and again until it is known. The form may
+  // be open by then: its owner becomes the person, as if it had been known, unless somebody else was chosen.
+  async function loadRef() {
+    if (refBusy || !S.crm || S.crm.ref) return;
+    const crm = S.crm;
+    refBusy = true;
+    try { await crmLoadRef(); } finally { refBusy = false; }
+    if (S.crm !== crm) return loadRef();
+    if (!crm.ref || !S.add || S.addBusy) return;
+    if (S.add.owner === S.add.ownerWas && S.ref.my_rep) S.add.owner = S.add.ownerWas = S.ref.my_rep;
+    renderAddClient();
+  }
 
   const CLIENT_PANEL = {
     title: () => tr("Client for this reservation"),
@@ -112,6 +129,7 @@ const crmClients = (function (PAGE, pageTr, say) {
     none: { id: "panel-no-client", text: () => tr("No client"), act: () => { if (use) use.use(null, null); } },
     link: () => null,                          // the form behind the panel is not saved yet: the client's page is a link once it is
     openTicket: () => null,
+    addWords: () => { loadRef(); },
     addLeave: () => !typed() || kitUnsavedAsk(LANG),
   };
   function close() { closeAddClient(true); closeClientPanel(); use = null; }
@@ -121,11 +139,11 @@ const crmClients = (function (PAGE, pageTr, say) {
     // may this person search clients: the CRM's right, and its session still good
     on: () => !!S.crm && new Date(S.crm.expires_at).getTime() > Date.now(),
     restore() { const s = crmStore(); S.crm = s && s.token ? Object.assign({ ref: null }, s) : null; },
-    drop() { close(); crmDrop(); S.ref = {}; refAsked = false; },
-    // to: { use(id, name, later): the client chosen (null: none; later: the name of the one chosen, come after), ended(): the CRM session is over }
+    drop() { close(); crmDrop(); S.ref = {}; },
+    // to: { use(id, name, later): the client chosen (null: none; later: the name of the one chosen, come after), gone(id): that one is a deleted record, true if it stood there, ended(): the CRM session is over }
     open(to) {
       use = to;
-      if (!refAsked) { refAsked = true; crmLoadRef(); }
+      loadRef();
       openClientPanel();
     },
     isOpen: () => !!(S.cp || S.add),
