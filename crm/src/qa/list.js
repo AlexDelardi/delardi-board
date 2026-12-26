@@ -53,7 +53,7 @@ module.exports = async (run, browser) => {
       ["Status", "Owner", "Records", "Not contacted", "Sort"].every((x) => inPanel.includes(x)), inPanel.join("|"));
     check("bar: ABC and Lifecycle are not duplicated there",
       !inPanel.includes("ABC") && !inPanel.includes("Lifecycle"), inPanel.join("|"));
-    check("bar: and Reset is in it", await page.isVisible("#filters .reset button"));
+    check("bar: and Clear filters is in it, the word of every tool", (await page.isVisible("#filters .reset button")) && (await page.textContent("#filters .reset button")) === "Clear filters");
     await page.keyboard.press("Escape");
     check("bar: Escape closes the panel", !(await page.$(".toolbar.open")));
 

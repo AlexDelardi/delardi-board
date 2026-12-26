@@ -200,7 +200,7 @@ function renderToolbar() {
           selectField(tr("Sort"), "sort", sortOptions()),
         ]),
         el("div", { class: "fl-foot" }, [
-          el("div", { class: "field reset" }, [el("button", { class: "btn subtle", type: "button", onclick: resetFilters, text: tr("Reset") })]),
+          el("div", { class: "field reset" }, [el("button", { class: "btn subtle", type: "button", onclick: resetFilters, text: tr("Clear filters") })]),
           el("button", { class: "btn primary fl-show", type: "button", onclick: () => closeFilters(), text: showLabel() }),
         ]),
       ])]),

@@ -90,7 +90,6 @@ const RU = {
   "Longest since purchase": "Последняя покупка давно",
   "Reference": "Номер",
   "Recently changed": "Недавно изменённые",
-  "Reset": "Сбросить",
   // list
   "Client": "Клиент",
   "Segment": "Сегмент",
