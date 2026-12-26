@@ -52,6 +52,9 @@
 .sheet:focus { outline: none; }
 .sheet.still { animation: none; }                       /* drawn again while it is open */
 .sheet.full { top: 0; max-height: none; animation: none; }
+/* a question over a full step: the kit closes the step in itself, which takes it down to the level of the page (#app has no box of
+   its own here, client.css), so the page's bar goes down as well and stays under it */
+.sheet-full.kit-dlg-on .kit-top { z-index: 0; }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--mist); }
 .sheet.full .sheet-head { padding-top: max(8px, env(safe-area-inset-top, 0px)); }

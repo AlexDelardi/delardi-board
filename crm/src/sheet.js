@@ -52,7 +52,7 @@ function sheetWrap(on) {
 function sheetOff() {
   const l = sheetLayer;
   sheetLayer = null;
-  document.documentElement.classList.remove("sheet-on");
+  document.documentElement.classList.remove("sheet-on", "sheet-full");
   if (l) l.close(false);
 }
 function fillSheet(wrap, data) {
@@ -78,6 +78,7 @@ function fillSheet(wrap, data) {
   ]);
   if (old) old.replaceWith(sheet); else wrap.append(sheet);
   document.documentElement.classList.add("sheet-on");
+  document.documentElement.classList.toggle("sheet-full", full);
   if (sheetLayer) kitLayerCover();                  // what was drawn beside it is shut too
   else sheetLayer = kitLayer(wrap, { focus: ".sheet", scrim: wrap.firstChild, remove: false, canClose: () => { if (!S.busy) closeEditAsk(); return false; }, onClose: () => { sheetLayer = null; } });
 }

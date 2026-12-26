@@ -590,6 +590,17 @@ module.exports = async (run, browser) => {
     check(P + "no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }));
+  // a question over a step that fills the phone (merge, look up): the page's bar must not come back over the step
+  quick.push(() => run("forms: a question over a full step, phone", async () => {
+    const { ctx, page, errors } = await open(browser, true);
+    await go(page, A); await merge(page); await page.click(SAVE); await page.waitForSelector(".kit-dlg .btn"); await calm(page);
+    // what is shut cannot be hit, so it is opened for this one look, with the question itself out of the way
+    const at = await page.evaluate(() => { const r = document.querySelector(".kit-top").getBoundingClientRect(); document.querySelector(".kit-dlg-wrap").style.visibility = "hidden";
+      for (const n of document.querySelectorAll("[inert]")) n.inert = false; const n = document.elementFromPoint(r.left + r.width / 2, r.bottom - 20); return n && n.closest(".sheet") ? "the step" : n && n.closest(".kit-top") ? "the bar" : String(n && n.className); });
+    check("forms 390, merge: with the question open the step still covers the page's bar", at === "the step", at);
+    check("forms 390, the question over a step: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }));
   await lanes(4, quick);
 };
 Object.assign(module.exports, { open, go, tap });         // the same page for qa/rights.js

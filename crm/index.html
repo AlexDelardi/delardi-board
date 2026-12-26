@@ -830,6 +830,7 @@ q { color: var(--navy-deep); font-style: italic; }
 .sheet:focus { outline: none; }
 .sheet.still { animation: none; }
 .sheet.full { top: 0; max-height: none; animation: none; }
+.sheet-full.kit-dlg-on .kit-top { z-index: 0; }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--mist); }
 .sheet.full .sheet-head { padding-top: max(8px, env(safe-area-inset-top, 0px)); }
@@ -6278,7 +6279,7 @@ function sheetWrap(on) {
 function sheetOff() {
   const l = sheetLayer;
   sheetLayer = null;
-  document.documentElement.classList.remove("sheet-on");
+  document.documentElement.classList.remove("sheet-on", "sheet-full");
   if (l) l.close(false);
 }
 function fillSheet(wrap, data) {
@@ -6304,6 +6305,7 @@ function fillSheet(wrap, data) {
   ]);
   if (old) old.replaceWith(sheet); else wrap.append(sheet);
   document.documentElement.classList.add("sheet-on");
+  document.documentElement.classList.toggle("sheet-full", full);
   if (sheetLayer) kitLayerCover();
   else sheetLayer = kitLayer(wrap, { focus: ".sheet", scrim: wrap.firstChild, remove: false, canClose: () => { if (!S.busy) closeEditAsk(); return false; }, onClose: () => { sheetLayer = null; } });
 }
