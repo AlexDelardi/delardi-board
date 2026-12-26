@@ -9,6 +9,14 @@ CREATE OR REPLACE FUNCTION public.ops_move_state(p_piece uuid, p_state text, p_a
 AS $function$
 declare v_from text; v_reason text; v_client text;
 begin
+  -- for whom it is held: a merged record stands for the one that was kept. The history keeps it too (26 Dec 2026). The
+  -- client is locked, and before the piece: a record being deleted or merged now is waited for, and then read again.
+  if p_state in ('reserved', 'booked_out') and p_client is not null then
+    perform 1 from crm_clients where client_id = p_client for share;
+    v_client := coalesce((select n.client_now from crm_client_now n where n.client_id = p_client), p_client);
+    perform 1 from crm_clients where client_id = v_client for share;
+    if exists (select 1 from crm_clients c where c.client_id = v_client and c.record_state in ('deleted', 'to_delete')) then raise exception 'No client with that reference.'; end if;
+  end if;
   select state into v_from from ops_pieces where piece_id = p_piece for update;
   if not found then raise exception 'piece % not found', p_piece; end if;
   if not ((v_from = 'in_stock' and p_state in ('reserved', 'booked_out', 'damaged'))
@@ -24,11 +32,6 @@ begin
     when v_from  = 'reserved'   then 'released'
     when v_from  = 'booked_out' then 'returned_from_loan'
     when v_from  = 'damaged'    then 'repaired' end);
-  -- for whom it is held: a merged record stands for the one that was kept. The history keeps it too (26 Dec 2026).
-  if p_state in ('reserved', 'booked_out') then
-    v_client := coalesce((select n.client_now from crm_client_now n where n.client_id = p_client), p_client);
-    if exists (select 1 from crm_clients c where c.client_id = v_client and c.record_state in ('deleted', 'to_delete')) then raise exception 'No client with that reference.'; end if;
-  end if;
   update ops_pieces
      set state          = p_state,
          state_since    = now(),
