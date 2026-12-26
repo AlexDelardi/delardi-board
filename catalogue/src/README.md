@@ -73,6 +73,7 @@ Held pieces (API v23 — 22 Dec 2026): a design whose only pieces are damaged, r
 Reserved and Marketing (API v25, 25 Dec 2026; `pieces.js`):
 - **The pieces one by one** stand on the design page for staff: serial, size, label, until when, for whom, the note. The client's name comes only to people who may see clients, the others read the reference. The labelled pieces come first; over six, a button shows the rest.
 - **Reserve, Marketing, Back in stock**: for people with "Reserve and lend pieces" or "Manage stock" (`can_reserve`). The database decides again; its refusal comes as 409 and is said in the panel (403 would lock the page). After every try, refused or not, the design and its cards are asked again.
+- **Sell this** (API v26, 26 Dec 2026): on a piece in stock, for people who may make sales (`can_sell`). A link to the Cash Registry, `#/sell/<serial>`; the till looks the piece up, applies its own rules and posts nothing. An older service does not say `can_sell`: no button.
 - **Nothing is released by itself**: past its day a label reads "was until …". Damaged is set in Inventory only.
 - **Three filters** (`avail=reserved|marketing|damaged`) in place of Held; a card in such a list says that word though another piece is in stock.
 - **Client view** has none of it: not drawn, not asked for, dropped from memory (`dropReasons`), and such an address opens the default list.

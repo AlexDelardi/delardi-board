@@ -1395,6 +1395,7 @@ function modal(id, title, body, foot, cls, ask) {
 
 const ROUTES = {
   sale: (main) => renderSale(main),
+  sell: (main) => renderSale(main),
   pay: (main) => renderPay(main),
   review: (main) => renderReview(main),
   receipt: (main, id) => renderReceipt(main, id),
@@ -1444,7 +1445,7 @@ function beforeLeave(href) {
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
     .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
-    .then((ok) => { if (!ok) return false; dropBack(); return go(); });
+    .then((ok) => { if (!ok) return false; sellLeft = true; dropBack(); return go(); });
 }
 const TOOL_ID = "registry";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
@@ -1457,7 +1458,7 @@ function renderHeader() {
   const r = route().name, closed = startPage();
   const tabs = closed ? [] : [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
-      current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
+      current: r === name || (name === "sale" && (r === "sell" || r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
@@ -1471,7 +1472,7 @@ const KEPT_KEY = "sales_kept_sale";
 function keepSale() {
   if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
-  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
+  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, by: S.sale.made_by || S.name, sale: S.sale, lastPct: S.lastPct }));
 }
 function takeKeptSale() {
   let k = null;
@@ -1479,6 +1480,7 @@ function takeKeptSale() {
   sstore(KEPT_KEY, null);
   if (!k || !k.sale || !Array.isArray(k.sale.lines) || k.mode !== S.mode) return 0;
   S.sale = Object.assign(newSale(), k.sale);
+  if (k.by) S.sale.made_by = k.by;
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   return S.sale.lines.length;
 }
@@ -1568,6 +1570,7 @@ async function start() {
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
   if (said.length) toast(said.join(" "), waits || !!backWarning());
+  sellFromAddress();
 }
 function renderStart(main) {
   const holds = tabHolds();
@@ -3485,6 +3488,7 @@ function addPiece(p, fromScan) {
   if (!S.sale.lines.length) {
     if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
     S.sale.made_in = S.mode;
+    S.sale.made_by = S.name;
   }
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
@@ -3751,6 +3755,7 @@ function renderSale(main) {
     el("div", { id: "sale-body" },
       caseBand(),
       lostLine(),
+      sellBack(),
       el("div", { class: "screen-head sale-head" }, el("h1", { class: "title", text: tr("New sale") }), el("div", { class: "aside" }, suspendedTool()),
         s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null),
       el("div", { class: "sale-cols" }, lines, side)),
@@ -5704,6 +5709,62 @@ window.addEventListener("pageshow", (e) => {
 });
 ["input", "change", "click", "pagehide"].forEach((ev) => window.addEventListener(ev, saveBack));
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveBack(); });
+
+Object.assign(RU, {
+  "Added to the sale in progress: {n}.": "Добавлено в текущую продажу: {n}.",
+  "{s} was not added.": "Изделие {s} не добавлено.",
+  "It was not found among the pieces in the house.": "Его нет среди изделий бутика.",
+  "It cannot be sold: {why}.": "Его нельзя продать: {why}.",
+  "First settle the sale whose status is unknown.": "Сначала разберитесь с продажей, статус которой неизвестен.",
+  "The sale on screen was begun by {who}. Post it, suspend it or take its pieces off, then choose the piece again.":
+    "Продажу на экране начал(а) {who}. Проведите её, отложите или уберите из неё изделия, затем выберите изделие снова.",
+});
+const SELL_RE = /^#\/sell\/([^/?#]+)/;
+S.sellTrip = false;
+let sellAsking = false, sellLeft = false;
+function sellSerial() {
+  const m = SELL_RE.exec(location.hash || "");
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch (e) { return ""; }
+}
+function sellAddressDone() {
+  if (sellSerial() !== null) { try { history.replaceState(history.state, "", "#/sale"); } catch (e) { } }
+}
+const sameSerial = (a, b) => String(a || "").replace(/\s/g, "").toUpperCase() === String(b || "").replace(/\s/g, "").toUpperCase();
+async function sellFromAddress() {
+  const serial = sellSerial();
+  if (serial === null || S.locked || sellAsking) return;
+  S.sellTrip = true;
+  const no = (why) => { sellAddressDone(); toast([tr("{s} was not added.", { s: serial }), why, backWarning()].filter(Boolean).join(" "), true); };
+  if (!S.rights.post) { sellAddressDone(); return; }
+  if (S.attempt) { no(tr("First settle the sale whose status is unknown.")); return; }
+  sellAsking = true;
+  let found = null;
+  try { found = (await api("search", { q: serial })).pieces || []; }
+  catch (e) { if (e.status !== 401 && !S.locked) no(e.message); return; }
+  finally { sellAsking = false; }
+  if (S.locked) return;
+  if (S.attempt) { no(tr("First settle the sale whose status is unknown.")); return; }
+  const by = S.sale.made_by, p = found.find((x) => sameSerial(x.serial, serial));
+  if (by && !sameName(by, S.name)) {
+    if (S.sale.lines.length) { no(tr("The sale on screen was begun by {who}. Post it, suspend it or take its pieces off, then choose the piece again.", { who: who(by) })); return; }
+    S.sale = newSale(); S.lastPct = null;
+  }
+  if (!p) { no(tr("It was not found among the pieces in the house.")); return; }
+  if (!inSale(p) && !p.sellable) { no(tr("It cannot be sold: {why}.", { why: stateWords(p) })); return; }
+  const had = S.sale.lines.length;
+  sellAddressDone();
+  addPiece(p, false);
+  if (had && S.sale.lines.length > had) toast(tr("Added to the sale in progress: {n}.", { n: pl(S.sale.lines.length, "piece") }));
+}
+window.addEventListener("hashchange", () => { sellFromAddress(); });
+function sellBack() {
+  if (!S.sellTrip || !kitBackHere()) return null;
+  return el("button", { type: "button", class: "btn quiet", id: "sell-back", onclick: () => { kitBackGo(LANG); } },
+    el("span", { "aria-hidden": "true", text: "← " }), kitBackLabel(LANG));
+}
+window.addEventListener("pagehide", () => { if (S.sellTrip && !sellLeft && !S.locked && !S.attempt && S.sale.lines.length) keepSale(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) sellLeft = false; });
 
 const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
 const CRM_KEY = "sales_crm_session";

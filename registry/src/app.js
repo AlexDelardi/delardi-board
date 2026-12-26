@@ -520,10 +520,11 @@ function modal(id, title, body, foot, cls, ask) {
 }
 
 /* ------------------------------------------------------------------ routes
-   #/sale  #/pay  #/review  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
+   #/sale  #/sell/<serial>  #/pay  #/review  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
    Each name maps to a function (main, arg) that fills <main>. */
 const ROUTES = {
   sale: (main) => renderSale(main),
+  sell: (main) => renderSale(main),                // sell.js: a piece from the Catalogue; the address becomes #/sale
   pay: (main) => renderPay(main),
   review: (main) => renderReview(main),            // pay.js: the review before Post (wave 4.2a)
   receipt: (main, id) => renderReceipt(main, id),
@@ -589,7 +590,7 @@ function beforeLeave(href) {
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
     .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
-    .then((ok) => { if (!ok) return false; dropBack(); return go(); });
+    .then((ok) => { if (!ok) return false; sellLeft = true; dropBack(); return go(); });
 }
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs and the TRAINING band sit under it, in the same sticky
 // block. The menu repeats the tabs as this tool's sections. What stays pinned is the kit's rule (.kit-top in
@@ -605,7 +606,7 @@ function renderHeader() {
   const r = route().name, closed = startPage();    // nothing of the till beside a start that failed: no tabs
   const tabs = closed ? [] : [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
-      current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
+      current: r === name || (name === "sale" && (r === "sell" || r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
@@ -626,7 +627,7 @@ function keepSale() {
   // before them stays and the person has been told: never here, where the next seller to sign in would get it
   if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
-  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
+  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, by: S.sale.made_by || S.name, sale: S.sale, lastPct: S.lastPct }));
 }
 function takeKeptSale() {
   let k = null;
@@ -634,6 +635,7 @@ function takeKeptSale() {
   sstore(KEPT_KEY, null);
   if (!k || !k.sale || !Array.isArray(k.sale.lines) || k.mode !== S.mode) return 0;
   S.sale = Object.assign(newSale(), k.sale);
+  if (k.by) S.sale.made_by = k.by;                 // sell.js: whose sale it is
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   return S.sale.lines.length;
 }
@@ -748,6 +750,7 @@ async function start() {
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
   if (said.length) toast(said.join(" "), waits || !!backWarning());   // a sale that is not on screen: said until it is closed
+  sellFromAddress();                               // sell.js: "Sell this" in the Catalogue opened this page
 }
 function renderStart(main) {
   const holds = tabHolds();                        // a sale the tab keeps, which this page does not show (outcome.js)

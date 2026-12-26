@@ -1,13 +1,13 @@
 // Checks for the Sales page (the till) against qa/mock.js, a stand-in for sales-api and crm-api. Run from registry/src
 // after a build:
 //   python3 build.py && node qa/test.js            everything, with one count at the end
-//   node qa/test.js pay outcome                    one screen or several: shell, start, sale, pay, outcome, attempt, tickets, admin, clients
+//   node qa/test.js pay outcome                    one screen or several: shell, start, sale, sell, pay, outcome, attempt, tickets, admin, clients
 //   ONLY="set total" node qa/test.js               only the groups whose name holds these words
 // Each screen's checks are in their own file, qa/<screen>.js; what they share is in qa/lib.js.
 const { chromium } = require("playwright");
 const { check, counts, results } = require("./lib");
 
-const SCREENS = ["shell", "start", "sale", "pay", "outcome", "attempt", "tickets", "admin", "clients"];
+const SCREENS = ["shell", "start", "sale", "sell", "pay", "outcome", "attempt", "tickets", "admin", "clients"];
 const asked = process.argv.slice(2);
 const unknown = asked.filter((s) => !SCREENS.includes(s));
 if (unknown.length) { console.error("no such screen: " + unknown.join(", ") + " (there are: " + SCREENS.join(", ") + ")"); process.exit(2); }

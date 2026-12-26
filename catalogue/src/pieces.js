@@ -4,12 +4,16 @@
      lent, until when, for whom and why. Client view has none of it: not on the page, not in memory (app.js dropReasons).
    * Who may ("Reserve and lend pieces" or "Manage stock", in Access) also gets the buttons: Reserve and Marketing on a
      piece in stock, Back in stock on one that is reserved or lent. The database decides again (cat_set_piece_state).
+   * Who may make sales gets "Sell this" on a piece in stock (26 Dec 2026): it opens the Cash Registry with that piece on
+     the sale (registry/src/sell.js). The till looks the piece up again and decides; nothing is posted here.
    * Damaged is set in Inventory. Nothing is released by itself: after its day a label stays and says so.
    "Marketing" is the database's booked_out, on the page "booked" (app.js STOCK_WORD).
    ========================================================================= */
 Object.assign(RU, {
   "Pieces": "Изделия",
   "No serial number": "Без серийного номера",
+  "Sell this": "Продать",
+  "Sell this: {p}": "Продать: {p}",
   "Reserve": "В резерв",
   "Back in stock": "Вернуть в наличие",
   "Reserve {p}": "В резерв: {p}",
@@ -64,6 +68,9 @@ const pieceLine = (p) => [pieceName(p), p.size ? tr("Size {s}", { s: p.size }) :
 // "until 28 Dec 2026"; past its day: "was until 28 Dec 2026"
 const pieceDay = (p) => (!p.until ? null : tr(p.until < dayFrom(0) ? "was until {d}" : p.state === "booked_out" ? "back {d}" : "until {d}", { d: dayText(p.until) }));
 
+// Only the serial is in the address, after the "#".
+const sellLink = (p) => xtLink(el("a", { class: "btn", href: kitToolHref("registry", "#/sell/" + encodeURIComponent(p.serial)), "aria-label": tr("Sell this: {p}", { p: pieceName(p) }), text: tr("Sell this") }));
+
 /* ---------------------------------------------------- on the design page */
 function piecesBlock(d, v) {
   const all = v.piece_states;
@@ -72,6 +79,13 @@ function piecesBlock(d, v) {
   const sorted = [...all.filter((p) => p.state !== "in_stock"), ...all.filter((p) => p.state === "in_stock")];
   const open = S.piecesAll === v.variant_id, shown = open || sorted.length <= PIECES_SHOWN ? sorted : sorted.slice(0, PIECES_SHOWN);
   const button = (p, label, name, act) => el("button", { class: "btn", type: "button", "aria-label": tr(name, { p: pieceName(p) }), onclick: act, text: tr(label) });
+  const acts = (p) => {
+    const sell = p.state === "in_stock" && d.can_sell && p.serial ? sellLink(p) : null, may = d.can_reserve && p.state !== "damaged";
+    const own = !may ? [] : p.state === "in_stock"
+      ? [button(p, "Reserve", "Reserve {p}", () => openPiece(p, "reserved")), button(p, "Marketing", "Marketing: {p}", () => openPiece(p, "booked_out"))]
+      : [button(p, "Back in stock", "Back in stock: {p}", () => pieceBack(p))];
+    return sell || own.length ? el("div", { class: "p-act" }, [sell, ...own]) : null;
+  };
   const row = (p) => {
     const day = pieceDay(p), who = p.client_name || p.client;
     return el("li", { class: "piece", "data-piece": p.piece_id }, [
@@ -81,26 +95,24 @@ function piecesBlock(d, v) {
         who ? el("div", { class: "p-note", text: tr("For {who}", { who }) }) : null,
         p.note ? el("div", { class: "p-note", text: p.note }) : null,
       ]),
-      !d.can_reserve || p.state === "damaged" ? null : el("div", { class: "p-act" }, p.state === "in_stock"
-        ? [button(p, "Reserve", "Reserve {p}", () => openPiece(p, "reserved")), button(p, "Marketing", "Marketing: {p}", () => openPiece(p, "booked_out"))]
-        : [button(p, "Back in stock", "Back in stock: {p}", () => pieceBack(p))]),
+      acts(p),
     ]);
   };
   return el("section", { class: "mp-pieces", "aria-label": tr("Pieces") }, [
     el("div", { class: "lbl", text: tr("Pieces") }),
     el("ul", { class: "piece-list" }, shown.map(row)),
     shown.length < sorted.length ? el("button", { class: "btn quiet", id: "pieces-all", type: "button", text: tr("Show all {n} pieces", { n: sorted.length }),
-      onclick: () => { S.piecesAll = v.variant_id; render(); const next = document.querySelectorAll(".piece")[PIECES_SHOWN], b = next && $("button", next); if (b) b.focus({ preventScroll: true }); } }) : null,
+      onclick: () => { S.piecesAll = v.variant_id; render(); const next = document.querySelectorAll(".piece")[PIECES_SHOWN], b = next && $("a, button", next); if (b) b.focus({ preventScroll: true }); } }) : null,
   ]);
 }
 // The page is drawn again after a change: a keyboard stays on the piece it was on.
 function pieceFocus() {
   const n = document.activeElement, li = n && n.closest && n.closest(".piece");
   if (!li) return null;
-  const id = li.dataset.piece;
+  const id = li.dataset.piece, was = n.tagName === "A" ? "a, button" : "button";
   return () => {
     if (S.locked || document.activeElement !== document.body) return;
-    const to = [...document.querySelectorAll(".piece")].find((x) => x.dataset.piece === id), b = to && $("button", to);
+    const to = [...document.querySelectorAll(".piece")].find((x) => x.dataset.piece === id), b = to && $(was, to);
     if (b) b.focus({ preventScroll: true });
   };
 }

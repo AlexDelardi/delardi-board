@@ -273,6 +273,7 @@ function addPiece(p, fromScan) {
     // emptied since: a number of the other mode stays with the suspended sale there (drafts.js), this is a new one
     if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
     S.sale.made_in = S.mode;                                     // pay.js otherModeOk
+    S.sale.made_by = S.name;                                     // sell.js: whose sale it is
   }
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
@@ -580,6 +581,7 @@ function renderSale(main) {
     el("div", { id: "sale-body" },
       caseBand(),                                  // U1-1: handed-off sales with unknown status (Manage the till)
       lostLine(),                                  // U1-1: a kept sale that could not be read at boot
+      sellBack(),                                  // sell.js: back to the design in the Catalogue
       el("div", { class: "screen-head sale-head" }, el("h1", { class: "title", text: tr("New sale") }), el("div", { class: "aside" }, suspendedTool()),
         s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null),
       el("div", { class: "sale-cols" }, lines, side)),

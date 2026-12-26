@@ -150,6 +150,9 @@ const WHY = /qty_damaged|qty_reserved|qty_booked_out|damaged|reserved|booked/i;
   check("model, a login without client access: the reference and no name, not even asked for", pieces(r, "STK-A")[1].client === "DLD-0001" && !/Zz Client|client_name/.test(r.text) && !r.reqs.some(([n]) => n.startsWith("crm_queue")));
   for (const [who, want] of [[{}, false], [{ can_reserve_pieces: true }, true], [{ can_manage_stock: true }, true], [{ can_reserve_pieces: false, can_manage_stock: false }, false]]) {
     reserves = who; r = await ask({ action: "model", model_id: "STK", piece_states: true }); check("model: can_reserve for " + JSON.stringify(who), r.d.can_reserve === want, r.d.can_reserve); }
+  for (const who of [{}, { can_post_sales: false }, { can_reserve_pieces: true, can_manage_stock: true }, { can_post_sales: true }]) {
+    reserves = who; r = await ask({ action: "model", model_id: "STK", piece_states: true }); check("model: can_sell for " + JSON.stringify(who), r.d.can_sell === (who.can_post_sales === true), r.d.can_sell); }
+  r = await ask({ action: "model", model_id: "STK" }); check("model, pieces not asked: nothing of can_sell", !/can_sell/.test(r.text)); reserves = {};
   for (const k of ["damaged", "reserved", "marketing"]) {
     r = await f({ piece_states: true }, { availability: k }); check("filter: " + k + " is a choice for staff's page", r.status === 200 && sent(r).filters.availability === k && sent(r).piece_states === true, r.d);
     r = await f({}, { availability: k }); check("filter: " + k + " is refused to a page that did not ask", r.status === 400 && !sent(r), r.d); }

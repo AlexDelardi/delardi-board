@@ -188,4 +188,24 @@ module.exports = async (browser) => {
     await ctx.close();
   }
   setPieces(false); setHeld(false);
+
+  // ------------------------------------------------ "Sell this": a link to the Cash Registry (26 Dec 2026)
+  {
+    const x = await start({}, { sell: true, many: 2 }), { page, errors } = x;
+    await x.mp("HD0005");
+    const rows = await x.rows(), links = () => page.$$eval(".piece a.btn", (ns) => ns.map((n) => [n.textContent, n.getAttribute("href"), n.getAttribute("aria-label")]));
+    const got = await links();
+    ok(rows.length === 2 && rows.every((r) => /In stock\|Sell this\|Reserve\|Marketing$/.test(r)), "sell: before Reserve and Marketing on each piece in stock", rows);
+    ok(got.every(([, href, name], i) => { const serial = rows[i].split(" ")[0]; return href.endsWith("registry/#/sell/" + serial) && name === "Sell this: " + serial; }), "sell: each opens the till with its own serial", got);
+    await setLangUI(page, "ru"); ok((await links()).every(([t]) => t === "Продать"), "sell: in Russian", await links()); await setLangUI(page, "en");
+    await x.mp("HD0002"); ok(!(await links()).length, "sell: not on a reserved piece", await x.rows());
+    await x.mp("HD0001"); ok(!(await links()).length, "sell: not on a damaged one", await x.rows());
+    await x.mp("HD0005"); await page.evaluate(() => setClient(true)); await settle(page);
+    ok(!/#\/sell|Sell this/.test(await x.dom()) && !/can_sell/.test(await x.memory()), "sell: client view has no button, no link and does not know the right");
+    ok(!errors.length, "sell: no script errors", errors); await x.ctx.close();
+  }
+  for (const [o, want, name] of [[{ sell: true, can: false }, "Sell this", "with the right to sell alone: only that button"], [{ sell: false }, "Reserve|Marketing", "without the right: no button"], [{}, "Reserve|Marketing", "a service from before says nothing of it: no button"]]) {
+    const x = await start({}, o); await x.mp("HD0005");
+    ok((await x.rows())[0].split("|").slice(2).join("|") === want, "sell: " + name, await x.rows()); await x.ctx.close();
+  }
 };

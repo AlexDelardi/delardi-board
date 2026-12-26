@@ -289,7 +289,7 @@ function dropReasons(x) {
   if (!x || typeof x !== "object") return x;
   for (const [k] of HELD_COUNTS) if (k in x) delete x[k];
   if (Array.isArray(x.piece_states)) delete x.piece_states;   // a colour's pieces; the word itself stays among the service's capabilities
-  delete x.can_reserve;
+  delete x.can_reserve; delete x.can_sell;
   for (const v of Object.values(x)) dropReasons(v);
   return x;
 }
