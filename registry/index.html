@@ -5809,6 +5809,7 @@ function sellBack() {
 window.addEventListener("pagehide", () => {
   if (S.locked) return;
   if (keptOf && keptOf !== S.sale) { sstore(KEPT_KEY, null); keptOf = null; }
+  if (sellAt && S.sale.lines.length) S.sale.trip = true;
   if (S.sale.trip && !sellLeft && !S.attempt) keepSale();
 });
 window.addEventListener("pageshow", (e) => { if (e.persisted) sellLeft = false; });
@@ -5826,6 +5827,7 @@ function sellNewer() {
 
 function keptSuspending() {
   const s = S.sale;
+  if (!S.rights.post) return Promise.resolve();
   sellHold = loadDrafts().then((list) => {
     if (!list || S.sale !== s || S.locked) return;
     const pieces = (x) => x.lines.map((l) => l.piece_id).sort().join(), d = list.find((x) => x.draft_id !== s.draft_id && pieces(x) === pieces(s));

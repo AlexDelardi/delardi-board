@@ -224,6 +224,18 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  await run("sell: a sale begun by a scan on the trip", async () => {
+    const { ctx, page } = await setup(browser, V, { hash: "#/tickets" });
+    await fromCatalogue(page, "ZZ.00.99999"); await page.waitForSelector("#sell-back");
+    await scan(page, "ZZ.00.30001"); await page.waitForSelector("#lines .line");
+    await page.evaluate(() => history.back()); await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref && !sellAt);
+    await fromCatalogue(page, "ZZ.00.40001"); await page.waitForFunction(() => S.sale.lines.length === 2);
+    check("sell: left by the browser's Back it is kept, and the next piece joins it", await serials(page) === "ZZ.00.30001,ZZ.00.40001", await serials(page));
+    // a person who may not post has no list of suspended sales: the question stays open
+    check("sell: without the list the mark of a Suspend stays", await page.evaluate(async () => { S.sale.suspend_asked = true; S.rights.post = false; await keptSuspending(); return S.sale.suspend_asked === true; }));
+    await ctx.close();
+  });
+
   await run("sell: Suspend without an answer", async () => {
     const { ctx, page } = await setup(browser, V, { hash: at("ZZ.00.30001") }); await page.waitForSelector("#lines .line");
     let how = "lost";

@@ -104,6 +104,7 @@ function sellBack() {
 window.addEventListener("pagehide", () => {
   if (S.locked) return;
   if (keptOf && keptOf !== S.sale) { sstore(KEPT_KEY, null); keptOf = null; }
+  if (sellAt && S.sale.lines.length) S.sale.trip = true;                 // begun by a scan on the trip: the same as the button
   if (S.sale.trip && !sellLeft && !S.attempt) keepSale();
 });
 window.addEventListener("pageshow", (e) => { if (e.persisted) sellLeft = false; });
@@ -126,6 +127,7 @@ function sellNewer() {
 // where it is. A list that could not be read says nothing, and the mark stays.
 function keptSuspending() {
   const s = S.sale;
+  if (!S.rights.post) return Promise.resolve();    // no list for this person (drafts.js): it says nothing
   sellHold = loadDrafts().then((list) => {
     if (!list || S.sale !== s || S.locked) return;
     const pieces = (x) => x.lines.map((l) => l.piece_id).sort().join(), d = list.find((x) => x.draft_id !== s.draft_id && pieces(x) === pieces(s));
