@@ -535,7 +535,9 @@ const ROUTES = {
 function route() {
   const m = /^#\/([a-z]+)(?:\/([^/?#]+))?/.exec(location.hash || "");
   if (!m || !ROUTES[m[1]]) return { name: "sale", arg: null };
-  return { name: m[1], arg: m[2] ? decodeURIComponent(m[2]) : null };
+  let arg = null;
+  try { arg = m[2] ? decodeURIComponent(m[2]) : null; } catch (e) { /* a damaged address: the screen says that there is no such thing */ }
+  return { name: m[1], arg };
 }
 function go(r) {
   const h = r.startsWith("#") ? r : "#" + (r.startsWith("/") ? r : "/" + r);
@@ -622,12 +624,14 @@ function renderHeader() {
    The same for "View in CRM" during a sale (wave 4.2b, client.js crmLink): the CRM's card opens in this tab, and Back
    (or any way back to the till in this tab) brings the sale back. */
 const KEPT_KEY = "sales_kept_sale";       // sessionStorage: this tab only, gone when it closes
+let keptHere = false;                     // this page set its sale aside when it was left (pageshow, below)
 function keepSale() {
   // a sale that came back is kept for its account (comeback.js). When the tab cannot write its latest changes, the copy
   // before them stays and the person has been told: never here, where the next seller to sign in would get it
   if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
-  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, by: S.sale.made_by || S.name, sale: S.sale, lastPct: S.lastPct }));
+  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, by: S.sale.made_by || S.name, trip: S.sellTrip || undefined, suspending: suspending || undefined, sale: S.sale, lastPct: S.lastPct }));
+  keptHere = true;
 }
 function takeKeptSale() {
   let k = null;
@@ -636,6 +640,8 @@ function takeKeptSale() {
   if (!k || !k.sale || !Array.isArray(k.sale.lines) || k.mode !== S.mode) return 0;
   S.sale = Object.assign(newSale(), k.sale);
   if (k.by) S.sale.made_by = k.by;                 // sell.js: whose sale it is
+  if (k.trip) S.sellTrip = true;
+  if (k.suspending) keptSuspending();             // sell.js: it may be suspended by now
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   return S.sale.lines.length;
 }
@@ -698,10 +704,17 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-// A page brought back whole from the browser's cache (Back from the CRM's card) still has its sale: what was set aside for
-// the trip is dropped, so a later reload cannot bring back a sale that was posted or changed since. A page on which the till
+// A page brought back whole from the browser's cache (Back from the CRM's card) has the sale it was left with. The tab's copy
+// is the newer one: another page of the till may have taken it meanwhile and added a piece ("Sell this"), or posted it, and
+// then there is none. So the copy is taken, and dropped, so that a later reload cannot bring it back again. A page on which the till
 // never opened (startPage) has no sale: what the tab keeps is all there is of it, and stays.
-window.addEventListener("pageshow", (e) => { if (e.persisted) { if (S.ref) sstore(KEPT_KEY, null); idleCheck(); } });
+window.addEventListener("pageshow", (e) => { 
+  if (!e.persisted) return;
+  if (S.ref && keptHere && !S.locked && !S.attempt && !S.back) { S.sale = newSale(); S.lastPct = null; takeKeptSale(); renderAll(); }
+  else if (S.ref) sstore(KEPT_KEY, null);
+  keptHere = false;
+  idleCheck();
+});
 
 async function loadReference() { takeReference(await api("reference")); }
 function takeReference(r) {
@@ -750,7 +763,7 @@ async function start() {
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
   if (said.length) toast(said.join(" "), waits || !!backWarning());   // a sale that is not on screen: said until it is closed
-  sellFromAddress();                               // sell.js: "Sell this" in the Catalogue opened this page
+  sellFromAddress(waits ? said.join(" ") : "");    // sell.js: "Sell this" in the Catalogue opened this page
 }
 function renderStart(main) {
   const holds = tabHolds();                        // a sale the tab keeps, which this page does not show (outcome.js)
@@ -801,6 +814,7 @@ function restoreSession() {
 
 (function boot() {
   kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
+  sellBoot();       // sell.js: from the Catalogue's button?
   document.documentElement.lang = LANG;
   kitUnsaved(setTotalDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });

@@ -1,10 +1,11 @@
 // "Sell this" in the Catalogue opens the till with the piece on the sale (sell.js).
-const { check, setup, login, addLine, scan, chooseLang, norm, yes, no, gates, mock, smallButtons, noHScroll, shot, PAGE_URL } = require("./lib");
+const { check, setup, login, addLine, scan, chooseLang, norm, yes, no, gates, mock, smallButtons, noHScroll, shot, PAGE_URL, toPay, addPay, post } = require("./lib");
 const V = { width: 1180, height: 820 };
 const at = (serial) => "#/sell/" + encodeURIComponent(serial);
 const serials = (page) => page.evaluate(() => S.sale.lines.map((l) => l.serial).join());
 const toast = async (page) => norm(await page.textContent("#toast"));
 const hash = (page) => page.evaluate(() => location.hash);
+const settle = (page) => page.waitForTimeout(150);
 const settled = (page) => page.waitForFunction(() => location.hash !== "" && !location.hash.startsWith("#/sell"));
 const said = (page, words) => page.waitForFunction((w) => document.querySelector("#toast.show") && document.querySelector("#toast").textContent.includes(w), words);
 // A design page of the Catalogue, as far as the till can tell: the mark of its link (ui/back.js) and the address.
@@ -117,5 +118,91 @@ module.exports = async (run, browser) => {
     await b.page.evaluate((h) => history.replaceState(null, "", h), at("ZZ.00.30001")); await login(b.page, "keeper"); await settled(b.page);
     check("sell: without the right to make sales nothing is added", !await serials(b.page) && /cannot make sales/.test(await b.page.textContent("#main")));
     await b.ctx.close();
+  });
+
+  await run("sell: the trip outlives a reload and a sign-in", async () => {
+    const { ctx, page, errors } = await setup(browser, V, { hash: "#/tickets" });
+    await fromCatalogue(page, "ZZ.00.30001"); await page.waitForSelector("#lines .line");
+    for (const n of [1, 2, 3]) { await page.reload(); await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref); check("sell: reload " + n + ": the sale and the way back are there", await serials(page) === "ZZ.00.30001" && !!await page.$("#sell-back"), await serials(page)); }
+    await page.evaluate(() => lockDown()); await login(page); await page.waitForSelector("#lines .line");
+    check("sell: after a lock and a sign-in too", await serials(page) === "ZZ.00.30001" && !!await page.$("#sell-back"));
+    await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForSelector("#screen-tickets");
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#sell-back");
+    await toPay(page); await page.click(".kit-tabs a[href='#/sale']"); await page.waitForSelector("#sell-back");
+    const steps = await page.evaluate(() => sellSteps());
+    await page.click("#sell-back"); await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref && !location.search);
+    check("sell: after Tickets and Payment the way back is still offered and goes to the design", steps === 5 && await hash(page) === "#/tickets", steps + " " + await hash(page));
+    check("sell: the sale with its seller came along", await serials(page) === "ZZ.00.30001" && await page.evaluate(() => !!S.sale.seller && S.sale.walk_in));
+    check("sell: no script errors", !errors.length, errors.join()); await ctx.close();
+  });
+
+  await run("sell: what the person does before the answer", async () => {
+    // the search answers only when it is let go
+    const slow = async (action) => {
+      const x = await setup(browser, V); let go; const gate = new Promise((r) => { go = r; }); let seen; const asked = new Promise((r) => { seen = r; });
+      await addLine(x.page, "ZZ.00.80001");
+      await x.page.route("**/functions/v1/sales-api", async (r) => { const b = JSON.parse(r.request().postData() || "{}"); if (b.action === action) { seen(); await gate; } return r.fallback(); });
+      return { ...x, go, asked };
+    };
+    let x = await slow("search");
+    await x.page.evaluate((h) => { location.hash = h; }, at("ZZ.00.30001")); await x.asked;
+    check("sell: the till says that it is looking the piece up", norm(await x.page.textContent("#sell-wait")) === "Looking up ZZ.00.30001…");
+    await x.page.evaluate(() => { location.hash = "#/pay"; }); await x.page.waitForSelector("#screen-pay"); x.go(); await said(x.page, "was not added");
+    check("sell: on Payment nothing is added under the person's hands, and it is said", await serials(x.page) === "ZZ.00.80001" && await hash(x.page) === "#/pay" && /The sale went on/.test(await toast(x.page)), await toast(x.page));
+    await x.ctx.close();
+    x = await slow("search");
+    await x.page.evaluate((h) => { location.hash = h; }, at("ZZ.00.30001")); await x.asked;
+    await x.page.evaluate((h) => { location.hash = h; }, at("ZZ.00.40001")); await settle(x.page); x.go();
+    await x.page.waitForFunction(() => S.sale.lines.length === 3);
+    check("sell: a second piece asked for meanwhile is added too", await serials(x.page) === "ZZ.00.80001,ZZ.00.30001,ZZ.00.40001" && await hash(x.page) === "#/sale" && !await x.page.$("#sell-wait"));
+    await x.ctx.close();
+    x = await slow("suspend");
+    await x.page.click("#suspend"); await x.asked;
+    await x.page.evaluate((h) => { location.hash = h; }, at("ZZ.00.30001")); await settle(x.page);
+    check("sell: nothing joins a sale that is being suspended", await serials(x.page) === "ZZ.00.80001"); x.go();
+    await x.page.waitForFunction(() => S.sale.lines.length === 1 && S.sale.lines[0].serial === "ZZ.00.30001");
+    check("sell: the piece begins the next sale", await x.page.evaluate(() => S.sale.draft_id === null) && mock.state.drafts.some((d) => d.lines.length === 1));
+    await x.ctx.close();
+  });
+
+  await run("sell: left after a suspend, a post, or while suspending", async () => {
+    const { ctx, page } = await setup(browser, V, { hash: at("ZZ.00.30001") });
+    const kept = () => page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent("pagehide")); return JSON.parse(sessionStorage.getItem("sales_kept_sale")); });
+    await page.waitForSelector("#lines .line");
+    await page.click("#lines .l-x"); await page.click("#walk-in"); await page.evaluate(() => { useClient("DLD-9001", "Zz"); });
+    check("sell: a sale with its client and no piece is kept", (await kept()).sale.client_id === "DLD-9001");
+    await page.evaluate(() => sessionStorage.removeItem("sales_kept_sale"));
+    await addLine(page, "ZZ.00.30001"); await page.click("#suspend"); await page.waitForFunction(() => !S.sale.lines.length);
+    check("sell: a suspended sale is not kept as well", await kept() === null);
+    await addLine(page, "ZZ.00.80001"); await toPay(page); await addPay(page, "transfer", "99000000"); await post(page); await page.waitForFunction(() => S.lastPosted);
+    check("sell: nor is a posted one", await kept() === null);
+    // the page was left before the answer to Suspend: the server has the sale, and so has the tab
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
+    await addLine(page, "ZZ.00.40001");
+    await page.evaluate(async () => { const s = S.sale; suspending = true; keepSale(); suspending = false; await api("suspend", { sale: suspendBody(s), expect_mode: S.mode }); S.sellTrip = false; });
+    const was = await page.evaluate(() => sessionStorage.getItem("sales_kept_sale")); check("sell: the copy says that it was being suspended", JSON.parse(was).suspending === true);
+    await page.reload(); await said(page, "Sale suspended as #");
+    check("sell: found among the suspended ones, it is not on screen as well", !await serials(page));
+    await ctx.close();
+  });
+
+  await run("sell: a page from the browser's cache", async () => {
+    const { ctx, page } = await setup(browser, V); const back = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await addLine(page, "ZZ.00.30001"); await page.evaluate(() => keepSale());
+    // another page of the till took the copy and added a piece
+    await page.evaluate(() => { const k = JSON.parse(sessionStorage.getItem("sales_kept_sale")); k.sale.lines.push({ ...k.sale.lines[0], piece_id: "zz", serial: "ZZ-2" }); sessionStorage.setItem("sales_kept_sale", JSON.stringify(k)); });
+    await back(); check("sell: it takes the newer sale", await serials(page) === "ZZ.00.30001,ZZ-2" && await page.evaluate(() => sessionStorage.getItem("sales_kept_sale") === null), await serials(page));
+    await page.evaluate(() => { keepSale(); sessionStorage.removeItem("sales_kept_sale"); });
+    await back(); check("sell: posted from the other page, it is not here either", !await serials(page));
+    await ctx.close();
+  });
+
+  await run("sell: a notice of the start stays, a damaged address opens the till", async () => {
+    const { ctx, page, errors } = await setup(browser, V);
+    await page.evaluate((h) => { history.replaceState(null, "", h); return sellFromAddress("Zz another sale is kept."); }, at("ZZ-NOWHERE"));
+    check("sell: a refusal says the start's notice too", /was not added\..*Zz another sale is kept\.$/.test(await toast(page)), await toast(page));
+    await page.goto(PAGE_URL + "?y=1#/sell/%E0%A4%A"); await said(page, "was not found");
+    check("sell: a damaged address leaves a working till", !!await page.$("#q") && await hash(page) === "#/sale" && !errors.length, errors.join());
+    await ctx.close();
   });
 };

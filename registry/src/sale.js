@@ -581,7 +581,7 @@ function renderSale(main) {
     el("div", { id: "sale-body" },
       caseBand(),                                  // U1-1: handed-off sales with unknown status (Manage the till)
       lostLine(),                                  // U1-1: a kept sale that could not be read at boot
-      sellBack(),                                  // sell.js: back to the design in the Catalogue
+      sellBack(), sellWaits(),                     // sell.js: back to the design in the Catalogue; its piece is being looked up
       el("div", { class: "screen-head sale-head" }, el("h1", { class: "title", text: tr("New sale") }), el("div", { class: "aside" }, suspendedTool()),
         s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null),
       el("div", { class: "sale-cols" }, lines, side)),
