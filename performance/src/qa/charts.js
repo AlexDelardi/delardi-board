@@ -80,6 +80,7 @@ module.exports = async (run, browser) => {
     await page.click("#yr-chart-cum-values summary");
     check("values: opened, it has every month and every line", (await page.$$eval("#yr-chart-cum-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent.replace(/\s/g, " ")).join("|"))))[9] === "Oct 2031|230 000 000|190 000 000" && (await page.$$("#yr-chart-cum-values tbody tr")).length === 12,
       (await page.$$eval("#yr-chart-cum-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent).join("|"))))[9]);
+    await page.waitForFunction(() => foldsOpen.has("yr-chart-cum-values"));      // the browser tells the page a moment after the press (toggle)
     await page.evaluate(() => renderAll());
     check("values: it stays open when the page is drawn again", await page.$eval("#yr-chart-cum-values", (d) => d.open));
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
