@@ -217,7 +217,12 @@ function setView(v) {
 const viewHref = (v) => "./" + (v === "clients" ? "" : "?view=" + v);
 function viewList() {
   return VIEWS.map((v) => ({ view: v, href: viewHref(v), current: S.view === v,
-    label: tr(v === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[v]) }));
+    label: tr(v === "cockpit" ? cockpitWord() : VIEW_TITLES[v]) }));
+}
+// "My clients" is the login's own cockpit. While a manager has a colleague's on screen, the place is called the Cockpit.
+function cockpitWord() {
+  const mine = S.ref && S.ref.my_rep, shown = S.ck && S.ck.rep;
+  return mine && (!shown || shown === mine) ? "My clients" : VIEW_TITLES.cockpit;
 }
 // A section chosen in the kit's menu is one of this page's views: it is shown in place (no reload, the list and its
 // filters stay) and the menu does not follow the link. Anything else (the wordmark, another tool, Lock) goes ahead.

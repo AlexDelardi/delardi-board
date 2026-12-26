@@ -736,6 +736,24 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // The filter panels of all tools end alike: Clear filters first, and the button that shows the list last, at the right,
+  // or at the bottom where the two do not fit beside each other (GPT, VIS-26 F1).
+  await run("more filters: the two buttons at its foot", async () => {
+    for (const lang of ["en", "ru"]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+      await settled(page); await page.evaluate((l) => setLang(l), lang); await settled(page);
+      await page.click("#f-more"); await page.waitForSelector("#fl-show");
+      for (const [w, h] of [[1024, 768], [390, 844], [360, 720]]) {
+        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(80);
+        const s = await page.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), c = r("fl-clear"), s = r("fl-show"), f = document.querySelector("#filters-panel .fl-foot").getBoundingClientRect();
+          return { first: [...document.querySelectorAll("#filters-panel .fl-foot button")].map((b) => b.id).join(), beside: s.top === c.top && s.left >= c.right, below: s.top >= c.bottom, right: Math.abs(f.right - s.right) < 25, whole: s.width > f.width - 49 }; });
+        check(`more filters: at ${w}, ${lang}, Clear filters is first and Show is last, at the right or at the bottom`, s.first === "fl-clear,fl-show" && s.right && (s.beside || (s.below && s.whole)), JSON.stringify(s));
+      }
+      check(`more filters: its foot, ${lang}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
   await run("Clear all with the keyboard in a price", async () => {
     for (const wait of [450, 0]) for (const touch of [false, true]) {
       const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch });

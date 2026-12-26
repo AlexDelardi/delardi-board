@@ -300,6 +300,17 @@ module.exports = async (run, browser) => {
       && (await page.$eval("#ck-rep", (s) => s.value)) === "Zz Rep A." && (await page.$$eval(".kit-top .kit-tab", (ts) => ts[1].textContent.trim())) === "My clients");
     await page.selectOption("#ck-rep", "Zz Rep B.");
     await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep B\. · clients/.test(t.textContent); });
+    const place = async () => { const tab = await page.$eval('.kit-tab[data-view="cockpit"]', (n) => n.textContent.trim()); await openMenu(page);
+      const inMenu = await page.$eval('#kit-menu a[href="./?view=cockpit"]', (n) => n.textContent.trim()); await closeMenu(page); return tab + "|" + inMenu; };
+    check("cockpit manager: with a colleague's clients on screen the tab and the menu say Cockpit", (await place()) === "Cockpit|Cockpit", await place());
+    await page.click('.kit-tab[data-view="clients"]'); await settled(page);
+    check("cockpit manager: and still do from the list, where the tab leads back to the colleague's", (await place()) === "Cockpit|Cockpit", await place());
+    await page.click('.kit-tab[data-view="cockpit"]'); await page.waitForSelector("#ck-rep");
+    await page.selectOption("#ck-rep", "Zz Rep A.");
+    await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep A\. · my clients/.test(t.textContent); });
+    check("cockpit manager: back on her own it is My clients again", (await place()) === "My clients|My clients", await place());
+    await page.selectOption("#ck-rep", "Zz Rep B.");
+    await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep B\. · clients/.test(t.textContent); });
     check("cockpit manager: can look at a colleague's", calls.some((c) => c.action === "cockpit" && c.rep === "Zz Rep B.") && !!(await page.$("#ck-rep")) && errors.length === 0, errors.join(" | "));
     await ctx.close();
     ({ ctx, page, calls, errors } = await setup(browser, { width: 1180, height: 820 }, { pass: "rep", view: "cockpit" }));

@@ -3657,8 +3657,8 @@ function drawFilterPanel() {
       el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from, so'm"), priceField(field, "f-max", "price_max", "Price to, so'm")),
       field("Sort by", sort)),
     el("div", { class: "fl-foot" },
-      el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered }),
-      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear filters") })));
+      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear filters") }),
+      el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered })));
   drawFilterFoot();
   const back = at && document.getElementById(at);
   if (back) back.focus({ preventScroll: true });

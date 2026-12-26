@@ -155,6 +155,8 @@ function renderCockpit() {
   const host = $("#cockpit-host");
   if (!host) return;
   host.innerHTML = "";
+  const tab = $('.kit-tab[data-view="cockpit"]');
+  if (tab) tab.textContent = tr(cockpitWord());      // it follows whose cockpit is on screen
   const k = S.ck || {}, d = k.doc;
   // own: the cockpit on screen is this login's own. pick: this login may choose whose to look at (an older answer
   // without the flag meant "anyone who is not a rep").

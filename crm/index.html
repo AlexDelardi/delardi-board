@@ -1555,7 +1555,7 @@ function renderHeader() {
   const on = !!(S.session && !S.locked);
   return kitHeader({ tool: TOOL_ID, lang: LANG, person: on || startPage() ? S.session.name : null,
     personNote: on ? tr(canEdit() ? "can edit" : "view only") : null,
-    sections: on ? viewList().map(({ view, href, label }) => ({ href, label, get current() { return S.view === view && !S.cardId; } })) : [],
+    sections: on ? viewList().map(({ view, href, label }) => ({ href, get label() { return view === "cockpit" ? tr(cockpitWord()) : label; }, get current() { return S.view === view && !S.cardId; } })) : [],
     menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : []),
     onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: viewInPlace });
 }
@@ -4162,7 +4162,7 @@ function renderListHost() {
   const from = S.f.offset + 1, to = Math.min(S.f.offset + PAGE, S.total), clear = $("#fpills .clear-all");
   if (clear) clear.hidden = noneMatch();
   $("#list-count").replaceChildren(...(S.locked ? [] : [S.loading ? el("span", { class: "sr-only", text: tr("Loading…") + " " }) : "",
-    noneMatch() ? el("span", { class: "sr-only", text: tr("No records match these filters.") }) : !S.total ? "" : el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
+    noneMatch() ? el("span", { class: "sr-only", text: tr("No records match these filters.") }) : !S.total || S.error ? "" : el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
 
   const panel = el("div", { class: "frame list-frame" });
   if (S.error && !S.locked) {
@@ -5156,7 +5156,11 @@ function setView(v) {
 const viewHref = (v) => "./" + (v === "clients" ? "" : "?view=" + v);
 function viewList() {
   return VIEWS.map((v) => ({ view: v, href: viewHref(v), current: S.view === v,
-    label: tr(v === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[v]) }));
+    label: tr(v === "cockpit" ? cockpitWord() : VIEW_TITLES[v]) }));
+}
+function cockpitWord() {
+  const mine = S.ref && S.ref.my_rep, shown = S.ck && S.ck.rep;
+  return mine && (!shown || shown === mine) ? "My clients" : VIEW_TITLES.cockpit;
 }
 function viewOf(href) {
   if (!href) return null;
@@ -5800,6 +5804,8 @@ function renderCockpit() {
   const host = $("#cockpit-host");
   if (!host) return;
   host.innerHTML = "";
+  const tab = $('.kit-tab[data-view="cockpit"]');
+  if (tab) tab.textContent = tr(cockpitWord());
   const k = S.ck || {}, d = k.doc;
   const pick = d ? (d.can_pick !== undefined ? !!d.can_pick : !d.own) : false;
   const own = !!(d && d.rep && d.own && d.rep === d.own);

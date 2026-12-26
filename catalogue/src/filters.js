@@ -166,7 +166,7 @@ function renderSheetV2() {
   }
   const clearAll = () => {
     const c = S.sheet; if (!c) return;
-    S.sheet = { ...emptyV2(), availability: defaultAvail(c.q), q: c.q, sort: c.sort };
+    S.sheet = { ...emptyV2(), availability: defaultAvail(""), sort: c.sort };      // the search goes too, as in every tool; Show applies it
     S.sheetTyped = {}; pmin.value = ""; pmax.value = "";
     sheetEdited();
   };

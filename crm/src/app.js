@@ -280,8 +280,8 @@ function renderHeader() {
   const on = !!(S.session && !S.locked);           // a start that failed (startPage): the person and Lock, nothing of the tool
   return kitHeader({ tool: TOOL_ID, lang: LANG, person: on || startPage() ? S.session.name : null,
     personNote: on ? tr(canEdit() ? "can edit" : "view only") : null,
-    // asked when the menu opens: on a client's page no section is the current one
-    sections: on ? viewList().map(({ view, href, label }) => ({ href, label, get current() { return S.view === view && !S.cardId; } })) : [],
+    // asked when the menu opens: on a client's page no section is the current one, and the cockpit's word follows whose it is
+    sections: on ? viewList().map(({ view, href, label }) => ({ href, get label() { return view === "cockpit" ? tr(cockpitWord()) : label; }, get current() { return S.view === view && !S.cardId; } })) : [],
     menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : []),
     onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: viewInPlace });
 }

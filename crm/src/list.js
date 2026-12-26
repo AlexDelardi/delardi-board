@@ -360,9 +360,9 @@ function renderListHost() {
 
   const from = S.f.offset + 1, to = Math.min(S.f.offset + PAGE, S.total), clear = $("#fpills .clear-all");
   if (clear) clear.hidden = noneMatch();
-  // how many are shown, at the end of the shortcuts (app.js); that it is loading, or that nothing matches, is read aloud only: the list itself goes pale, or says it
+  // how many are shown, at the end of the shortcuts (app.js), and nothing over a list that could not be read; that it is loading, or that nothing matches, is read aloud only: the list itself goes pale, or says it
   $("#list-count").replaceChildren(...(S.locked ? [] : [S.loading ? el("span", { class: "sr-only", text: tr("Loading…") + " " }) : "",
-    noneMatch() ? el("span", { class: "sr-only", text: tr("No records match these filters.") }) : !S.total ? "" : el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
+    noneMatch() ? el("span", { class: "sr-only", text: tr("No records match these filters.") }) : !S.total || S.error ? "" : el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
 
   const panel = el("div", { class: "frame list-frame" });
   if (S.error && !S.locked) {

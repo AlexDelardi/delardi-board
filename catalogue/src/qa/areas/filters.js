@@ -614,6 +614,29 @@ module.exports = async (browser) => {
     await ctx.close();
   }
 
+  // ------------------------------------------- Clear filters takes the search off as well, as in every tool (VIS-26 F2)
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const show = () => page.evaluate(() => document.querySelector(".sheet footer .btn.primary").textContent);
+    const search = async () => {
+      await page.goto(PAGE + "#/list?q=zzzz&brand=Aurelle"); await page.waitForSelector(".empty");
+      await page.click("#scope-filters"); await page.waitForFunction(() => S.sheetState === "ready");
+    };
+    await search();
+    const before = await show();
+    await page.click(".sheet footer .btn:has-text('Clear filters')"); await page.waitForTimeout(450); await page.waitForFunction(() => S.sheetState === "ready");
+    ok(before === "Show 0" && await show() === "Show " + inStock && log.filter((r) => r.action === "facets").at(-1).filters.availability === "boutique", "Clear filters with a search: the count is of the list without the search", [before, await show()]);
+    await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" }); await page.waitForTimeout(400);
+    ok(await page.inputValue("#q-list") === "zzzz" && page.url().includes("brand=Aurelle") && await count(page, ".empty") === 1, "Clear filters with a search, then Escape: nothing was applied, the search stays", page.url());
+    await search();
+    await page.click(".sheet footer .btn:has-text('Clear filters')"); await page.waitForTimeout(450); await page.waitForFunction(() => S.sheetState === "ready");
+    await page.click(".sheet footer .btn.primary"); await page.waitForSelector(".sheet", { state: "detached" }); await page.waitForSelector(".cards .card"); await page.waitForTimeout(400);
+    ok(await page.inputValue("#q-list") === "" && !page.url().includes("q=") && !lastF(log).q && !(lastF(log).brands || []).length, "Clear filters with a search, then Show: the search box is empty and the list is the usual one", [page.url(), lastF(log)]);
+    quiet(errors, "Clear filters with a search");
+    await ctx.close();
+  }
+
   // ------------------------------------------- a search still waiting is applied before the panel opens
   {
     const { ctx, page, log, errors } = await open(browser);

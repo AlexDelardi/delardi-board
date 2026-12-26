@@ -190,9 +190,12 @@ module.exports = async (run, browser) => {
     check("nothing yet: while the answer is on its way it does not say that nothing matches", /^Loading…$/.test((await page.textContent("#list-host .frame")).trim()));
     how = "fails"; await page.evaluate(() => loadList());
     check("an error: what happened, the service's words and Try again", /The list could not be loaded\.\s*Zz broken\./.test(await page.textContent("#list-host .err-box")) && (await page.getAttribute("#list-host .err-box", "role")) === "alert");
+    check("an error: no range of clients stands over a list that is not there", (await page.textContent("#list-count")) === "", await page.textContent("#list-count"));
     check("an error: the panel's button does not name a number it does not know", (await page.textContent("#filters .fl-show")) === "Show the list");
     how = "fine"; await page.click('#list-host .err-box button'); await settled(page);
-    check("an error: Try again brings the list", (await page.$$("table.clients tbody tr")).length === 48);
+    check("an error: Try again brings the list, and its range", (await page.$$("table.clients tbody tr")).length === 48 && (await page.textContent("#list-count")) === "Showing 1–48 of 48");
+    how = "fails"; await page.evaluate(() => loadList());
+    check("an error over a list that was there: its range goes as well", (await page.$$("#list-host .err-box")).length === 1 && (await page.textContent("#list-count")) === "", await page.textContent("#list-count"));
     await s.close();
   });
 };
