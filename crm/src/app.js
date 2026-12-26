@@ -267,7 +267,7 @@ async function refreshBehind() {
   if (S.locked || S.session !== session) return;
   const view = S.view === "insights" ? loadInsights() : S.view === "cockpit" ? loadCockpit() : null;
   if (S.view !== "insights") S.ins = null;
-  if (S.view !== "cockpit") S.ck = null;
+  if (S.view !== "cockpit") { S.ck = null; cockpitTab(); }
   await Promise.all([view, loadList()]);
 }
 

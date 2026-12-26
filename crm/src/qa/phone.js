@@ -305,7 +305,11 @@ module.exports = async (run, browser) => {
     check("cockpit manager: with a colleague's clients on screen the tab and the menu say Cockpit", (await place()) === "Cockpit|Cockpit", await place());
     await page.click('.kit-tab[data-view="clients"]'); await settled(page);
     check("cockpit manager: and still do from the list, where the tab leads back to the colleague's", (await place()) === "Cockpit|Cockpit", await place());
+    await page.evaluate(() => refreshBehind()); await settled(page);        // after a save, or the line coming back: the colleague's is let go
+    check("cockpit manager: once a save has let the colleague's go, both say My clients, which is what opens", (await place()) === "My clients|My clients", await place());
     await page.click('.kit-tab[data-view="cockpit"]'); await page.waitForSelector("#ck-rep");
+    await page.selectOption("#ck-rep", "Zz Rep B.");
+    await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep B\. · clients/.test(t.textContent); });
     await page.selectOption("#ck-rep", "Zz Rep A.");
     await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep A\. · my clients/.test(t.textContent); });
     check("cockpit manager: back on her own it is My clients again", (await place()) === "My clients|My clients", await place());

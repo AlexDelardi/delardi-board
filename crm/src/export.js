@@ -77,7 +77,7 @@ function openExport(opts) {
     params: o.params || null,
     title: o.title || null,
     name: o.name || null,
-    count: typeof o.count === "number" ? o.count : (o.params ? null : S.total),
+    count: typeof o.count === "number" ? o.count : (o.params || S.error || S.loading ? null : S.total),      // no number of a list that is not the one read
     phones: false, busy: false, err: null,          // phone numbers only when ticked (12 Dec 2026)
   };
   const back = opener();

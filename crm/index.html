@@ -1545,7 +1545,7 @@ async function refreshBehind() {
   if (S.locked || S.session !== session) return;
   const view = S.view === "insights" ? loadInsights() : S.view === "cockpit" ? loadCockpit() : null;
   if (S.view !== "insights") S.ins = null;
-  if (S.view !== "cockpit") S.ck = null;
+  if (S.view !== "cockpit") { S.ck = null; cockpitTab(); }
   await Promise.all([view, loadList()]);
 }
 
@@ -5162,6 +5162,10 @@ function cockpitWord() {
   const mine = S.ref && S.ref.my_rep, shown = S.ck && S.ck.rep;
   return mine && (!shown || shown === mine) ? "My clients" : VIEW_TITLES.cockpit;
 }
+function cockpitTab() {
+  const tab = $('.kit-tab[data-view="cockpit"]');
+  if (tab) tab.textContent = tr(cockpitWord());
+}
 function viewOf(href) {
   if (!href) return null;
   let u;
@@ -5804,8 +5808,7 @@ function renderCockpit() {
   const host = $("#cockpit-host");
   if (!host) return;
   host.innerHTML = "";
-  const tab = $('.kit-tab[data-view="cockpit"]');
-  if (tab) tab.textContent = tr(cockpitWord());
+  cockpitTab();
   const k = S.ck || {}, d = k.doc;
   const pick = d ? (d.can_pick !== undefined ? !!d.can_pick : !d.own) : false;
   const own = !!(d && d.rep && d.own && d.rep === d.own);
@@ -8606,7 +8609,7 @@ function openExport(opts) {
     params: o.params || null,
     title: o.title || null,
     name: o.name || null,
-    count: typeof o.count === "number" ? o.count : (o.params ? null : S.total),
+    count: typeof o.count === "number" ? o.count : (o.params || S.error || S.loading ? null : S.total),
     phones: false, busy: false, err: null,
   };
   const back = opener();

@@ -224,6 +224,10 @@ function cockpitWord() {
   const mine = S.ref && S.ref.my_rep, shown = S.ck && S.ck.rep;
   return mine && (!shown || shown === mine) ? "My clients" : VIEW_TITLES.cockpit;
 }
+function cockpitTab() {
+  const tab = $('.kit-tab[data-view="cockpit"]');
+  if (tab) tab.textContent = tr(cockpitWord());
+}
 // A section chosen in the kit's menu is one of this page's views: it is shown in place (no reload, the list and its
 // filters stay) and the menu does not follow the link. Anything else (the wordmark, another tool, Lock) goes ahead.
 // The kit has asked the unsaved question before this runs, and the answer was Leave (or nothing was unsaved): the
