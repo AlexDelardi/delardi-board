@@ -52,6 +52,9 @@
 -- and the step of Access after it (20270110_acc_w6_01_access), undone before that one
 \set accw_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w6_01_access_rollback.sql`
 \set accw_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270110_acc_w6_01_access.sql db/migrations/archive/20270110_acc_w6_01_access.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and the step of Tasks and the Cockpit after it (20270121_tsk_w6_02_helper_crm_requests), undone before that one
+\set help_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/tsk_w6_02_helper_crm_requests_rollback.sql`
+\set help_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270121_tsk_w6_02_helper_crm_requests.sql db/migrations/archive/20270121_tsk_w6_02_helper_crm_requests.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -564,6 +567,8 @@ begin
 end $$;
 
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:help_rollback
+;
 :state_rollback
 ;
 :accw_rollback
@@ -651,6 +656,8 @@ set local check_function_bodies = off;
 :accw_body
 ;
 :state_body
+;
+:help_body
 ;
 set local check_function_bodies = on;
 do $$

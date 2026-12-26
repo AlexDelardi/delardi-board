@@ -19,15 +19,13 @@ a { color: inherit; }
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
-.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); color: var(--navy); }
 
 /* ------------------------------------------------------------------ screens */
 main { padding: 24px 24px 96px; }
 .screen { margin: 0 auto; }                    /* the lists take the whole width of the window; what is read stops at 1200 px */
 .piece-page, #screen-import { max-width: 1200px; }
 .screen-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
-.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
+.screen-head .title { margin: 0; flex: 1 1 auto; }
 .screen-head { justify-content: flex-end; margin-bottom: 8px; }
 .screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
@@ -42,14 +40,7 @@ main { padding: 24px 24px 96px; }
 .state-ic { flex: none; width: 20px; height: 20px; }
 .state-ic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
-/* the error panel (app.js errorPanel): the alert rule on the left, what failed, what is known, the way on */
-.err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); border-left: 2px solid var(--alert); text-align: left; }
-.err-panel p { margin: 0; overflow-wrap: anywhere; }
-.err-h { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
-.err-t { color: var(--slate); }
-/* the tool did not open (app.js renderStart): one framed line, the reason and Try again */
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
+/* the error panel (app.js errorPanel, renderStart) is the kit's */
 
 /* training: the switch, and a band under the tabs on every screen */
 .kit-tabs .train-toggle { padding: 0 14px; font-size: 13px; }
@@ -61,8 +52,16 @@ main { padding: 24px 24px 96px; }
 /* the box around a table */
 .tbl-wrap { border: 1px solid var(--mist); border-bottom: 0; background: var(--white); }
 
+/* an icon (list.js listIcon), and a search box with its magnifier: over the list, and Find a design */
+.lic { flex: none; display: inline-flex; }
+.lic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.ctl-q { position: relative; flex: 1 1 0; min-width: 0; }
+.ctl-q .lic { position: absolute; left: 12px; top: 12px; color: var(--slate); pointer-events: none; }
+.ctl-q input { padding-left: 40px; text-overflow: ellipsis; }
+
 /* pager */
 .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--mist); }
+.pager[hidden] { display: none; }
 .pager .pg-count { color: var(--slate); font-size: 13px; flex: 1 1 auto; }
 .pager .pg-n { color: var(--navy); font-variant-numeric: tabular-nums; }
 
@@ -86,14 +85,14 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open: only its own buttons answer */
+#toast-over { width: max-content; }   /* a notice over an error that is not read yet; its place is set in app.js toastOver */
+/* on a phone a question comes from the bottom: a notice said while it is open stands at the top, under the error; one from before it is not seen as long as it is open */
+@media (max-width: 720px) { .kit-dlg-on #toast-over { top: var(--under, 12px) !important; } .kit-dlg-on #toast-over:not(.asked) { opacity: 0; transition: none; } }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* ---------------------------------------------------- narrower: portrait iPad */
 @media (max-width: 900px) {
   main { padding: 16px 16px 96px; }
-}
-@media (max-width: 720px) {
-  .hide-sm { display: none !important; }
 }
 /* phone (up to 599 px): the slim header comes from the kit; here Stock's own screens */
 @media (max-width: 599px) {

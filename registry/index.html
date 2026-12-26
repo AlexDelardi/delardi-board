@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="v4" translate="no">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -17,10 +17,6 @@
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --sans: "Evolventa", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --tap: 44px; --radius: 0;
-  --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7;
-  --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
-  --line: #D3DCE9; --grid: #D3DCE9; --border: #D3DCE9;
-  --focus: #082966; --critical: #8C2F2F;
 }
 * { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -64,6 +60,7 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 }
 @media (max-width: 389px) { .kit-tabs { column-gap: 12px; } }
 
+:where(button) { font-family: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 700 15px/1.2 var(--sans); cursor: pointer; text-decoration: none; }
 .btn:hover { background: var(--card); }
 .btn.primary { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -74,6 +71,12 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .btn.danger:hover { background: var(--alert); color: var(--white); }
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--card); color: var(--slate); border-color: var(--mist); cursor: not-allowed; text-decoration: none; }
+.btn.subtle { background: transparent; border-color: transparent; color: var(--navy); font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.btn.subtle:is(.close, [class$="-x"]):hover { text-decoration: none; }
+.btn.subtle:is(:disabled, [aria-disabled="true"]) { color: var(--slate); }
+.btn:is(:disabled, [aria-disabled="true"]):hover { background: var(--card); color: var(--slate); border-color: var(--mist); }
+.btn.subtle:is(:disabled, [aria-disabled="true"]):hover { background: transparent; color: var(--slate); border-color: transparent; text-decoration: none; }
 
 input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--slate); font: 15px/1.5 var(--sans); }
 textarea { min-height: 96px; resize: vertical; }
@@ -88,13 +91,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .item { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
 .keynum { font: normal 32px/1.1 var(--serif); color: var(--navy-deep); font-variant-numeric: tabular-nums; }
 .small { font: 13px/1.45 var(--sans); color: var(--slate); }
-
-.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-.tbl thead th { padding: 12px; background: var(--card); color: var(--slate); text-align: left; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--mist); }
-.tbl tbody tr { height: 48px; }
-.tbl td { padding: 12px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
-.tbl th.r, .tbl td.r, .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-.tbl tbody tr:hover { background: var(--card); }
 
 .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .tag.act { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -134,7 +130,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
 .kit-bar .kit-staff { flex: 0 1 auto; }
 .kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
-.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -143,7 +138,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
-  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-rule, .kit-bar .kit-lock { display: none; }
   .kit-bar .kit-tool-full { display: none; }
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
@@ -168,8 +163,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
 .kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
 .kit-p-lang { display: flex; }
 .kit-p-lang .kit-hbtn { flex: 1 1 0; }
 .kit-p-rows { padding: 4px 16px; }
@@ -194,12 +187,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-.kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
-.kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
-.kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
-.kit-confirm .kit-dlg-actions .btn.primary:hover { background: #001A4A; border-color: #001A4A; }
-.kit-confirm .kit-dlg-actions .btn.danger { background: #FFFFFF; color: #8C2F2F; border-color: #8C2F2F; }
-.kit-confirm .kit-dlg-actions .btn.danger:hover { background: #8C2F2F; color: #FFFFFF; }
 @media (max-width: 720px) {
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
@@ -208,7 +195,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
 .kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
-.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
@@ -229,43 +215,52 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-secs { flex: none; color: #8FA8CC; font: 13px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kit-undo-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 16px; background: transparent; color: #FFFFFF; border: 1px solid #8FA8CC; font: 700 15px/1 var(--sans); cursor: pointer; }
 .kit-undo-btn:hover { background: #082966; }
-.kit-undo-btn:disabled { color: #8FA8CC; cursor: default; }
+.kit-undo-btn:disabled, .kit-undo-btn:disabled:hover { background: transparent; color: #8FA8CC; cursor: default; }
 .kit-undo :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
-
-:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
-:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
-:where(.v4) .frame .phead .h2 { margin: 0; }
-@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
-:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-:where(.v4) .tbl tbody tr { height: 48px; }
-:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
-:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
-:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
-:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
-:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
-:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
-:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
-:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
-:where(.v4) .tbl td.nr .w { display: none; }
-:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
-:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
-:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
-:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
-:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
-:where(.v4) .sums > div:last-child { border-bottom: 0; }
-:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
-:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+.frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+.frame > .h2:first-child, .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+.frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { .frame { padding: 12px; } }
+.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+.tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.tbl tbody tr { height: 48px; }
+.tbl tbody th[scope="row"], .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+.tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+.tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+.tbl tbody tr:hover { background: #D3DCE9; }
+.tbl tfoot th, .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+.tbl th.r, .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+.tbl-matrix tr > :first-child { border-left: 0; }
+.tbl td.nr, .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+.tbl td.nr .w { display: none; }
+.tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+.sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+.sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+.sums > div:last-child { border-bottom: 0; }
+.sums dt, .sums dd { margin: 0; }
+.sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+.sums > .main { color: #001A4A; font-weight: 700; }
 @media print {
-  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
-  :where(.v4) .kit-top { position: static; }
-  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
-  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+  :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  .kit-top { position: static; }
+  :is(.tbl tr, .sums) { break-inside: avoid; }
+  :is(.title, .h2, .phead) { break-after: avoid; }
+}
+
+.err-panel, .err-box, .start-err { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); color: var(--slate); border: 0; border-left: 2px solid var(--alert); font: 15px/1.5 var(--sans); text-align: left; }
+:is(.err-panel, .err-box, .start-err) :is(p, .h2) { max-width: 640px; margin: 0; overflow-wrap: anywhere; }
+:is(.err-panel, .err-box, .start-err) > :is(p, .h2):first-child, .start-err > div > p:first-child { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
+:is(.err-panel, .err-box, .start-err) > .btn { margin-top: 4px; }
+
+@media (max-width: 1376px) {
+  input, select, textarea, .kit-choice-sel { font-size: 16px; }
+  select, .kit-choice-sel { padding-left: 8px; }
 }
 
 body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
@@ -277,8 +272,6 @@ a { color: inherit; }
 .band.training-band { padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--mist); font-weight: 700; }
 
 .btn { min-width: var(--tap); white-space: nowrap; }
-.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); color: var(--navy); }
 .btn.sm { font-size: 13px; }
 .btn[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
 .linkish {
@@ -296,13 +289,7 @@ main { padding: 24px 24px 120px; }
 .screen-head .title { margin: 0; }
 .screen-head .aside, .phead .aside { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .frame .phead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
-.err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 16px 20px; background: var(--white); border: 1px solid var(--mist); border-left: 2px solid var(--alert); text-align: left; }
-.err-panel p { margin: 0; overflow-wrap: anywhere; }
-.err-panel .err-h { color: var(--navy-deep); font: normal 21px/1.3 var(--serif); }
-.err-panel .err-t { color: var(--alert); }
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
-.start-err #start-sale { margin-top: 8px; color: var(--navy); }
+.start-err #start-sale { margin-top: 8px; }
 select { padding-right: 28px; }
 select.unset { color: var(--slate); }
 
@@ -345,6 +332,8 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.toast-note { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 12px 16px; background: var(--navy-deep); color: var(--white); overflow-wrap: anywhere; pointer-events: none; }
+@media (max-width: 720px) { .kit-dlg-on .toast-note { top: calc(100% + 8px); bottom: auto; } }
 .loading { padding: 48px 24px; text-align: center; color: var(--slate); }
 
 @media (max-width: 899px) {
@@ -356,7 +345,6 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
   .modal-wrap { padding: 0; align-items: flex-end; }
   .modal, .modal.confirm, .confirm .modal { width: 100%; max-height: 92vh; }
   main { padding: 12px 12px 120px; }
-  .err-panel { padding: 12px 16px; }
   .tk-meta { padding-left: 16px; padding-right: 16px; }
   .total .keynum { font-size: 28px; }
 }
@@ -374,7 +362,7 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .sale-find { position: relative; display: flex; align-items: flex-end; gap: 12px; }
 .sale-find .search { flex: 1 1 auto; min-width: 0; }
 .sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
-.sale-find .field-stack select { width: 100%; }
+.sale-find .field-stack select { width: 100%; padding-right: 8px; }
 .q-box { position: relative; display: block; }
 .q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
 .q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
@@ -433,6 +421,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-ctl { grid-area: ctl; min-width: 0; display: flex; align-items: flex-end; gap: 8px 12px; }
 .l-ctl .lbl { margin: 0 0 4px; }
 .l-seller { flex: 0 1 168px; min-width: 0; }
+@media (min-width: 700px) and (max-width: 899px), (min-width: 1180px) { .l-seller { flex-basis: 232px; } }
+.l-seller-pick { padding-right: 8px; }
 .l-pct { flex: 0 0 88px; }
 .pct { position: relative; display: block; }
 .pct input { width: 100%; padding-right: 28px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -633,9 +623,9 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
   .pay-add, .card-menu { grid-template-columns: minmax(0, 1fr); }
 }
 
-#post-outcome.sending { margin: 0 0 16px; padding: 16px 20px; background: var(--card); border: 1px solid var(--mist); border-left: 2px solid var(--navy); color: var(--navy-deep); }
+#post-outcome.sending { margin: 0 0 16px; padding: 8px 16px; background: var(--card); border: 1px solid var(--mist); border-left: 2px solid var(--navy); color: var(--navy-deep); }
 #post-outcome.sending p { margin: 0; }
-#post-outcome.sending .err-h { margin-bottom: 8px; font: normal 21px/1.3 var(--serif); }
+#post-outcome.sending .err-h { margin-bottom: 8px; font: normal 17px/1.35 var(--serif); }
 #post-outcome:focus { outline: none; }
 #post-outcome .oc-still, #post-outcome .oc-next { color: var(--navy-deep); }
 #post-outcome .oc-note { font-size: 13px; font-weight: 700; color: var(--navy-deep); }
@@ -665,7 +655,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .oc-reasons .opt { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 4px 12px; border: 1px solid var(--mist); cursor: pointer; }
 .oc-reasons .opt input { width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--navy); }
 @media (max-width: 599px) {
-  #post-outcome.sending, .oc-band { padding: 12px 16px; }
+  .oc-band { padding: 12px 16px; }
   .oc-acts .btn { flex: 1 1 100%; }
 }
 #post-outcome.sending .oc-why { margin-top: 8px; }
@@ -733,20 +723,22 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .tk-pad { padding: 12px 0; margin: 0; }
 #screen-tickets > .oc-band { margin: 0 0 16px; }
 
-.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .tk-filters .tk-q { grid-column: 1 / -1; min-width: 0; }
 .tk-filters :is(.tk-q input, select) { width: 100%; text-overflow: ellipsis; }
 .tk-date-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tk-date-f span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
+.tk-date-f label { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
 .tk-date-f input { width: 100%; }
+.tk-date-f .tk-day { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
+.tk-filters > select { margin-top: calc(12px * 1.4 + 4px); }
 @container kit-frame (min-width: 1200px) {
   .tk-filters { grid-template-columns: minmax(0, 1fr) 165px 165px repeat(3, 200px); }
-  .tk-filters .tk-q { grid-column: auto; }
+  .tk-filters .tk-q { grid-column: auto; margin-top: calc(12px * 1.4 + 4px); }
 }
 @media (max-width: 900px) {
   .tk-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tk-filters > .tk-date-f { grid-column: span 3; }
-  .tk-filters > select { grid-column: span 2; }
+  .tk-filters > select { grid-column: span 2; margin-top: 0; }
 }
 @media (max-width: 599px) {
   .tk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -756,6 +748,11 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 #screen-tickets .tk-train-note { margin: 12px 0 0; }
 .tk-asked { display: none; margin: 0; }
 .tk-sum { padding: 16px 0 12px; font-size: 15px; }
+.tk-none { padding: 48px 12px; text-align: center; color: var(--slate); }
+.tk-none p { margin: 0; }
+.tk-none .h2 { margin: 0 0 4px; }
+.tk-none .btn { margin-top: 16px; }
+#tk-err { margin-top: 12px; }
 
 .tk-list tbody tr { cursor: pointer; }
 .tbl.tk-list tr > :is(th, td) { padding-left: 8px; padding-right: 8px; }
@@ -1016,12 +1013,13 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
+  "No answer came.": "Ответ не пришёл.",
   "Try again": "Повторить",
   "A sale was sent, and it is not known yet whether it was posted. Keep this page open and press Try again: the till then checks it.":
     "Продажа отправлена, но пока неизвестно, проведена ли она. Не закрывайте эту страницу и нажмите «Повторить»: касса это проверит.",
   "A sale that was not posted is kept in this tab. Keep this page open and press Try again.":
     "В этой вкладке сохранена непроведённая продажа. Не закрывайте эту страницу и нажмите «Повторить».",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   "Client": "Клиент",
   "Cancel": "Отмена",
   "Close": "Закрыть",
@@ -1186,7 +1184,7 @@ function blank(v) { return v === null || v === undefined || String(v).trim() ===
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "-" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "\u2212" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 function readAmount(s) {
   const t = String(s === null || s === undefined ? "" : s).trim();
@@ -1222,9 +1220,18 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
+const fmtStamp = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
 const TOAST_MS = 3000;
-function toast(msg, isErr) {
+function toast(msg, isErr, about) {
   const t = $("#toast");
+  if (!isErr && t.matches(".err.show") && !(about && about === toast._about)) {
+    const old = $(".toast-note", t), note = el("div", { class: "toast-note", "aria-atomic": "false", text: msg });
+    if (old) old.replaceWith(note); else t.append(note);
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => note.remove(), TOAST_MS);
+    return;
+  }
+  toast._about = isErr && about ? about : null;
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
@@ -1234,13 +1241,14 @@ function toast(msg, isErr) {
 function toastClose() {
   let from = null;
   return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
-    onclick: (e) => { const held = document.activeElement === e.currentTarget; hideToast(); if (held) kitLayerRefocus(from, from && from.id); } },
+    onclick: (e) => { const held = document.activeElement === e.currentTarget, note = $("#toast .toast-note"); hideToast(); if (note) toast(note.textContent); if (held) kitLayerRefocus(from, from && from.id); } },
     el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><path d="m5 5 10 10M15 5 5 15"/></svg>' }));
 }
 function hideToast() {
-  const t = $("#toast"), x = $(".toast-x", t);
+  const t = $("#toast"), x = $(".toast-x", t), note = $(".toast-note", t);
   clearTimeout(toast._t);
   t.classList.remove("show");
+  if (note) note.remove();
   if (x) x.remove();
 }
 function screenBox(id, wide, ...kids) {
@@ -1251,11 +1259,15 @@ function frame(title, opts, ...kids) {
   return el("section", { class: "frame" + (o.class ? " " + o.class : ""), id: o.id },
     h && o.aside ? el("div", { class: "phead" }, h, el("div", { class: "aside" }, o.aside)) : h, kids);
 }
+function searchBox(q) {
+  return el("span", { class: "q-box" }, el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }), q);
+}
 function errorPanel(title, text, extra) {
   const o = extra && !Array.isArray(extra) && !(extra instanceof Node) ? extra : { kids: extra };
   return el("div", { class: "err-panel" + (o.class ? " " + o.class : ""), role: "alert", id: o.id },
     el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }), o.kids);
 }
+const tryAgain = (id, run) => el("button", { type: "button", class: "btn", id, onclick: () => run() }, tr("Try again"));
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -1290,19 +1302,30 @@ function paidTotal(sale) {
   return (sale || S.sale).payments.reduce((t, p) => t + (p.amount || 0), 0);
 }
 
+function apiLimit() {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  return ms > 0 && ms < 20000 ? ms : 20000;
+}
+const POSTING = /^post(_once|_check)?$/;
+async function sendRequest(url, payload, limit) {
+  const ctl = new AbortController(), timer = limit ? setTimeout(() => ctl.abort(), limit) : 0;
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
+    let data = {};
+    try { data = await res.json(); } catch (e) { if (limit && !(e instanceof SyntaxError)) throw e; }
+    return { res, data };
+  } catch (e) {
+    const slow = ctl.signal.aborted, err = new Error(tr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+    err.status = 0; err.slow = slow;
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+const notKnown = (e) => !e.status || e.status === 408 || e.status >= 500;
+const notKnownText = (e, look) => (e.status ? tr("The server answered with an error ({n}).", { n: e.status }) : tr("No answer came.")) + " " + look;
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
-  let res;
-  try {
-    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-  } catch (e) {
-    const err = new Error(tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
-  }
-  let data = {};
-  try { data = await res.json(); } catch (e) { }
+  const { res, data } = await sendRequest(API, payload, POSTING.test(action) ? 0 : apiLimit());
   if (!res.ok) {
     if (res.status === 401 && (payload.token || null) === S.token) lockDown();
     const sw = res.status === 409 && /^the till was switched to (training|live) — reload$/.exec(data.error || "");
@@ -1515,11 +1538,6 @@ function takeReference(r) {
 
 const startPage = () => S.locked && (!!S.startErr || S.startBusy);
 const START_SLOW = { status: 0, slow: true };
-function startInTime(asked) {
-  const ms = Number(window.__API_TIMEOUT_MS);
-  let t = 0;
-  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
-}
 const startWords = (e) => (e.raw ? serverText(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
   : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
 let starting = false;
@@ -1530,7 +1548,7 @@ async function start() {
   if (again) { S.startErr = null; S.startBusy = true; renderAll(); }
   let r = null;
   try {
-    r = await startInTime(api("reference"));
+    r = await api("reference");
     if (!r || !r.rights || !r.mode) throw START_SLOW;
   } catch (e) {
     if (gone()) return;
@@ -1785,7 +1803,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, with marketing or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
@@ -2862,13 +2880,6 @@ function kitHeader(opts) {
     return head;
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const box = kitShellEl('span', 'kit-sw');
-    sw.forEach(n => { if (n) box.appendChild(n); });
-    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-    part(box, 'switches');
-  }
   if (o.person) {
     const who = kitShellEl('span', 'kit-staff', o.person);
     who.title = o.person;
@@ -3049,17 +3060,6 @@ function kitShellFill() {
     s.appendChild(list);
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const s = sec('switches', null);
-    s.classList.add('kit-p-sw');
-    sw.forEach(n => { if (n) s.appendChild(n); });
-    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
-      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
-    });
-    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-  }
-
   const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
   (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
     const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
@@ -3164,7 +3164,7 @@ function kitShellNews(lang) {
 function kitFoldCss(cls, px, extra) {
   if (typeof cls !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(cls)) throw new Error('kitFold: a class name is required');
   if (typeof px !== 'number' || !(px > 0)) throw new Error('kitFold: the limit in px is required (' + cls + ')');
-  const t = ':where(.v4) .tbl.' + cls, f = t + '.fields';
+  const t = '.tbl.' + cls, f = t + '.fields';
   return '@container kit-frame (max-width: ' + px + 'px) {\n' + [
     t + ' thead { display: none; }',
     t + ', ' + t + ' tbody, ' + t + ' tfoot { display: block; }',
@@ -3176,7 +3176,6 @@ function kitFoldCss(cls, px, extra) {
     t + ' td::before { content: attr(data-label); color: #5B6478; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }',
     t + ' td:empty { display: none; }',
     t + ' tfoot tr { background: #EEF1F7; border-bottom: 0; border-top: 2px solid #082966; }',
-    t + ' tfoot th[scope="row"] { font-weight: 700; }',
     t + ' td.nr { padding: 4px 8px; }',
     t + ' td.nr .w { display: inline; font-size: 13px; }',
     t + ' td.act { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; }',
@@ -3265,9 +3264,10 @@ Object.assign(RU, {
   "no price": "нет цены",
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
+  "Seller…": "Продавец…",
   "Seller: {s}": "Продавец: {s}",
-  "Same as the sale": "Как у продажи",
-  "Same as the sale: {s}": "Как у продажи: {s}",
+  "As the sale": "Как у продажи",
+  "As the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
   "Discount": "Скидка",
   "List price": "Цена по прайсу",
@@ -3482,7 +3482,10 @@ function closeSugg() {
 function addPiece(p, fromScan) {
   if (inSale(p)) { toast(tr("Already in this sale.")); return; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
-  if (!S.sale.lines.length) S.sale.made_in = S.mode;
+  if (!S.sale.lines.length) {
+    if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
+    S.sale.made_in = S.mode;
+  }
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,
@@ -3524,11 +3527,12 @@ document.addEventListener("pointerdown", (ev) => {
 }, true);
 
 const sellerName = (s) => (isShared(s) ? tr(SHARED) : s);
-function sellerOptions(current, emptyLabel) {
+const sellerShort = (s) => (isShared(s) && LANG === "ru" ? "Общий список" : sellerName(s));
+function sellerOptions(current, emptyLabel, name = sellerName) {
   const list = (S.ref && S.ref.sellers) || [];
   const opts = [el("option", { value: "", text: emptyLabel })];
-  for (const s of list) opts.push(el("option", { value: s, text: sellerName(s), selected: s === current ? true : null }));
-  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: sellerName(current), selected: true }));
+  for (const s of list) opts.push(el("option", { value: s, text: name(s), selected: s === current ? true : null }));
+  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: name(current), selected: true }));
   return opts;
 }
 function sellerSelect() {
@@ -3537,6 +3541,10 @@ function sellerSelect() {
   sellerOptions(S.sale.seller, tr("Choose the seller…")));
   sel.value = S.sale.seller || "";
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
+}
+function sellerWords() {
+  const tight = saleWide.matches && window.innerWidth < 1024;
+  for (const o of $("#seller").options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
 }
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
 const samePctText = () => (S.lastPct === null ? tr("Same % for all lines") : tr("{p}% for all lines", { p: pctText(S.lastPct) || "0" }));
@@ -3578,6 +3586,7 @@ function placeSale() {
     if (held) at.focus({ preventScroll: true });
   }
   $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  sellerWords();
   sideHeight();
 }
 const sideHeight = () => { const n = $("#sale-side"); if (n) n.style.setProperty("--side-h", n.offsetHeight + "px"); };
@@ -3694,7 +3703,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("Same as the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerShort(s) || tr("As the sale"), sellerShort);
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
@@ -3702,7 +3711,7 @@ function lineSeller(l) {
   return el("label", { class: "l-seller" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
 
-const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length }));
+const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, suspendedText());
 const suspendTool = () => el("button", { type: "button", class: "btn quiet", id: "suspend", disabled: S.sale.lines.length ? null : true,
   title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend"));
 
@@ -3727,9 +3736,7 @@ function renderSale(main) {
     } }, samePctText()) : null;
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
-      el("div", { class: "search" }, el("span", { class: "q-box" },
-        el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
-        q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      el("div", { class: "search" }, searchBox(q), el("div", { class: "sugg", id: "sugg", hidden: true })),
       sellerSelect()),
     el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
       : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),
@@ -3786,21 +3793,50 @@ Object.assign(RU, {
   "Client: {c}": "Клиент: {c}",
   "New client: {n}": "Новый клиент: {n}",
   "Total {x} so'm": "Итого {x} сум",
+  "Suspended": "Отложенные",
+  "The suspended sales could not be read.": "Отложенные продажи не удалось прочитать.",
+  "Below is the list as it was last read.": "Ниже список, прочитанный раньше.",
+  "It is not known whether the sale was suspended. Look in Suspended before you do it again.":
+    "Неизвестно, отложена ли продажа. Посмотрите «Отложенные», прежде чем повторять.",
+  "Suspended sale #{n} belongs to {mode} and stays in its list. Take the pieces off to begin a new sale.":
+    "Отложенная продажа №{n} относится к режиму «{mode}» и остаётся в его списке. Уберите изделия, чтобы начать новую продажу.",
+  "Suspend this as a real sale?": "Отложить как настоящую продажу?",
+  "Suspend as a real sale": "Отложить настоящую",
+  "Suspend this as a test sale?": "Отложить как учебную продажу?",
+  "Suspend as a test sale": "Отложить учебную",
+  "Do not suspend": "Не откладывать",
+  "It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.":
+    "Неизвестно, отменена ли отложенная продажа №{n}. Посмотрите «Отложенные», прежде чем повторять.",
+  "Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.":
+    "Отложенной продажи №{n} больше нет в списке. Касса не может определить, отменили её или за это время провели. На экране теперь новая продажа: посмотрите «Чеки», прежде чем проводить её.",
 });
 
 S.drafts = null;
+S.draftsErr = null;
+let draftsSeq = 0;
 async function loadDrafts() {
-  if (!S.rights.post || !S.token) { S.drafts = []; refreshSuspended(); return S.drafts; }
-  try {
-    const r = await api("drafts");
-    S.drafts = r.drafts || [];
-  } catch (e) { if (S.drafts === null) S.drafts = []; }
-  refreshSuspended();
-  return S.drafts;
+  const seq = ++draftsSeq;
+  let list = [], err = null, mode = null;
+  if (S.rights.post && S.token) {
+    try {
+      const r = await api("drafts");
+      if (!r || !Array.isArray(r.drafts)) throw new Error(tr("The answer could not be read."));
+      list = r.drafts; mode = r.mode;
+      list.forEach((d) => { d.mode = mode; });
+    } catch (e) { list = null; err = e.message; }
+  }
+  if (seq === draftsSeq) {
+    if (list) S.drafts = list;
+    S.draftsErr = err;
+    refreshSuspended();
+    if (mode) draftGone(list, mode);
+  }
+  return list;
 }
+const suspendedText = () => (S.drafts && !S.draftsErr ? tr("Suspended ({n})", { n: S.drafts.length }) : tr("Suspended"));
 function refreshSuspended() {
   const b = $("#suspended");
-  if (b) b.textContent = tr("Suspended ({n})", { n: (S.drafts || []).length });
+  if (b) b.textContent = suspendedText();
 }
 const LIMIT_RE = /^Five sales are already suspended|another sale is suspended/;
 function suspendBody(s) {
@@ -3823,9 +3859,19 @@ function newClientBody(nc) {
   return o;
 }
 let suspending = false;
+async function suspendModeOk(s) {
+  const now = S.mode, live = now === "live";
+  if (s.draft_id || !s.made_in || s.made_in === now) return true;
+  const ok = await kitConfirm({ title: live ? tr("Suspend this as a real sale?") : tr("Suspend this as a test sale?"),
+    body: live ? tr("It was begun in Training, and the till is Live now.") : tr("It was begun in Live, and the till is in Training now. A test sale does not count."),
+    ok: live ? tr("Suspend as a real sale") : tr("Suspend as a test sale"), cancel: tr("Do not suspend"), lang: LANG });
+  if (!ok || S.sale !== s || S.mode !== now || S.locked || S.attempt || !s.lines.length) return false;
+  s.made_in = now;
+  return true;
+}
 async function suspendSale() {
   const s = S.sale;
-  if (suspending || !s.lines.length) return;
+  if (suspending || !s.lines.length || !(await suspendModeOk(s)) || suspending) return;
   const sale = suspendBody(s);
   suspending = true;
   if (S.back) { S.back.suspending = true; saveBack(); }
@@ -3833,13 +3879,20 @@ async function suspendSale() {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
     saveBack();
-    toast(tr("Sale suspended as #{n}.", { n: r.draft_id }));
-    await loadDrafts();
+    toast(tr("Sale suspended as #{n}.", { n: r.draft_id }), false, s);
     go("#/sale");
+    loadDrafts();
   } catch (e) {
-    if (e.status && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
+    if (!notKnown(e) && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
-    else if (e.status !== 401) toast(e.message, true);
+    else if (notKnown(e)) {
+      toast(notKnownText(e, tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")), true, s);
+      loadDrafts();
+    } else if (e.status !== 401) {
+      const other = /^suspended sale \d+ not found$/.test(e.raw || "") && s.draft_mode && s.draft_mode !== S.mode;
+      toast(other ? tr("Suspended sale #{n} belongs to {mode} and stays in its list. Take the pieces off to begin a new sale.", { n: s.draft_id, mode: modeName(s.draft_mode) }) : e.message, true, s);
+      numberGone(s, e);
+    }
   } finally { suspending = false; }
 }
 function draftClient(d) {
@@ -3851,7 +3904,7 @@ function draftClient(d) {
 }
 const draftTotal = (d) => d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
 function draftSummary(d) {
-  const stamp = isNaN(new Date(d.created_at)) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
+  const stamp = isNaN(new Date(d.created_at)) ? "" : fmtStamp(d.created_at);
   return [
     el("div", { class: "draft-t" }, el("h4", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
       el("span", { class: "small draft-who", text: tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),
@@ -3868,7 +3921,7 @@ function draftSummary(d) {
 }
 function draftToSale(d) {
   const s = newSale();
-  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
+  Object.assign(s, { draft_id: d.draft_id, draft_mode: d.mode, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
     seller: d.seller || "", discount_reason: d.discount_reason || "" });
   if (!s.client_id && !s.walk_in && (d.has_new_client || d.new_client) && !(mayHoldNew() && d.new_client && d.new_client.name)) {
     s.held_new = { name: (d.new_client && d.new_client.name) || null };
@@ -3902,32 +3955,61 @@ async function resumeDraft(d, ask) {
     try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (e) { }
   }
 }
+function letDraftGo(s, mode) {
+  s.made_in = s.made_in || s.draft_mode || mode;
+  s.draft_id = null; s.draft_mode = undefined; s.cancel_asked = undefined;
+  s.held_new = null;
+  document.querySelectorAll("#screen-sale .resumed, #held-new-client").forEach((n) => n.remove());
+  saveBack();
+}
+let cancelling = 0;
+function draftGone(list, mode) {
+  const s = S.sale, n = s.draft_id;
+  if (cancelling || S.locked || S.attempt || !n || s.cancel_asked !== mode || list.some((d) => d.draft_id === n)) return;
+  letDraftGo(s, mode);
+  toast([tr("Suspended sale #{n} is no longer in the list. The till cannot tell whether it was cancelled or posted in the meantime. What is on screen is a new sale now: look in Tickets before you post it.", { n }),
+    backWarning()].filter(Boolean).join(" "), true);
+}
+function numberGone(s, e) {
+  const m = /^suspended sale (\d+) (not found|no longer exists)$/.exec(e.raw || "");
+  if (!m || Number(m[1]) !== Number(s.draft_id) || !s.draft_mode) return;
+  s.cancel_asked = s.draft_mode; saveBack(); loadDrafts();
+}
 async function cancelDraft(d) {
   if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first."), true); return false; }
   const yes = await kitConfirm({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
     ok: tr("Cancel the suspended sale"), danger: true, lang: LANG });
   if (!yes) return false;
+  const about = "cancel " + d.draft_id;
+  if (S.sale.draft_id === d.draft_id) { S.sale.cancel_asked = d.mode; saveBack(); }
+  cancelling++;
   try {
     await api("cancel_draft", { draft_id: d.draft_id });
-    if (S.sale.draft_id === d.draft_id) { S.sale.draft_id = null; saveBack(); }
-    toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }));
-  } catch (e) { if (e.status !== 401) toast(e.message, true); }
+    if (S.sale.draft_id === d.draft_id) letDraftGo(S.sale, d.mode);
+    toast(tr("Suspended sale #{n} cancelled.", { n: d.draft_id }), false, about);
+  } catch (e) {
+    if (notKnown(e)) toast(notKnownText(e, tr("It is not known whether suspended sale #{n} was cancelled. Look in Suspended before you do it again.", { n: d.draft_id })), true, about);
+    else if (e.status !== 401) toast(e.message, true, about);
+  } finally { cancelling--; }
   await loadDrafts();
   return true;
 }
 let draftsNote = "";
 function drawDrafts(loading) {
-  const list = S.drafts || [], note = draftsNote;
+  const list = S.drafts || [], note = draftsNote, err = loading ? null : S.draftsErr;
   modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
     note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
     el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
+    err ? errorPanel(tr("The suspended sales could not be read."), err, { id: "drafts-err", kids: [
+      list.length ? el("p", { text: tr("Below is the list as it was last read.") }) : null,
+      tryAgain("drafts-again", () => openDrafts(note))] }) : null,
     loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
       : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
         draftHeld(d.draft_id) ? el("p", { class: "small draft-held", text: tr("Part of a sale with unknown status: check Tickets first.") })
           : el("div", { class: "draft-act" },
             el("button", { type: "button", class: "btn primary draft-resume", id: "draft-resume-" + d.draft_id, onclick: () => resumeDraft(d, true) }, tr("Resume")),
             el("button", { type: "button", class: "btn draft-cancel", id: "draft-cancel-" + d.draft_id, onclick: async () => { if (await cancelDraft(d)) redrawDrafts(); } }, tr("Cancel it")))))
-        : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
+        : err ? null : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
 }
 function freshDrafts() { if ($("#drafts-panel")) drawDrafts(false); }
 function redrawDrafts() { kitDlgAfter(freshDrafts); }
@@ -3991,7 +4073,7 @@ Object.assign(RU, {
   "Review the sale": "Проверьте продажу",
   "Check everything. Posting cannot be undone here: a mistake needs a void.": "Проверьте всё. Проведённую продажу здесь не отменить: ошибку исправляет аннулирование.",
   "List price": "Цена по прайсу",
-  "Net": "Нетто",
+  "Net": "Сумма",
   "Payments": "Оплата",
   "Change the payment": "Изменить оплату",
   "Test sale: nothing real changes.": "Тестовая продажа: ничего настоящего не меняется.",
@@ -4455,6 +4537,7 @@ function attemptRefused(a, e) {
   }
   givenBack(a, { text: refusalText(e) });
   backOnReview();
+  numberGone(S.sale, e);
   if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
   if (refs.length && S.sale.new_client) openOnFile(refs);
@@ -4766,7 +4849,8 @@ async function readDraft(subj) {
     setDraftNote(subj, tr("Suspended sale #{n} could not be read: {e}", { n: id, e: tr("The answer could not be read.") }), true);
     return false;
   }
-  S.drafts = r.drafts; refreshSuspended();
+  r.drafts.forEach((d) => { d.mode = r.mode; });
+  S.drafts = r.drafts; S.draftsErr = null; refreshSuspended();
   const d = r.drafts.find((x) => x.draft_id === id);
   if (!d) { setDraftNote(subj, tr("Suspended sale #{n} is no longer on file. That does not prove this sale was posted.", { n: id }), false); return true; }
   setDraftNote(subj, draftNoteText(id, draftDiffs(d, subj.sale)), false);
@@ -4915,7 +4999,7 @@ async function closeCase(c) {
 }
 
 Object.assign(RU, {
-  "Sending": "Отправка",
+  "Sending": "Отправляем",
   "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
   "Sale status unknown.": "Статус продажи неизвестен.",
   "Status unknown": "Статус неизвестен",
@@ -5080,7 +5164,7 @@ PL.unknownSale = { en: ["sale with unknown status", "sales with unknown status"]
 PL.difference = { en: ["point", "points"], ru: ["пункт", "пункта", "пунктов"] };
 PL.tkRead = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
 
-const ocStamp = (iso) => fmtDate(iso) + " " + fmtTime(iso);
+const ocStamp = (iso) => fmtStamp(iso);
 function ocBtn(id, text, onclick, cls) { return el("button", { type: "button", class: "btn" + (cls ? " " + cls : ""), id, onclick }, text); }
 const WHY = {
   timeout: "No answer came within 30 seconds.",
@@ -5535,7 +5619,7 @@ function comeBack(k, refusal) {
   S.sale = saleForNow(k.sale);
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   S.refusal = refusal ? Object.assign({}, refusal, { sale: S.sale }) : null;
-  S.back = { id: k.id || newPostRef(), account: k.account, mode: k.mode, at: k.at || new Date().toISOString(), sale: S.sale, written: null, warned: false };
+  S.back = { id: k.id || newPostRef(), account: k.account, mode: k.mode, at: k.at || new Date().toISOString(), sale: S.sale, written: null, warned: false, suspending: k.suspending };
   return saveBack();
 }
 function dropFrozenOf(id) {
@@ -5600,7 +5684,7 @@ function takeBack(k) {
 }
 async function stillSuspending(id) {
   const list = await loadDrafts(), b = S.back;
-  if (!b || b.id !== id || S.sale !== b.sale || S.locked) return;
+  if (!list || !b || b.id !== id || S.sale !== b.sale || S.locked) return;
   b.suspending = undefined;
   const mine = S.sale.lines.map((l) => l.piece_id).sort().join();
   const d = list.find((x) => x.draft_id !== S.sale.draft_id && x.lines.map((l) => l.piece_id).sort().join() === mine);
@@ -5679,14 +5763,7 @@ async function call(action, payload = {}) {
   if (!S.crm) throw new Error(tr("No CRM access — Walk-in only"));
   if (action === "client_add") throw new Error(tr("Saved in the CRM only when the sale is posted. Nothing is saved before that."));
   const body = Object.assign({ action }, payload, { token: S.crm.token });
-  let res;
-  try {
-    res = await fetch(CRM_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch (e) {
-    throw new Error(tr("No connection. Check the Wi-Fi and try again."));
-  }
-  let data = {};
-  try { data = await res.json(); } catch (e) { }
+  const { res, data } = await sendRequest(CRM_API, body, apiLimit());
   if (!res.ok) {
     if (res.status === 401) {
       crmDrop();
@@ -5774,7 +5851,7 @@ Object.assign(RU, {
   "Already on file": "Уже есть в базе",
   "Checking…": "Проверяем…",
   "Open {id}": "Открыть {id}",
-  "This is a different person — add anyway": "Это другой человек — всё равно добавить",
+  "This is a different person, add anyway": "Это другой человек, всё равно добавить",
   "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное заполните в его записи.",
   "A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.":
     "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в его записи.",
@@ -5913,7 +5990,7 @@ async function addSubmit(force) {
     S.addBusy = false;
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);
-    addShowBad(about, about ? null : why);
+    addShowBad(about, about ? null : x.slow ? tr(NO_ANSWER) : why);
   }
 }
 function renderAddClient() {
@@ -5980,7 +6057,7 @@ function renderAddClient() {
         ...e.onFile.map((id) => el("button", { type: "button", class: "btn sm subtle", "data-open": id,
           onclick: () => closeAddAsk(() => openCard(id)), text: tr("Open {id}", { id }) })),
         el("button", { type: "button", class: "btn sm", "data-act": "add-force", disabled: S.addBusy ? true : null,
-          onclick: () => addSubmit(true), text: tr("This is a different person — add anyway") }),
+          onclick: () => addSubmit(true), text: tr("This is a different person, add anyway") }),
       ]) : null,
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,
@@ -6283,7 +6360,7 @@ function renderClientPanel() {
       el("h3", { id: "cp-title", text: tr("Client for this sale") }),
       el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
     el("div", { class: "cp-body" },
-      el("div", { class: "cp-search" }, q),
+      el("div", { class: "cp-search" }, searchBox(q)),
       results ? el("div", { id: "client-results", class: "cl-list" }, results) : el("div", { id: "client-results", class: "cl-list" }),
       body),
     el("div", { class: "cp-foot" },
@@ -6318,12 +6395,15 @@ Object.assign(RU, {
   "Status": "Статус",
   "Loading tickets…": "Загружаем чеки…",
   "No ticket matches.": "Чеков не найдено.",
+  "Change the dates or the filters.": "Измените даты или фильтры.",
+  "Clear filters": "Сбросить фильтры",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "{n} void": "аннулировано: {n}",
-  "net {x} so'm": "нетто {x} сум",
+  "net {x} so'm": "сумма: {x} сум",
   "Date": "Дата",
   "Ticket": "Чек",
   "Items": "Изделия",
-  "Net": "Нетто",
+  "Net": "Сумма",
   "← Newer": "← Новее",
   "Older →": "Старше →",
   "Page {p} of {n}": "Стр. {p} из {n}",
@@ -6364,6 +6444,14 @@ Object.assign(RU, {
   "Cancel the fiscal receipt in Era as well.": "Отмените также фискальный чек в Era.",
   "No ticket with that reference.": "Чека с таким номером нет.",
   "seller": "продавец",
+  "The ticket could not be read.": "Чек не удалось прочитать.",
+  "The ticket was changed after you opened it.": "Чек изменили после того, как вы его открыли.",
+  "It is not known whether the ticket was voided. Look at it in Tickets before you do it again.":
+    "Неизвестно, аннулирован ли чек. Посмотрите его в «Чеках», прежде чем повторять.",
+  "It is not known whether ticket {no} was voided. Look at it in Tickets before you do it again.":
+    "Неизвестно, аннулирован ли чек {no}. Посмотрите его в «Чеках», прежде чем повторять.",
+  "The void of {no} was refused: {why}": "Аннулирование чека {no} отклонено: {why}",
+  "The ticket could not be read again, so this page may be out of date.": "Прочитать чек снова не удалось, поэтому данные на странице могли устареть.",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
 const voidVerb = () => (LANG === "ru" ? "Аннулировать" : "Void");
@@ -6379,8 +6467,9 @@ function otherNo(r) {
   const text = shownNo(r) === r.colibri_no ? tr("Till {n}", { n: r.ticket_no }) : tr("Colibri {n}", { n: r.colibri_no });
   return el("span", { class: "tk-no2 small" + shortNo(shownNo(r) === r.colibri_no ? r.ticket_no : r.colibri_no), text });
 }
+const tkFirst = () => ({ q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" });
 function tkState() {
-  if (!S.tk) S.tk = { f: { q: "", from: tkToday(29), to: tkToday(0), seller: "", source: "", status: "" }, page: 1, data: null, err: null, seq: 0 };
+  if (!S.tk) S.tk = { f: tkFirst(), page: 1, data: null, err: null, seq: 0 };
   if (S.tk.f.source === "training" && S.mode !== "training") { S.tk.f.source = ""; S.tk.page = 1; }
   return S.tk;
 }
@@ -6396,20 +6485,34 @@ function tkFilters() {
 }
 async function loadTickets() {
   const tk = S.tk, seq = ++tk.seq;
-  tk.busy = true; renderTkList();
+  const filters = tkFilters();
+  tk.busy = true; tk.err = null; renderTkList();
   try {
-    const r = await api("tickets", { filters: tkFilters() });
+    const r = await api("tickets", { filters });
     if (seq !== tk.seq) return;
-    tk.data = r; tk.err = null;
+    tk.data = r; tk.test = !!filters.training;
   } catch (e) {
     if (seq !== tk.seq) return;
-    tk.err = e.message;
+    tk.err = e.message; tk.data = null;
   }
   tk.busy = false;
   renderTkList();
 }
 function tkSet(patch) { Object.assign(S.tk.f, patch); S.tk.page = 1; loadTickets(); }
 let tkTimer = null;
+function tkClear() {
+  const f = tkFirst();
+  clearTimeout(tkTimer);
+  for (const key of Object.keys(f)) { const n = $("#tk-" + key); if (n) n.value = f[key]; }
+  S.tk.data = null;
+  tkSet(f);
+  tkDays();
+}
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const dayWords = (s) => /^20\d\d-\d\d-\d\d$/.test(s || "") ? tr(DAY_NAMES[new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s) : "";
+function tkDays() {
+  for (const key of ["from", "to"]) { const n = $("#tk-" + key + "-day"); if (n) { n.textContent = dayWords(S.tk.f[key]); n.hidden = !n.textContent; } }
+}
 function renderTickets(main) {
   if (!S.rights.view) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
   const tk = tkState(), f = tk.f;
@@ -6423,20 +6526,21 @@ function renderTickets(main) {
     placeholder: tr(S.rights.crm ? "Search: ticket no., client, serial, article, brand" : "Search: ticket no., serial, article, brand"), "aria-label": tr("Search tickets"),
     oninput: (ev) => { f.q = ev.target.value; clearTimeout(tkTimer); tkTimer = setTimeout(() => tkSet({}), 400); },
     onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(tkTimer); tkSet({ q: ev.target.value }); } } });
-  const date = (id, label, key) => el("label", { class: "tk-date-f" }, el("span", { text: tr(label) }),
-    el("input", { type: "date", id, value: f[key], onchange: (ev) => tkSet({ [key]: ev.target.value }) }));
+  const date = (id, label, key) => el("div", { class: "tk-date-f" }, el("label", { for: id, text: tr(label) }),
+    el("input", { type: "date", id, value: f[key], "aria-describedby": id + "-day", onchange: (ev) => { tkSet({ [key]: ev.target.value }); tkDays(); } }),
+    el("p", { class: "tk-day", id: id + "-day", hidden: true }));
   main.append(screenBox("screen-tickets", true,
     el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Tickets") })),
     checkBand(),
     frame(null, { class: "tk-frame" }, el("div", { class: "tk-filters" },
-      el("div", { class: "tk-q" }, q),
+      el("div", { class: "tk-q" }, searchBox(q)),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
       sel("tk-seller", tr("Seller"), f.seller, [opt("", tr("All sellers"), f.seller), ...((S.ref && S.ref.sellers) || []).map((x) => opt(x, sellerName(x), f.seller))], "seller"),
       sel("tk-source", tr("Source"), f.source, [opt("", tr("All sources")), opt("colibri", tr("Colibri")), opt("delardi", tr("This till")),
         S.mode === "training" ? opt("training", tr("Test sales (training)")) : null].filter(Boolean), "source"),
       sel("tk-status", tr("Status"), f.status, [opt("", tr("Any status")), opt("posted", tr("Posted")), opt("void", tr("Void"))], "status")),
-    f.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     el("div", { id: "tk-body" }))));
+  tkDays();
   renderTkList();
   loadTickets();
 }
@@ -6450,14 +6554,14 @@ function tkStatus(t) {
     : t.source === "training" ? el("span", { class: "tag info", text: tr("Training") }) : el("span", { class: "tk-posted", text: tr("Posted") }),
     t.colibri_check === "differs" ? el("span", { class: "tag alert tk-diff", text: tr("Differs from Colibri") }) : null].filter(Boolean);
 }
-const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtDate(iso) + " " + fmtTime(iso);
+const tkWhen = (iso, source) => source === "colibri" ? fmtDate(iso) : fmtStamp(iso);
 function renderTkList() {
   const box = $("#tk-body");
   if (box && S.tk) drawInside(box, () => box.replaceChildren(...tkListParts(S.tk)));
 }
 function tkListParts(tk) {
   const d = tk.data;
-  if (tk.err) return [el("p", { class: "form-err tk-pad", role: "alert", text: tk.err })];
+  if (tk.err) return [errorPanel(tr("The list of tickets could not be read."), tk.err, { id: "tk-err", kids: tryAgain("tk-again", loadTickets) })];
   if (!d) return [el("p", { class: "loading", text: tr("Loading tickets…") })];
   const pages = Math.max(1, Math.ceil(d.count / (d.page_size || 50)));
   const sumParts = [el("b", { text: pl(d.count, "ticket") })];
@@ -6466,10 +6570,16 @@ function tkListParts(tk) {
   if (tk.busy) sumParts.push(" · ", el("span", { class: "small", text: tr("Searching…") }));
   const f = tk.f, asked = [(f.from ? fmtDate(f.from) : "…") + " – " + (f.to ? fmtDate(f.to) : "…"), blank(f.q) ? null : "«" + f.q.trim() + "»", sellerName(f.seller),
     f.source ? tr(f.source === "training" ? "Test sales (training)" : SOURCE_LABEL[f.source]) : null, f.status ? tr(f.status === "void" ? "Void" : "Posted") : null];
-  const out = [el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)];
-  if (!d.rows.length) return out.concat(el("p", { class: "h2 tk-pad", text: tr("No ticket matches.") }));
+  const out = [tk.test ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
+    el("p", { class: "tk-asked", text: asked.filter((x) => !blank(x)).join(" · ") }), el("div", { class: "tk-sum", id: "tk-sum", "aria-live": "polite" }, ...sumParts)].filter(Boolean);
+  if (!d.rows.length) {
+    const first = tkFirst(), other = Object.keys(first).some((k) => String(f[k] || "").trim() !== first[k]);
+    return out.concat(el("div", { class: "tk-pad tk-none", id: "tk-none" }, el("p", { class: "h2", text: tr("No ticket matches.") }), el("p", { text: tr("Change the dates or the filters.") }),
+      other ? el("button", { type: "button", class: "btn", id: "tk-clear", onclick: tkClear }, tr("Clear filters")) : null));
+  }
   const cols = [["Ticket", "tk-numcell"], ["Date", "tk-date"], ["Items", "tk-items"], ["Client", "tk-client"], ["Seller", "tk-seller"],
     ["Source", "tk-src"], ["Status", "tk-st"], ["Net", "tk-net r"]];
+  const name = (text) => el("span", { class: "item", text });
   const td = (i, ...kids) => el("td", { class: cols[i][1], "data-label": tr(cols[i][0]) }, kids);
   out.push(el("div", { class: "tk-scroll" }, el("table", { class: "tbl tk-list", id: "tk-list", "aria-label": tr("Tickets") },
     el("thead", {}, el("tr", {}, cols.map(([h, c]) => el("th", { scope: "col", class: "tk-h " + c, text: tr(h) })))),
@@ -6477,9 +6587,9 @@ function tkListParts(tk) {
       const href = "#/ticket/" + encodeURIComponent(r.ticket_id);
       return el("tr", { class: "tk-row" + (r.status === "void" ? " is-void" : ""), onclick: (ev) => { if (!ev.target.closest("a")) location.hash = href; } },
         el("th", { scope: "row", class: "tk-numcell" }, el("a", { class: "tk-no" + shortNo(shownNo(r)), href, "data-id": r.ticket_id, text: shownNo(r) }), otherNo(r)),
-        td(1, el("span", { text: fmtDate(r.sold_at) }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
-        td(2, r.items || "—"),
-        td(3, r.client_name || (r.walk_in ? walkInText() : r.client_id || "—")),
+        td(1, el("span", { text: fmtDate(r.sold_at) + (r.source === "colibri" ? "" : ",") }), r.source === "colibri" ? null : [" ", el("span", { text: fmtTime(r.sold_at) })]),
+        td(2, r.items ? name(r.items) : "—"),
+        td(3, r.client_name ? name(r.client_name) : (r.walk_in ? walkInText() : r.client_id || "—")),
         td(4, sellerName(r.seller) || "—"),
         td(5, tr(SOURCE_LABEL[r.source] || r.source)),
         td(6, el("div", { class: "tk-tags" }, tkStatus(r))),
@@ -6510,19 +6620,30 @@ function ticketClient(t, text) {
 }
 async function renderTicket(main, id) {
   if (!S.rights.view && !S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
-  const wrap = screenBox("screen-ticket", false, frame(null, null, el("p", { class: "loading", text: tr("Loading…") })));
+  const wrap = screenBox("screen-ticket", false);
   main.append(wrap);
   S.rcLang = null;
-  let doc;
-  try { doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) }); }
-  catch (e) {
-    if (!wrap.isConnected) return;
-    wrap.replaceChildren(el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Ticket") }), el("div", { class: "aside" }, ticketBack())),
-      frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: e.status === 404 ? tr("No ticket with that reference.") : e.message })));
-    return;
-  }
+  await readTicket(wrap, id);
+}
+function ticketNotRead(wrap, id, e) {
   if (!wrap.isConnected) return;
-  drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, compare: false });
+  drawInside(wrap, () => wrap.replaceChildren(
+    el("div", { class: "screen-head" }, el("h1", { class: "title", text: tr("Ticket") }), el("div", { class: "aside" }, ticketBack())),
+    e.status === 404 ? frame(null, null, el("p", { class: "form-err tk-pad", role: "alert", text: tr("No ticket with that reference.") }))
+      : errorPanel(tr("The ticket could not be read."), e.message, { id: "ticket-err", kids: tryAgain("ticket-again", () => readTicket(wrap, id)) })));
+}
+async function askTicket(id) {
+  const doc = await api("ticket", { ticket_id: id, lang: rcLangFor(id) });
+  if (!doc || !doc.ticket) throw new Error(tr("The answer could not be read."));
+  return doc;
+}
+async function readTicket(wrap, id) {
+  drawInside(wrap, () => wrap.replaceChildren(frame(null, null, el("p", { class: "loading", text: tr("Loading…") }))));
+  let doc;
+  try { doc = await askTicket(id); }
+  catch (e) { ticketNotRead(wrap, id, e); return; }
+  if (!wrap.isConnected) return;
+  drawInside(wrap, () => drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, bad: false, note: null, compare: false }));
 }
 function drawTicket(wrap, doc, ui) {
   const t = doc.ticket, lines = doc.lines || [], pays = doc.payments || [];
@@ -6556,10 +6677,10 @@ function drawTicket(wrap, doc, ui) {
   if (subj) actions.push(el("button", { type: "button", class: "btn", id: "tk-back-sale", onclick: () => backToSubject(subj) }, tr("Back to the sale")));
   const to = (sel) => { const n = $(sel, wrap); if (n) n.focus(); };
   if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn", id: "void",
-    onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); to("#void-reason"); } }, voidVerb()));
+    onclick: () => { ui.voidOpen = true; ui.err = null; ui.bad = false; redraw(); to("#void-reason"); } }, voidVerb()));
   const submitVoid = async () => {
     const reason = ui.reason.trim();
-    if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); to("#void-reason"); return; }
+    if (!reason) { ui.err = tr("Write the reason for the void."); ui.bad = true; redraw(); to("#void-reason"); return; }
     const changes = [{ label: tr("Ticket"), becomes: shownNo(t) }, { label: tr("Total"), becomes: fmtUZS(total) + " " + tr("so'm") }];
     if (t.source !== "training") changes.push({ label: tr("Back in stock"), becomes: pl(lines.filter((l) => l.kind !== "refund").length, "piece") });
     const yes = await kitConfirm({ title: tr("Void {no}?", { no: shownNo(t) }),
@@ -6567,18 +6688,36 @@ function drawTicket(wrap, doc, ui) {
         tr("Reason: {r}", { r: reason })],
       changes, ok: tr("Void this sale"), danger: true, lang: LANG });
     if (!yes) return;
-    try {
-      await api("void", { ticket_id: t.ticket_id, reason });
-      toast(tr("{no} voided.", { no: shownNo(t) }));
-      const fresh = await api("ticket", { ticket_id: t.ticket_id, lang: rcLangFor(t.ticket_id) });
-      if (!wrap.isConnected) return;
-      Object.assign(doc, fresh);
-      ui.voidOpen = false; ui.err = null;
-      redraw();
-    } catch (e) {
+    if (ui.err) { ui.err = null; ui.bad = false; redraw(); }
+    const about = "void " + t.ticket_id;
+    try { await api("void", { ticket_id: t.ticket_id, reason }); }
+    catch (e) {
       if (e.status === 401) return;
-      ui.err = e.message; redraw();
+      let said = e.message;
+      if (e.status === 409 && wrap.isConnected) {
+        const now = await askTicket(t.ticket_id).catch(() => null);
+        if (now) Object.assign(doc, now);
+        else said += (/[.!?]$/.test(said) ? " " : ". ") + tr("The ticket could not be read again, so this page may be out of date.");
+        if (now && now.ticket.status === "void") { ui.voidOpen = false; ui.note = e.message; }
+      }
+      if (!wrap.isConnected) {
+        const no = shownNo(t);
+        if (!S.locked) toast(notKnown(e) ? notKnownText(e, tr("It is not known whether ticket {no} was voided. Look at it in Tickets before you do it again.", { no }))
+          : tr("The void of {no} was refused: {why}", { no, why: e.message }), true, about);
+        return;
+      }
+      if (!ui.note) ui.err = notKnown(e) ? notKnownText(e, tr("It is not known whether the ticket was voided. Look at it in Tickets before you do it again.")) : said;
+      redraw();
+      return;
     }
+    toast(tr("{no} voided.", { no: shownNo(t) }), false, about);
+    let now;
+    try { now = await askTicket(t.ticket_id); }
+    catch (e) { if (e.status !== 401) ticketNotRead(wrap, t.ticket_id, e); return; }
+    if (!wrap.isConnected) return;
+    Object.assign(doc, now);
+    ui.voidOpen = false; ui.err = null;
+    redraw();
   };
   const status = tkStatus(t);
   const facts = el("dl", { class: "tk-meta" },
@@ -6598,18 +6737,19 @@ function drawTicket(wrap, doc, ui) {
     voided ? kv("Voided by", [t.voided_by ? who(t.voided_by) : null, t.voided_at ? tkWhen(t.voided_at) : null].filter(Boolean).join(", "), true) : null);
   const voidForm = !ui.voidOpen ? null : el("form", { class: "void-form", id: "void-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitVoid(); } },
     el("label", { for: "void-reason", class: "lbl", text: tr("Why is this sale being voided?") }),
-    el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, "aria-invalid": ui.err ? "true" : null, "aria-describedby": ui.err ? "void-err" : null,
-      oninput: (ev) => { ui.reason = ev.target.value; if (ui.err && ui.reason.trim()) { ui.err = null; const x = $("#void-err"); if (x) x.remove(); ev.target.removeAttribute("aria-invalid"); ev.target.removeAttribute("aria-describedby"); } } }),
+    el("textarea", { id: "void-reason", rows: "3", maxlength: "500", value: ui.reason, "aria-invalid": ui.bad ? "true" : null, "aria-describedby": ui.err ? "void-err" : null,
+      oninput: (ev) => { ui.reason = ev.target.value; if (ui.bad && ui.reason.trim()) { ui.err = null; ui.bad = false; const x = $("#void-err"); if (x) x.remove(); ev.target.removeAttribute("aria-invalid"); ev.target.removeAttribute("aria-describedby"); } } }),
     ui.err ? el("p", { class: "form-err", id: "void-err", role: "alert", text: ui.err }) : null,
     el("p", { class: "small", text: tr("Cancel the fiscal receipt in Era as well.") }),
     el("div", { class: "form-actions" },
       el("button", { type: "submit", class: "btn primary", id: "void-go" }, tr("Void this sale")),
-      el("button", { type: "button", class: "btn subtle", id: "void-cancel", onclick: () => { ui.voidOpen = false; ui.err = null; redraw(); to("#void"); } }, tr("Cancel"))));
+      el("button", { type: "button", class: "btn subtle", id: "void-cancel", onclick: () => { ui.voidOpen = false; ui.err = null; ui.bad = false; redraw(); to("#void"); } }, tr("Cancel"))));
   wrap.replaceChildren(...[
     el("div", { class: "screen-head" },
       el("h1", { class: "title", text: shownNo(t) }),
       el("span", { class: "tk-status" }, status),
       el("div", { class: "aside" }, ticketBack())),
+    ui.note ? errorPanel(tr("The ticket was changed after you opened it."), ui.note, { id: "ticket-changed" }) : null,
     t.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     voided && mine ? el("p", { class: "notice era-reminder", id: "era-reminder", role: "note", text: tr("Cancel the fiscal receipt in Era as well.") }) : null,
     el("div", { class: "tk-two" },
@@ -6642,7 +6782,7 @@ function drawTicket(wrap, doc, ui) {
 }
 
 Object.assign(RU, {
-  "Loading…": "Загрузка…",
+  "Loading…": "Загружаем…",
   "Till mode": "Режим кассы",
   "Training": "Обучение",
   "Live": "Боевой режим",

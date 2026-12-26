@@ -139,6 +139,7 @@ function attemptRefused(a, e) {
   }
   givenBack(a, { text: refusalText(e) });     // attempt.js: kept in the tab as it stands from now on (comeback.js)
   backOnReview();                             // attempt.js: the review, or a notice for someone in Tickets or Settings
+  numberGone(S.sale, e);                      // drafts.js: its suspended sale is not there any more
   if (elsewhere()) return;
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
   if (refs.length && S.sale.new_client) openOnFile(refs);
@@ -518,7 +519,8 @@ async function readDraft(subj) {
     setDraftNote(subj, tr("Suspended sale #{n} could not be read: {e}", { n: id, e: tr("The answer could not be read.") }), true);
     return false;
   }
-  S.drafts = r.drafts; refreshSuspended();
+  r.drafts.forEach((d) => { d.mode = r.mode; });               // as loadDrafts does (drafts.js)
+  S.drafts = r.drafts; S.draftsErr = null; refreshSuspended();
   const d = r.drafts.find((x) => x.draft_id === id);
   if (!d) { setDraftNote(subj, tr("Suspended sale #{n} is no longer on file. That does not prove this sale was posted.", { n: id }), false); return true; }
   setDraftNote(subj, draftNoteText(id, draftDiffs(d, subj.sale)), false);

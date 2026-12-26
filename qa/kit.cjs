@@ -44,15 +44,17 @@ for (const v of ['navy', 'navy-deep', 'slate', 'sky', 'mist', 'card', 'white', '
 const sansStack = (kc.match(/--sans\s*:\s*([^;]+);/) || [])[1] || '';
 ok(!/Century Gothic/i.test(sansStack), '--sans has no Century Gothic (renders wide on Windows PCs)');
 ok(/^"Evolventa"/.test(sansStack.trim()) && /Segoe UI/.test(sansStack) && /-apple-system/.test(sansStack), '--sans: Evolventa, then Segoe UI / system fonts');
-const literal = { page: 'FFFFFF', surface: 'FFFFFF', 'surface-2': 'EEF1F7', ink: '001A4A', 'ink-2': '5B6478', muted: '5B6478', line: 'D3DCE9', grid: 'D3DCE9', border: 'D3DCE9', focus: '082966', critical: '8C2F2F' };
+const literal = { navy: '082966', 'navy-deep': '001A4A', slate: '5B6478', sky: '8FA8CC', mist: 'D3DCE9', card: 'EEF1F7', white: 'FFFFFF', alert: '8C2F2F' };
 for (const [k, hex] of Object.entries(literal)) {
   const m = kc.match(new RegExp('--' + k + '\\s*:\\s*#([0-9a-fA-F]{6})'));
   ok(m && m[1].toUpperCase() === hex, '--' + k + ' literal #' + hex);
 }
+const extra = [...new Set([...kc.matchAll(/(--[a-z][\w-]*)\s*:\s*#[0-9a-fA-F]{3,8}/g)].map(m => m[1].slice(2)))].filter(k => !literal[k]);
+ok(!extra.length, 'the kit names the colours of the palette only: ' + extra.join(', '));
 ok(/--radius\s*:\s*0\s*[;}]/.test(kc), '--radius is 0');
 ok(/:focus-visible\s*{[^}]*outline:\s*2px solid #082966[^}]*outline-offset:\s*2px/i.test(kc), ':focus-visible rule');
 for (const [, rule] of kc.matchAll(/(?:^|[}\s,])body\s*{([^}]*)}/g)) {
-  for (const [, v] of rule.matchAll(/background(?:-color)?\s*:\s*([^;]+)/g)) ok(/^(#FFFFFF|var\(--(white|page)\))$/i.test(v.trim()), 'body background is white only: ' + v.trim());
+  for (const [, v] of rule.matchAll(/background(?:-color)?\s*:\s*([^;]+)/g)) ok(/^(#FFFFFF|var\(--white\))$/i.test(v.trim()), 'body background is white only: ' + v.trim());
 }
 const classes = ['kit-head', 'kit-brand', 'kit-rule', 'kit-tool', 'kit-spacer', 'kit-hbtn', 'kit-lang', 'kit-burger', 'kit-shell-menu', 'kit-shell-panel', 'kit-tabs', 'kit-tab', 'kit-tabs-side', 'kit-top',
   'btn', 'primary', 'quiet', 'danger', 'big', 'lbl', 'title', 'h2', 'item', 'keynum', 'small', 'tbl', 'r',

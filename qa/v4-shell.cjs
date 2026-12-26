@@ -91,6 +91,8 @@ function report(views, ctx, r) {
 // ---- the proof: changed copies, each of which must fail its own check and nothing else ----
 const swap = (from, to) => (html) => { const n = html.split(from).length - 1; if (n !== 1) throw new Error('the edit expects ' + JSON.stringify(from) + ' once in the built page; found ' + n); return html.replace(from, () => to); };
 const css = (text) => (html) => { const i = html.lastIndexOf('</head>'); if (i < 0) throw new Error('no </head>'); return html.slice(0, i) + '<style>' + text + '</style>' + html.slice(i); };
+// a control of a tool's own drawn in the bar, where the kit has no place for one: before the person's label
+const inBar = (node) => swap("  if (o.person) {\n    const who", '  part(' + node + ", 'switches');\n  if (o.person) {\n    const who");
 const tool = (id) => `#kit-menu [data-kit-key="tool:${id}"]`;
 // Every tool is on v4 now. What only concerns a tool that waits for its step (its known list, its bar, faults that end with the step) is
 // proved on a made-up one: Access as if its step were not done, with one fault planted, Edit in Devices 24 px high, and that on its list.
@@ -123,11 +125,11 @@ const PROOF = [
   { fault: 'the bar taken out', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar', 'tabs', 'pinning', 'keyboard'], says: /^no (bar|menu button to compare)/, after: (page) => page.evaluate(() => document.querySelector('header.kit-head').remove()) },
   { fault: 'an extra button in the bar', tool: 'tasks', state: 'my', sizes: [[360, 740], [1280, 800]], fails: ['bar'],
     transform: swap("part(lock, 'lock');", "part(lock, 'lock'); part(kitShellEl('button', 'kit-hbtn', 'Extra'), 'extra');") },
-  { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => (closed ? [] : [{ label: tr("With a client")', 'switches: () => [amountsButton()], menuSwitches: () => (closed ? [] : [{ label: tr("With a client")') },
-  { fault: 'a button of its own in the bar of a tool that waits for its step', tool: 'access', waits: true, state: 'people', sizes: [[1280, 800]], fails: ['bar'], transform: swap('kitHeader({ tool: TOOL_ID, lang: LANG,', 'kitHeader({ switches: () => [kitShellEl("button", "kit-hbtn", "Zz")], tool: TOOL_ID, lang: LANG,') },
-  { fault: 'the currency back in the bar of Performance', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['bar', 'currency'], transform: swap('menuSwitches: () => (S.ready && MONEY_TABS', 'switches: () => curButtons(), menuSwitches: () => (S.ready && MONEY_TABS') },
+  { fault: 'a button of its own in the bar of a tool on v4', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: inBar('amountsButton()') },
+  { fault: 'a button of its own in the bar of a tool that waits for its step', tool: 'access', waits: true, state: 'people', sizes: [[1280, 800]], fails: ['bar'], transform: inBar('kitShellEl("button", "kit-hbtn", "Zz")') },
+  { fault: 'the currency back in the bar of Performance', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['bar', 'currency'], transform: inBar('curButtons().reduce((g, n) => { g.appendChild(n); return g; }, kitShellEl("span", "kit-lang"))') },
   { fault: 'the menu of Performance has lost the currency', tool: 'performance', state: 'year', sizes: [[390, 844], [1280, 800]], fails: ['currency'], transform: swap('menuSwitches: () => (S.ready && MONEY_TABS.includes(r) ?', 'menuSwitches: () => (false ?') },
-  { fault: 'Hide amounts back in the bar of the CRM', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'switches: () => (on ? [discreetBtn()] : []), menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])') },
+  { fault: 'Hide amounts back in the bar of the CRM', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar'], transform: inBar('discreetBtn()') },
   { fault: 'the menu of the CRM has lost Hide amounts', tool: 'crm', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : [])', 'menuSwitches: () => []') },
   { fault: 'the menu of the Catalogue has lost "With a client"', tool: 'catalogue', state: 'menu', sizes: [[390, 844], [1280, 800]], fails: ['menu'], transform: swap('menuSwitches: () => (closed ? [] : [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }])', 'menuSwitches: () => []') },
   // the tools on v4: the look, and their own assertions
@@ -145,6 +147,14 @@ const PROOF = [
   { fault: 'a client reads how many pieces there are', tool: 'catalogue', state: 'client-model', sizes: [[1280, 800]], fails: ['toolSet'], after: (page) => page.evaluate(() => { document.querySelector('.mp-stock').append('2 в наличии'); }) },
   { fault: 'on a phone the price of a piece stands before its state', tool: 'inventory', state: 'pieces', sizes: [[390, 844]], fails: ['toolSet'], transform: css('.tbl.pieces tr.prow{flex-direction:row-reverse}') },
   { fault: 'three-line rows still at 721 px', tool: 'inventory', state: 'pieces', sizes: [[721, 1024]], fails: ['toolSet'], transform: css('.tbl.pieces thead{display:none}') },
+  // one look for what could not be loaded, and 16 px in a field up to the widest tablet held sideways
+  { fault: 'an error panel framed in red with its words in red', tool: 'performance', state: 'month-error', sizes: [[390, 844], [1280, 800]], fails: ['errorPanel'], transform: css('.err-box{border:1px solid #8C2F2F!important;color:#8C2F2F!important}.err-box p{color:inherit!important}') },
+  { fault: 'an error panel in the frame of an ordinary area', tool: 'access', state: 'devices-error', sizes: [[390, 844], [1280, 800]], fails: ['errorPanel'], transform: css('.err-box{border:1px solid #8FA8CC!important;border-top:3px solid #082966!important}') },
+  { fault: 'an error in the middle without its rule', tool: 'crm', state: 'insights-error', sizes: [[1280, 800]], fails: ['errorPanel'], transform: css('.err-box{border:0!important;text-align:center!important}') },
+  { fault: 'an error panel under a name of its own', tool: 'tasks', state: 'error', sizes: [[390, 844]], fails: ['errorPanel'], after: (page) => page.evaluate(() => document.querySelectorAll('.err-box').forEach(n => { n.className = 'zz'; })) },
+  { fault: 'the fields 15 px on a phone', tool: 'tasks', state: 'task-edit', sizes: [[390, 844]], fails: ['fieldSize'], transform: css('input,select,textarea{font-size:15px!important}') },
+  { fault: 'the fields 15 px on a tablet held sideways', tool: 'registry', state: 'tickets', sizes: [[1180, 820], [1376, 1032]], fails: ['fieldSize'], transform: css('@media (min-width:1100px){input,select,textarea{font-size:15px!important}}') },
+  { fault: 'control: the fields 15 px on a wider screen', tool: 'registry', state: 'tickets', sizes: [[1377, 900]], fails: [], transform: css('@media (min-width:1377px){input,select,textarea{font-size:15px!important}}') },
   // the till (cashRegistry in qa/lib/v4checks.cjs): the two frames and the bar, the main action, the panel after a refusal
   { fault: 'the two frames of a sale as wide as each other', tool: 'registry', state: 'sale', sizes: [[1024, 768], [1280, 800]], fails: ['toolSet'], transform: css('@media (min-width:900px){.sale-cols{grid-template-columns:1fr 1fr!important}}') },
   { fault: 'one column still at 900 px', tool: 'registry', state: 'sale', sizes: [[900, 1200]], fails: ['toolSet'], transform: css('@media (max-width:920px){.sale-cols{grid-template-columns:minmax(0,1fr)!important}}') },
@@ -176,6 +186,8 @@ const PROOF = [
   { fault: 'the estimate of a manager in regular type', tool: 'performance', state: 'managers', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: css('.mgr-total{font-weight:400!important}') },
   { fault: 'every sum of a manager in Bold', tool: 'performance', state: 'managers-past', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('.mgr-sum>div{font-weight:700!important}') },
   { fault: 'the sums of a manager white on white', tool: 'performance', state: 'managers', sizes: [[1280, 800]], fails: ['toolSet'], transform: css('.mgr-sum{background:#fff!important}') },
+  { fault: 'the target split of Inputs still a table in a frame of 800 px', tool: 'performance', state: 'inputs', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: swap('cls: "in-split", id: "in-split", caption: tr("Target split"), fold: 800', 'cls: "in-split", id: "in-split", caption: tr("Target split"), fold: 780') },
+  { fault: 'the lines of a manager in blocks already at 901 px of their frame', tool: 'performance', state: 'managers', sizes: [[390, 844], [1280, 800]], fails: ['toolSet'], transform: swap('cls: "mgr-lines", fold: 900', 'cls: "mgr-lines", fold: 920') },
   { fault: 'a chart shrunk as a picture, its words with it', tool: 'performance', state: 'month-viewer', sizes: [[390, 844], [1280, 800]], fails: ['textSize'], transform: css('.chart-plot svg{width:70%!important;height:auto!important}') },
   // Tasks (tasks in qa/lib/v4checks.cjs): how wide the open task is, over the page or beside its list, and its facts
   { fault: 'the open task 560 px wide already at 1100 px', tool: 'tasks', state: 'task', sizes: [[901, 800], [1100, 800]], fails: ['toolSet'], transform: css('@media (min-width:901px){.layout.with-task{grid-template-columns:minmax(0,1fr) 560px!important}}') },

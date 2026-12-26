@@ -3,7 +3,7 @@
    instead of old data. Nothing is kept on the device for offline use. (The app icon and the manifest: app/, next to the page.)
    ========================================================================= */
 Object.assign(RU, {
-  "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
+  "No connection. What you see may be out of date.": "Нет связи. Данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Connection is back.": "Связь восстановлена.",
@@ -70,7 +70,7 @@ function renderNet() {
   if (!n) { n = el("div", { id: "net", class: "band net-band", role: "status", "aria-live": "polite" }); top.append(n); }
   const on = S.offline && !startPage();            // the tool did not open: the page says so itself, once (app.js start)
   n.hidden = !on;
-  n.textContent = on ? tr("No connection — what you see may be out of date.") : "";
+  n.textContent = on ? tr("No connection. What you see may be out of date.") : "";
   document.body.classList.toggle("offline", on);
 }
 function netDown() { if (!S.offline) { S.offline = true; renderNet(); } }

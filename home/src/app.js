@@ -40,14 +40,14 @@
       title: "Внутренние инструменты",
       lede_out: "Для команды Delardi. Войдите, чтобы открыть свои инструменты.",
       lede_in: "Ваши инструменты. Серым показаны те, к которым у вас нет доступа, и те, что скоро появятся.",
-      passcode: "Код доступа", sign_in: "Войти", checking: "Проверяю…",
+      passcode: "Код доступа", sign_in: "Войти", checking: "Проверяем…",
       one_code: "Один код открывает все инструменты, к которым у вас есть доступ.",
       enter: "Введите код доступа.",
       wrong: "Код доступа неверный.",
       too_many: "Слишком много неверных кодов. Попробуйте через 15 минут.",
       paused: "Вход приостановлен на 15 минут. Попробуйте позже.",
       new_passcode: "Войдите с новым кодом доступа.",
-      offline: "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
+      offline: "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
       failed: "Что-то пошло не так. Попробуйте ещё раз.",
       unanswered: "Сервер не ответил.", slow: "Сервер не ответил. Попробуйте ещё раз.", again: "Повторить",
       no_access: "У вас нет доступа к этому инструменту. Обратитесь к администратору.",
@@ -289,6 +289,7 @@
     $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
     var says = trouble || notice;
     $("notice-box").hidden = !says;
+    $("notice-box").className = trouble ? "err-panel" : "notice frame";      // the server did not say who this is: the kit's error panel; what else is said stands in a frame
     $("notice").hidden = !says;
     $("notice").textContent = says ? t[says] : "";
     $("again").hidden = !trouble;

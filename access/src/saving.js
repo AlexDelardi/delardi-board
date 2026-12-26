@@ -8,7 +8,7 @@
    A way out while a save runs waits for its answer: saved, it goes on; not saved, the person stays with the reason. Lock alone
    waits two seconds at most and then locks (lockSoon). */
 Object.assign(RU, {
-  "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняю…",
+  "It was saved.": "Это сохранено.", "It was not saved. Try again.": "Это не сохранено. Попробуйте ещё раз.", "Still saving…": "Ещё сохраняем…",
   "{what}: {why}": "{what}. {why}",
   "Not known": "Неизвестно", "Check again": "Проверить ещё раз", "No answer came. It is not known whether this was saved.": "Ответа не было. Неизвестно, сохранилось ли это.",
 });
@@ -82,7 +82,6 @@ async function settle(kind) {
     cardHeld();
   }
 }
-const savingAt = (key) => !!S.saves[key] && !S.saves[key].unsure;
 const unsureAt = (key) => !!S.saves[key] && S.saves[key].unsure;
 const unsureOf = (key, about) => unsureAt(key) && S.saves[key].o.about === about;
 // What to say of a change that was saved: a lost answer is told apart.
@@ -176,7 +175,7 @@ function linkGo(e) {
 }
 
 /* ------------------------------------------------------------ the messages
-   toast(text): a passing word, 4 seconds; with hold it stands until the next one or toastOff().
+   toast(text): a passing word, 3 seconds; with hold it stands until the next one or toastOff().
    toast(text, true): what was refused or failed. It stays until it is closed (×), the page is locked, or the same thing is
    changed again (key: what the change is about, as in saveRun); said again it is still one line. A box or a question lies over it. */
 let sayingOf = null;               // what the change is about whose outcome is being said (saveRun)
@@ -187,7 +186,7 @@ function toast(msg, isErr, hold) {
   toastPlace();
   t.classList.add("show");
   clearTimeout(toast._t);
-  if (!hold) toast._t = setTimeout(toastOff, 4200);
+  if (!hold) toast._t = setTimeout(toastOff, 3000);
 }
 function toastOff() { clearTimeout(toast._t); $("#toast").classList.remove("show"); }
 function toastStay(msg, key) {

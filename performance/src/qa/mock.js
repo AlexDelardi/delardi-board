@@ -250,7 +250,7 @@ function monthDoc(ym) {
     const n = m === ym ? net : m === "2030-10" ? 190000000 : m === "2031-06" ? 20000000 : m === "2031-10" ? 210000000 : 0;
     const tk = m === ym ? sale.length : m === "2030-10" ? 2 : m === "2031-06" ? 1 : m === "2031-10" ? 4 : 0, im = inputs[m] || {};
     trend.push({ month: m + "-01", net: n, net_usd: Math.round(n / 12000 * 100) / 100, tickets: tk, atv: tk ? Math.round(n / tk) : null, upt: tk ? 1 : null, discount_pct: n ? 0.0233 : null,
-      plan: im.plan_uzs || null, visits: im.visits || null, conversion: im.visits ? Math.round(tk / im.visits * 10000) / 10000 : null });
+      plan: im.plan_uzs ?? null, visits: im.visits || null, conversion: im.visits ? Math.round(tk / im.visits * 10000) / 10000 : null });
   }
   let incentive = null;
   if (ym >= "2031-10") {
@@ -298,13 +298,14 @@ function yearDoc(y) {
     const im = inputs[ym] || {}, inP = i <= through;
     months.push({ month: ym + "-01", in_period: inP, net: n, tickets: tk, units: tk, atv: tk ? Math.round(n / tk) : null, upt: tk ? 1 : null, discount_pct: n ? 0.0233 : null,
       large_net: june ? 0 : d.cur.large.net, large_tickets: june ? 0 : d.cur.large.tickets, base_net: june ? n : d.cur.base.net,
-      ly_net: ln, ly_tickets: lt, ly_atv: lt ? Math.round(ln / lt) : null, plan: im.plan_uzs || null, visits: im.visits || null, conversion: im.visits ? Math.round(tk / im.visits * 10000) / 10000 : null });
-    if (inP) { net += n; tickets += tk; lyNet += ln; lyTk += lt; if (im.plan_uzs) { planTd += im.plan_uzs; planNet += n; anyPlan = true; } }
+      ly_net: ln, ly_tickets: lt, ly_atv: lt ? Math.round(ln / lt) : null, plan: im.plan_uzs ?? null, visits: im.visits || null, conversion: im.visits ? Math.round(tk / im.visits * 10000) / 10000 : null });
+    // as perf_year.sql: a plan typed as 0 is sent as 0, and its month counts among those with a plan
+    if (inP) { net += n; tickets += tk; lyNet += ln; lyTk += lt; if ((im.plan_uzs ?? null) !== null) { planTd += im.plan_uzs; planNet += n; anyPlan = true; } }
   }
   const P = (n, t) => Object.assign(PERIOD(n, n, t, t, 0, 0, LIFE0), { large: { tickets: n >= 130000000 ? 1 : 0, net: n >= 130000000 ? 130000000 : 0 } });
   const tkPart = lyTk ? Math.round((tickets - lyTk) * lyNet / lyTk) : 0;
   return { year: y, store_id: 1, through: y + "-" + String(through).padStart(2, "0") + "-01", complete: through === 12, months, cur: P(net, tickets), ly: P(lyNet, lyTk), ly_full: P(lyNet, lyTk),
-    plan: { to_date: anyPlan ? planTd : null, full: anyPlan ? planTd : null, net_planned_months: anyPlan ? planNet : null, attainment: anyPlan ? Math.round(planNet / planTd * 10000) / 10000 : null },
+    plan: { to_date: anyPlan ? planTd : null, full: anyPlan ? planTd : null, net_planned_months: anyPlan ? planNet : null, attainment: planTd > 0 ? Math.round(planNet / planTd * 10000) / 10000 : null },
     bridge: { ly: lyTk ? { from: lyNet, to: net, tickets: tkPart, mix: 0, size: net - lyNet - tkPart } : null } };
 }
 // Brands: October 2031 (or the year 2031) has three brands sold; arrivals are loaded for 2030 and 2031.

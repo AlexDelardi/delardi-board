@@ -14,7 +14,8 @@
      then reads "Several (n)". One value is the filter's own value; all of them
      is no filter.
    - One chip a filter under the row, each with a button that takes it off, and
-     "Clear all", which takes every filter and the sort off.
+     "Clear filters", which takes every filter and the sort off. When nothing is
+     found it stands under that sentence instead (list.js).
    The download carries the same filters and order (listFilters()).
    ========================================================================= */
 Object.assign(RU, {
@@ -24,14 +25,16 @@ Object.assign(RU, {
   "Select all": "Выбрать все",
   "Apply": "Применить",
   "Clear filter": "Сбросить фильтр",
-  "Clear all": "Сбросить всё",
+  "Clear filters": "Сбросить фильтры",
   "Search the values": "Поиск по значениям",
-  "Loading the values…": "Загружаю значения…",
+  "Loading the values…": "Загружаем значения…",
   "Could not load the values.": "Не удалось загрузить значения.",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
   "Price from": "Цена от",
   "Price to": "Цена до",
+  "Price from, so'm": "Цена от, сум",
+  "Price to, so'm": "Цена до, сум",
   "Take off: {x}": "Снять: {x}",
   "{col}: {n} chosen": "{col}: выбрано {n}",
   "Show {n}": "Показать {n}",
@@ -139,7 +142,7 @@ function drawListHead() {
 }
 
 /* ----------------------------------------------------------------- chips
-   One a filter, with a button that takes it off, then "Clear all" and the number found: "4 of 60 pieces". The search says
+   One a filter, with a button that takes it off, then "Clear filters" and the number found: "4 of 60 pieces". The search says
    itself in its box. The sort has a chip too: the narrow rows have no headings to show it. */
 const colValues = (k) => (S.filters.multi[k].length ? S.filters.multi[k] : S.filters[k] ? [S.filters[k]] : []);
 const colWords = { state: stateWord, brand: (v) => v, store: (v) => (((S.facets || {}).stores || []).find((x) => x.code === v) || { name: v }).name };
@@ -174,7 +177,8 @@ function drawChips() {
           if (next) next.focus({ preventScroll: true });
         } }, listIcon("x"))));
     }
-    if (chips.length || narrowed) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear all") }));
+    const below = narrowed && L && !S.listError && !S.listTry && !L.rows.length;      // nothing found: the button stands there
+    if ((chips.length || narrowed) && !below) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear filters") }));
     if (L && !S.listError) {
       const n = Number(L.count);
       box.append(el("span", { class: "found-n", id: "found-n", text: listOld() ? "…" : narrowed && L.all >= n ? foundWord(n, L.all) : pl(n, "piece") }));
@@ -356,11 +360,11 @@ function drawFilterPanel() {
       ticks("brand", "Brand"),
       S.training ? ticks("store", "Store") : null,
       field("Category", categorySelect("fl-cat")),
-      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from"), priceField(field, "f-max", "price_max", "Price to")),
+      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from, so'm"), priceField(field, "f-max", "price_max", "Price to, so'm")),
       field("Sort by", sort)),
     el("div", { class: "fl-foot" },
-      el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered }),
-      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear all") })));
+      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear filters") }),
+      el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered })));
   drawFilterFoot();
   const back = at && document.getElementById(at);
   if (back) back.focus({ preventScroll: true });
@@ -368,12 +372,12 @@ function drawFilterPanel() {
 // A price asks 300 ms after the last key, or when the field is left. What is not a number is marked and asks nothing.
 function priceField(field, id, key, label) {
   const fp = S.fp, typed = fp.typed;
-  const input = el("input", { type: "text", inputmode: "numeric", id, class: "price", autocomplete: "off", "aria-describedby": id + "-err",
-    value: key in typed ? typed[key] : S.filters[key] === null ? "" : fmtUZS(S.filters[key]) });
+  const input = figureBox({ id, class: "price", "aria-describedby": id + "-err" }, key in typed ? typed[key] : S.filters[key] === null ? "" : String(S.filters[key]),
+    (t) => { typed[key] = t; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
   const err = el("span", { class: "form-err", id: id + "-err", hidden: true, text: tr("Write a whole number.") });
   const apply = () => {
     clearTimeout(S.priceTimers[key]);
-    if (fp.typed !== typed) return;                // Clear all: the field that is taken away says once more that it changed
+    if (fp.typed !== typed) return;                // Clear filters: the field that is taken away says once more that it changed
     const r = readAmount(input.value);
     markInvalid(input, r.invalid);
     err.hidden = !r.invalid;
@@ -381,7 +385,6 @@ function priceField(field, id, key, label) {
     S.filters[key] = r.value;
     filtersChanged();
   };
-  input.addEventListener("input", () => { typed[key] = input.value; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
   input.addEventListener("change", apply);
   return field(label, input, err);
 }
@@ -389,7 +392,7 @@ function priceField(field, id, key, label) {
 function drawFilterFoot() {
   const b = $("#fl-show"), L = S.list;
   if (!b) return;
-  b.textContent = L && !S.listError && !listOld() ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
+  b.textContent = L && !S.listError && !S.listTry && !listOld() ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
   for (const r of document.querySelectorAll("#fl-state .fp-row")) {
     const t = L && (L.totals || []).find((x) => x.state === r.dataset.value);
     r.querySelector(".fp-n").textContent = L ? String(t ? t.pieces : 0) : "";

@@ -819,10 +819,9 @@ async function main() {
       const ways = [
         ["the wordmark", async () => page.click("header [data-part=brand]"), true, true],
         ["Lock in the bar", async () => page.click("header [data-part=lock]"), true, width > 599],
-        ["a switch link in the bar", async () => page.click("header [data-demo=swlink]"), true, width > 599],
         ["a tool in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-kit-key=\"tool:crm\"]"); }, true, true],
         ["a section in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-part=sections] a >> nth=1"); }, true, true],
-        ["a switch link in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-demo=swlink]"); }, true, width <= 599],
+        ["a switch link in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-demo=swlink]"); }, true, true],
         ["Lock in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-part=lock]"); }, true, true],
         ["the sheet's Close", async () => page.click("#sheet-close"), true, true]
       ];
@@ -1149,7 +1148,8 @@ async function main() {
     const { ctx, page } = await open(browser, "lang=en", { width: 1280 });
     await countAsks(page);
     await typeNote(page, "Zz typed");
-    await page.click("header [data-demo=swlink]");
+    await page.click("header [data-part=burger]");
+    await page.click("#kit-menu [data-demo=swlink]");
     await page.waitForTimeout(350);
     await page.click(".kit-dlg [data-kit-ok]");
     await page.waitForFunction(() => location.hash === "#/archive");

@@ -28,6 +28,8 @@ function refusals() {
 module.exports = async (run, browser) => {
   await run("refusals in russian", async () => {
     const { ctx, page, errors, net } = await setup(browser, wide, { pass: "lead", lang: "ru" });
+    const mine = await page.evaluate(() => Object.values(RU).filter((v) => /(Сохраня|сохраня|Загружа|Обновля|Добавля|Проверя|Отправля)ю[ …]/.test(v)));
+    check("ru: what the page is doing is said as in the other tools (Сохраняем…, Загружаем…)", mine.length === 0 && (await page.evaluate(() => tr("Saving…"))) === "Сохраняем…", mine);
     const { out, files } = refusals();
     check("words: the database functions and the service were read", files >= 9 && out.size >= 30 && out.has("Give the task a title.") && out.has("The due date must be a date.") && out.has("That is not a valid task reference."), [files, out.size, [...out.keys()]]);
     const none = await page.evaluate((list) => list.filter((s) => (tr(s) === s && !(s === "Unknown action: {a}" && fault(400, "Unknown action: zz").say() !== "Unknown action: zz")) || !/[а-яё]/i.test(fault(400, s).say())), [...out.keys()]);

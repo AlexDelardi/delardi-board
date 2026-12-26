@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="v4" data-theme="light">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -21,10 +21,6 @@
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --sans: "Evolventa", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --tap: 44px; --radius: 0;
-  --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7;
-  --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
-  --line: #D3DCE9; --grid: #D3DCE9; --border: #D3DCE9;
-  --focus: #082966; --critical: #8C2F2F;
 }
 * { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -68,6 +64,7 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 }
 @media (max-width: 389px) { .kit-tabs { column-gap: 12px; } }
 
+:where(button) { font-family: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 700 15px/1.2 var(--sans); cursor: pointer; text-decoration: none; }
 .btn:hover { background: var(--card); }
 .btn.primary { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -78,6 +75,12 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .btn.danger:hover { background: var(--alert); color: var(--white); }
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--card); color: var(--slate); border-color: var(--mist); cursor: not-allowed; text-decoration: none; }
+.btn.subtle { background: transparent; border-color: transparent; color: var(--navy); font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.btn.subtle:is(.close, [class$="-x"]):hover { text-decoration: none; }
+.btn.subtle:is(:disabled, [aria-disabled="true"]) { color: var(--slate); }
+.btn:is(:disabled, [aria-disabled="true"]):hover { background: var(--card); color: var(--slate); border-color: var(--mist); }
+.btn.subtle:is(:disabled, [aria-disabled="true"]):hover { background: transparent; color: var(--slate); border-color: transparent; text-decoration: none; }
 
 input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--slate); font: 15px/1.5 var(--sans); }
 textarea { min-height: 96px; resize: vertical; }
@@ -92,13 +95,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .item { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
 .keynum { font: normal 32px/1.1 var(--serif); color: var(--navy-deep); font-variant-numeric: tabular-nums; }
 .small { font: 13px/1.45 var(--sans); color: var(--slate); }
-
-.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-.tbl thead th { padding: 12px; background: var(--card); color: var(--slate); text-align: left; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--mist); }
-.tbl tbody tr { height: 48px; }
-.tbl td { padding: 12px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
-.tbl th.r, .tbl td.r, .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-.tbl tbody tr:hover { background: var(--card); }
 
 .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .tag.act { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -138,7 +134,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
 .kit-bar .kit-staff { flex: 0 1 auto; }
 .kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
-.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -147,7 +142,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
-  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-rule, .kit-bar .kit-lock { display: none; }
   .kit-bar .kit-tool-full { display: none; }
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
@@ -172,8 +167,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
 .kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
 .kit-p-lang { display: flex; }
 .kit-p-lang .kit-hbtn { flex: 1 1 0; }
 .kit-p-rows { padding: 4px 16px; }
@@ -198,12 +191,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-.kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
-.kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
-.kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
-.kit-confirm .kit-dlg-actions .btn.primary:hover { background: #001A4A; border-color: #001A4A; }
-.kit-confirm .kit-dlg-actions .btn.danger { background: #FFFFFF; color: #8C2F2F; border-color: #8C2F2F; }
-.kit-confirm .kit-dlg-actions .btn.danger:hover { background: #8C2F2F; color: #FFFFFF; }
 @media (max-width: 720px) {
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
@@ -212,7 +199,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
 .kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
-.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
@@ -233,43 +219,52 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-secs { flex: none; color: #8FA8CC; font: 13px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kit-undo-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 16px; background: transparent; color: #FFFFFF; border: 1px solid #8FA8CC; font: 700 15px/1 var(--sans); cursor: pointer; }
 .kit-undo-btn:hover { background: #082966; }
-.kit-undo-btn:disabled { color: #8FA8CC; cursor: default; }
+.kit-undo-btn:disabled, .kit-undo-btn:disabled:hover { background: transparent; color: #8FA8CC; cursor: default; }
 .kit-undo :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
-
-:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
-:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
-:where(.v4) .frame .phead .h2 { margin: 0; }
-@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
-:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-:where(.v4) .tbl tbody tr { height: 48px; }
-:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
-:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
-:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
-:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
-:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
-:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
-:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
-:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
-:where(.v4) .tbl td.nr .w { display: none; }
-:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
-:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
-:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
-:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
-:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
-:where(.v4) .sums > div:last-child { border-bottom: 0; }
-:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
-:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+.frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+.frame > .h2:first-child, .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+.frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { .frame { padding: 12px; } }
+.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+.tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.tbl tbody tr { height: 48px; }
+.tbl tbody th[scope="row"], .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+.tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+.tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+.tbl tbody tr:hover { background: #D3DCE9; }
+.tbl tfoot th, .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+.tbl th.r, .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+.tbl-matrix tr > :first-child { border-left: 0; }
+.tbl td.nr, .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+.tbl td.nr .w { display: none; }
+.tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+.sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+.sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+.sums > div:last-child { border-bottom: 0; }
+.sums dt, .sums dd { margin: 0; }
+.sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+.sums > .main { color: #001A4A; font-weight: 700; }
 @media print {
-  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
-  :where(.v4) .kit-top { position: static; }
-  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
-  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+  :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  .kit-top { position: static; }
+  :is(.tbl tr, .sums) { break-inside: avoid; }
+  :is(.title, .h2, .phead) { break-after: avoid; }
+}
+
+.err-panel, .err-box, .start-err { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); color: var(--slate); border: 0; border-left: 2px solid var(--alert); font: 15px/1.5 var(--sans); text-align: left; }
+:is(.err-panel, .err-box, .start-err) :is(p, .h2) { max-width: 640px; margin: 0; overflow-wrap: anywhere; }
+:is(.err-panel, .err-box, .start-err) > :is(p, .h2):first-child, .start-err > div > p:first-child { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
+:is(.err-panel, .err-box, .start-err) > .btn { margin-top: 4px; }
+
+@media (max-width: 1376px) {
+  input, select, textarea, .kit-choice-sel { font-size: 16px; }
+  select, .kit-choice-sel { padding-left: 8px; }
 }
 
 html, body { margin: 0; padding: 0; }
@@ -288,7 +283,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 main { padding: 16px 32px 80px; }
 @media (max-width: 1099px) { main { padding: 16px 24px 80px; } }
 @media (max-width: 599px) { main { padding: 12px 16px 72px; } }
-.spacer { flex: 1 1 auto; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; margin: 0 -4px; color: var(--slate); font-size: 13px; }
 .crumbs > * { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
 .crumbs .sep { padding: 0; }
@@ -342,13 +336,7 @@ h1.page { margin: 0 0 8px; color: var(--navy-deep); font: 400 28px/1.25 var(--se
 .skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent); animation: sh 1.2s infinite; }
 @keyframes sh { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .skel::after { animation: none; } }
-.err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0; padding: 8px 16px; background: var(--white); border-left: 2px solid var(--alert); text-align: left; }
-.err-panel p { margin: 0; max-width: 640px; overflow-wrap: anywhere; }
-.err-h { color: var(--navy-deep); font: 400 17px/1.35 var(--serif); }
-.err-t { color: var(--slate); }
-.err-panel .btn { margin-top: 4px; }
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
+.err-panel { margin: 16px 0; }
 #screen-start h1.page { margin-bottom: 16px; }
 #screen-start .loading { margin: 0; padding: 40px 20px; color: var(--slate); text-align: center; }
 .netbar { padding: 12px 24px 12px 22px; background: var(--white); color: var(--navy-deep); border-left: 2px solid var(--alert); border-bottom: 1px solid var(--mist); font: 13px/1.45 var(--sans); }
@@ -413,7 +401,7 @@ main > .cards + .section-h { margin-top: 32px; }
 .scope-key:hover { text-decoration: underline; text-underline-offset: 3px; }
 .scope-key svg { width: 16px; height: 16px; }
 @media (max-width: 1099px) { .listbar .client-on span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .listbar .client-on { width: 44px; padding: 0; } }
-@media (max-width: 599px) { .listbar h1.page { flex: 1 1 0; } .listbar .search { flex: 1 0 100%; } .listbar .search input { font-size: 16px; }
+@media (max-width: 599px) { .listbar h1.page { flex: 1 1 0; } .listbar .search { flex: 1 0 100%; }
   .scope-tools { gap: 8px; } .scope-tools .seg > * { padding: 4px 12px; } }
 @media (min-width: 1024px) {
   .listbar .search { flex: 1 1 160px; }
@@ -747,7 +735,6 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .sheet footer .btn { flex: 1; min-width: 0; padding: 4px 8px; text-align: center; }
 .check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; }
 .check input { flex: none; width: 20px; height: 20px; }
-.sheet input[type="text"], .sheet input[type="date"], .sheet select, .sheet textarea { font-size: 16px; }
 .sheet textarea { display: block; min-height: 144px; }
 .piece-form textarea { min-height: 96px; }
 @media (max-width: 599px) { .sheet header, .sheet footer { padding-left: 16px; padding-right: 16px; } .sheet .scroll { padding: 0 16px 16px; } }
@@ -806,13 +793,13 @@ const RU = {
   "Amounts shown.": "Цены показаны.",
   "Locked.": "Заблокировано.",
   "This account does not have access to the catalogue.": "У этой учётной записи нет доступа к каталогу.",
-  "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код ещё раз.",
-  "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код ещё раз.",
+  "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
+  "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
   "That model is not in the catalogue.": "Такой модели нет в каталоге.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Something went wrong on the server.": "Ошибка на сервере.",
-  "No connection — the catalogue will catch up when it is back.": "Нет связи — каталог обновится, когда она появится.",
+  "No connection. The catalogue will catch up when it is back.": "Нет связи. Каталог обновится, когда она появится.",
   "Request failed ({n})": "Запрос не выполнен ({n})",
   "Brands": "Бренды",
   "Category": "Категория",
@@ -845,7 +832,7 @@ const RU = {
   "Least complete first": "Сначала неполные",
   "Could not read every filter of the old link. Open it again in a moment.": "Не все фильтры старой ссылки удалось прочитать. Откройте её ещё раз чуть позже.",
   "Not carried over from the old link: {x}": "Не перенесено из старой ссылки: {x}",
-  "Clear all": "Сбросить всё",
+  "Clear filters": "Сбросить фильтры",
   "Gender": "Пол",
   "Ref.": "Арт.",
   "from {p}": "от {p}",
@@ -859,7 +846,7 @@ const RU = {
   "Colours": "Цвета",
   "Try again": "Повторить",
   "Could not load this page.": "Не удалось загрузить страницу.",
-  "Loading…": "Загрузка…",
+  "Loading…": "Загружаем…",
   "With a client": "С клиентом",
   "Colour {n}": "Цвет {n}",
 };
@@ -986,10 +973,15 @@ function hideToast() {
   t.replaceChildren();
 }
 const staffToast = (msg, isErr) => { if (!S.client) toast(msg, isErr); };
+const NO_ANSWER = "The server did not answer. Try again.";
+const failure = (said, more) => Object.assign(new Error(tr(...said)), { said }, more);
+const saidOf = (e) => e.said || [NO_ANSWER], whyText = (e) => tr(...saidOf(e));
 function errorPanel(title, text, retry) {
   return el("div", { class: "err-panel", role: "alert" }, [el("p", { class: "err-h", text: title }), text && text !== title ? el("p", { class: "err-t", text }) : null,
     retry ? el("button", { class: "btn", type: "button", onclick: retry, text: tr("Try again") }) : null]);
 }
+const saveFailed = (e, title, lost) => (e.slow ? { title: lost[0], text: [lost[1]] } : { title, text: saidOf(e) });
+const failedWords = (f) => tr(f.title) + " " + tr(...f.text);
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
@@ -1035,33 +1027,44 @@ function modelTitle(m) {
   return m.model_name || m.collection || typeName(m.retail_category) || m.article;
 }
 
-async function call(action, payload = {}) {
-  const body = { action, ...payload };
-  if (S.session) body.token = S.session.token;
+const inTashkent = (at) => new Date(new Date(at).getTime() + 5 * 3600e3);
+const boutiqueDay = (iso) => { const s = String(iso), d = inTashkent(s); return s.length === 10 || isNaN(d) ? s : d.toISOString().slice(0, 10); };
+function fmtDate(iso) {
+  if (!iso) return "—";
+  const [y, m, d] = boutiqueDay(iso).split("-").map(Number);
+  return y && m && d ? d + " " + KIT_MONTHS[LANG][m - 1] + " " + y : String(iso);
+}
+const fmtDateTime = (iso) => (!iso || isNaN(new Date(iso)) ? fmtDate(iso) : fmtDate(iso) + ", " + inTashkent(iso).toISOString().slice(11, 16));
+
+function apiLimit() {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  return ms > 0 && ms < 20000 ? ms : 20000;
+}
+const SAVES = ["report_create", "report_close", "set_piece_state", "clear_new"];
+async function call(action, payload = {}, times = 1) {
+  const body = { action, ...payload }, session = S.session;
+  if (session) body.token = session.token;
   const hasReasons = heldOn() && (action === "model" || action === "facets" || (action === "list" && !payload.filter_version));
   if (hasReasons && !S.client) body.held_reasons = true;
   const byPiece = piecesOn() && (action === "model" || action === "facets" || (action === "list" && LABELS.includes((payload.filters || {}).availability)));
   if (byPiece && !S.client) body.piece_states = true;
   if (foldsOn() && (action === "model" || (action === "list" && !payload.filter_version))) body.folds = true;
-  let res;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit() * times);
+  let res, data = {}, whole = true;
   try {
-    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; whole = false; }
   } catch (e) {
-    setOffline(true);
-    const err = new Error(tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
-  }
+    const slow = ctl.signal.aborted;
+    if (!slow) setOffline(true);
+    throw failure([slow ? NO_ANSWER : "No connection. Check the Wi-Fi and try again."], { status: 0, slow });
+  } finally { clearTimeout(timer); }
   setOffline(false);
-  let data = {};
-  try { data = await res.json(); } catch (e) { }
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) lockDown();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error;
-    throw err;
+    if ((res.status === 401 || res.status === 403) && S.session === session) lockDown();
+    throw failure(data.error ? [data.error] : ["Request failed ({n})", { n: res.status }], { status: res.status, raw: data.error });
   }
+  if (!whole && !SAVES.includes(action)) throw failure([NO_ANSWER], { status: 0, slow: true });
   if (S.client) return dropReasons(data);
   if (hasReasons && !body.held_reasons && !S.locked) return call(action, payload);
   return data;
@@ -1071,9 +1074,19 @@ function setOffline(v) {
   S.offline = v;
   const host = $("#net");
   host.innerHTML = "";
-  if (v && !S.locked) host.appendChild(el("div", { class: "netbar", role: "status", text: tr("No connection — the catalogue will catch up when it is back.") }));
+  if (v && !S.locked) host.appendChild(el("div", { class: "netbar", role: "status", text: tr("No connection. The catalogue will catch up when it is back.") }));
 }
-window.addEventListener("online", () => { if (S.offline && !S.locked) route(); });
+window.addEventListener("online", () => {
+  if (S.locked) return;
+  const was = S.offline;
+  setOffline(false);
+  if (dropFailed() || was) route();
+});
+function dropFailed() {
+  let any = false;
+  for (const k of ["list", "model", "recent", "arrivals", "reports"]) if (S[k] && ((S[k].error && !S[k].gone) || S[k].fillError)) { S[k] = null; any = true; }
+  return any;
+}
 
 function parseHash() {
   const h = realHash(location.hash).replace(/^#/, "") || "/";
@@ -1231,7 +1244,7 @@ async function route() {
           const d = await v2List(o, 0, PAGE);
           if (!live() || S.list !== mine) return;
           mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref; mine.soldGone = d.soldGone;
-        } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
+        } catch (e) { if (live() && S.list === mine) mine.error = e; }
         if (!live() || S.list !== mine) return;
         mine.loading = false;
         if (!stillHere()) return;
@@ -1244,7 +1257,7 @@ async function route() {
       let d = null, err = null;
       try { d = await call("model", { model_id: r.arg }); } catch (e) { err = e; }
       if (!live() || S.model !== mine) return;
-      if (err) { mine.error = err.message; mine.gone = err.status === 404; } else { mine.data = d; rememberModel(r.arg); }
+      if (err) { mine.error = err; mine.gone = err.status === 404; } else { mine.data = d; rememberModel(r.arg); }
       if (!stillHere()) return;
     }
   } else if (r.view === "start") {
@@ -1271,6 +1284,8 @@ function rememberModel(id) {
   S.recent = null;
 }
 async function loadStart() {
+  const failed = (key, mine) => (e) => { if (S[key] !== mine) return; mine.error = e; if (parseHash().view === "start") render(); };
+  for (const key of ["recent", "arrivals"]) if (S[key] && S[key].error) S[key] = null;
   const ids = recentIds();
   if (ids.length && !S.recent) {
     S.recent = { rows: null };
@@ -1278,14 +1293,14 @@ async function loadStart() {
       const byId = new Map(d.rows.map((m) => [m.model_id, m]));
       S.recent = { rows: onePerDesign(ids.map((i) => byId.get(i)).filter(Boolean)) };
       if (parseHash().view === "start") render();
-    }).catch(() => { S.recent = { rows: [] }; });
+    }).catch(failed("recent", S.recent));
   }
   if (!S.arrivals && v2on()) {
     S.arrivals = { rows: null };
     v2List({ ...emptyV2(), availability: "boutique" }, 0, 8).then((d) => {
       S.arrivals = { rows: d.rows };
       if (parseHash().view === "start") render();
-    }).catch(() => { S.arrivals = { rows: [] }; });
+    }).catch(failed("arrivals", S.arrivals));
   }
 }
 
@@ -1392,12 +1407,11 @@ async function loadRef() { S.ref = await call("reference"); }
 const startPage = () => S.locked && !!S.session && (!!S.startErr || !!S.startBusy);
 const START_SLOW = { status: 0, slow: true };
 function startInTime(asked) {
-  const ms = Number(window.__API_TIMEOUT_MS);
   let t = 0;
-  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), apiLimit()); })]).finally(() => clearTimeout(t));
 }
 const startWords = (e) => (S.client && e.status ? tr("Could not load this page.") : e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
-  : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again."));
+  : tr(e.slow ? NO_ANSWER : "No connection. Check the Wi-Fi and try again."));
 let starting = false;
 async function start() {
   if (starting) return;
@@ -1779,7 +1793,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, with marketing or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
@@ -2856,13 +2870,6 @@ function kitHeader(opts) {
     return head;
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const box = kitShellEl('span', 'kit-sw');
-    sw.forEach(n => { if (n) box.appendChild(n); });
-    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-    part(box, 'switches');
-  }
   if (o.person) {
     const who = kitShellEl('span', 'kit-staff', o.person);
     who.title = o.person;
@@ -3043,17 +3050,6 @@ function kitShellFill() {
     s.appendChild(list);
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const s = sec('switches', null);
-    s.classList.add('kit-p-sw');
-    sw.forEach(n => { if (n) s.appendChild(n); });
-    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
-      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
-    });
-    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-  }
-
   const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
   (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
     const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
@@ -3198,7 +3194,9 @@ function seasonMarkEl(kind) {
 }
 
 Object.assign(RU, {
-  "New — details incomplete": "Новая — данные не заполнены",
+  "New, details incomplete": "Новая, данные не заполнены",
+  "Could not load the new pieces.": "Не удалось загрузить новые изделия.",
+  "Could not load the designs opened recently.": "Не удалось загрузить недавно открытые модели.",
   "Catalogue": "Каталог",
   "Nothing in stock here.": "Здесь сейчас ничего нет в наличии.",
   "See every model": "Показать все модели",
@@ -3256,6 +3254,7 @@ function orderEntry(brands) {
     el("div", { class: "n", text: trN("{n} models", some.reduce((a, b) => a + b.to_order, 0)) }),
     el("div", { class: "c", text: some.slice(0, 4).map((b) => b.brand).join(" · ") + (some.length > 4 ? " …" : "") })]);
 }
+const startFailed = (title, box) => errorPanel(tr(title), S.client ? null : whyText(box.error), () => { dropFailed(); route(); });
 function renderStart() {
   const ref = S.ref || {};
   const brands = ref.brands || [];
@@ -3277,9 +3276,11 @@ function renderStart() {
   ];
   if (v2on()) {
     out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ availability: "boutique" }), text: tr("See all") })]));
-    if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
+    if (S.arrivals && S.arrivals.error) out.push(startFailed("Could not load the new pieces.", S.arrivals));
+    else if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
     else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
   }
+  if (S.recent && S.recent.error) out.push(startFailed("Could not load the designs opened recently.", S.recent));
   if (S.recent && S.recent.rows && forView(S.recent.rows).length) {
     out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("Opened recently") }),
       el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
@@ -3423,7 +3424,7 @@ function card(m) {
 }
 const cardName = (m) => (S.client ? nameShown(modelTitle({ ...m, article: null }) || "", m, m.colours) || catName(m.category) : modelTitle(m));
 function newMark(m) {
-  return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
+  return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New, details incomplete") }) : null;
 }
 function cardMaterial(m) {
   const keys = (m.metal_keys || []).filter((k) => m.category === "accessory" || !["rubber", "leather"].includes(k));
@@ -3463,7 +3464,7 @@ async function fillForClient(L, want) {
       if (c.shown >= Math.min(want, c.total)) break;
       await loadMore(L, limit);
     }
-  } catch (e) { if (want > PAGE) { if (here()) toast(e.message, true); } else L.fillError = e.message; }
+  } catch (e) { if (want > PAGE) { if (here()) toast(e.message, true); } else L.fillError = e; }
   L.filling = false;
   if (here() && parseHash().view === "list") redrawList();
 }
@@ -3553,12 +3554,12 @@ function renderList() {
   if (L.rows && hidesSold(L) && !fillError && (c.total === null || c.shown < Math.min(PAGE, c.total))) setTimeout(() => { if (S.list === L && hidesSold(L)) fillForClient(L, PAGE); }, 0);
   out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : trN("{n} models", c.total) }),
     f.sort === "newest" ? null : el("span", { class: "sorted", text: tr(SORTS.find(([k]) => k === f.sort)[1]).replace(": ", ", ") }), pills]));
-  if (fillError) out.push(errorPanel(tr("Could not load this page."), fillError, () => { L.fillError = null; render(); }));
+  if (fillError) out.push(errorPanel(tr("Could not load this page."), whyText(fillError), () => { L.fillError = null; render(); }));
   if (!L.rows || (!c.shown && c.total !== 0 && !fillError)) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!c.shown && fillError) return out;
   if (!c.shown) {
     out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
-      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear all") })]) : null]));
+      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear filters") })]) : null]));
     return out;
   }
   out.push(el("div", { class: "cards" }, forView(L.rows).map(card)));
@@ -3618,7 +3619,7 @@ function pillsForV2(o, set) {
 
 Object.assign(RU, {
   "Show {n}": "Показать: {n}",
-  "Updating…": "Обновление…",
+  "Updating…": "Обновляем…",
   "Could not count. Retry": "Не удалось посчитать. Повторить",
   "Price, so'm": "Цена, сум",
   "from": "от",
@@ -3760,7 +3761,7 @@ function renderSheetV2() {
   }
   const clearAll = () => {
     const c = S.sheet; if (!c) return;
-    S.sheet = { ...emptyV2(), availability: defaultAvail(c.q), q: c.q, sort: c.sort };
+    S.sheet = { ...emptyV2(), availability: defaultAvail(""), sort: c.sort };
     S.sheetTyped = {}; pmin.value = ""; pmax.value = "";
     sheetEdited();
   };
@@ -3775,7 +3776,7 @@ function renderSheetV2() {
   const scroll = el("div", { class: "scroll" }, groups);
   S.sheetBox.setAttribute("aria-label", tr("Filters"));
   S.sheetBox.replaceChildren(panelHead(tr("Filters")), scroll,
-    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]));
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear filters") }), goBtn, said]));
   S.sheetEls = { sortRow, facetHost, tick, goBtn, said, scroll };
   syncSheetV2();
 }
@@ -4045,7 +4046,6 @@ Object.assign(RU, {
   "For the advisor": "Для консультанта",
   "The story": "История",
   "Signature line of the brand": "Знаковая линия бренда",
-  "Wear as a set": "Носить в комплекте",
   "Can be stacked with other pieces": "Можно сочетать с другими изделиями",
   "Pairs with": "Сочетается с",
   "Occasion": "Повод",
@@ -4055,7 +4055,7 @@ Object.assign(RU, {
   "Same collection": "Из той же коллекции",
   "Not yet confirmed": "Ещё не подтверждено",
   "Check": "Проверить",
-  "The brand's page and Colibri differ — check the piece": "Данные бренда и Colibri расходятся — проверьте изделие",
+  "The brand's page and Colibri differ. Check the piece.": "Данные бренда и Colibri расходятся. Проверьте изделие.",
   "Taken from another colour of this model": "Взято из другого цвета этой модели",
   "{a} of {b} details on file": "Заполнено: {a} из {b}",
   "Data and sources": "Данные и источники",
@@ -4065,7 +4065,6 @@ Object.assign(RU, {
   "Name on the receipt": "Наименование в чеке",
   "Notes": "Заметки",
   "Colibri and the source differ": "Colibri и источник расходятся",
-  "Colibri only": "Только Colibri",
   "high": "высокая", "medium": "средняя", "low": "низкая",
   "Not found online": "В интернете не найдено",
   "{n} piece": "{n} шт.", "{n} pieces": "{n} шт.",
@@ -4073,7 +4072,7 @@ Object.assign(RU, {
   "Sizes": "Размеры",
   "No stones": "Без камней",
   "Case size, mm": "Размер корпуса, мм",
-  "Arrived": "Поступление",
+  "Arrived": "Поступило",
   "Open reports": "Открытые замечания",
   "Photos": "Фото",
   "Breadcrumbs": "Навигационная цепочка",
@@ -4180,7 +4179,7 @@ function attrsFor(variants, v, model) {
 function mark(a) {
   if (!a || S.client || !["conflict", "unconfirmed"].includes(a.flag)) return null;
   const conflict = a.flag === "conflict";
-  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ — check the piece" : "Not yet confirmed");
+  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ. Check the piece." : "Not yet confirmed");
   return el("button", { type: "button", class: "unv" + (conflict ? " conflict" : ""), title: why, "aria-label": word + ": " + why, onclick: () => toast(why), text: word });
 }
 function valueNode(key, a) {
@@ -4273,7 +4272,7 @@ function backLink(fallbackHash) {
 function renderModel() {
   const M = S.model;
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
-  if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error })]) : loadFailed(M.error)];
+  if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: whyText(M.error) })]) : loadFailed(M.error)];
   const { model: m, variants, expected, linked, reports } = M.data;
   if (!variants.length) return [backLink("#/"), el("div", { class: "empty", text: S.client ? tr("On request") : tr("TBC") })];
   const v = colourShown(variants, parseHash().params.get("v"));
@@ -4377,7 +4376,7 @@ function renderModel() {
 
   const transit = v.transit || [];
   const tSizes = [...new Set(transit.map((p) => p.size).filter(Boolean))];
-  const shipped = [...new Set(transit.map((p) => p.shipped_on).filter(Boolean))].map((d) => d.split("-").reverse().join("."));
+  const shipped = [...new Set(transit.map((p) => p.shipped_on).filter(Boolean))].map(fmtDate);
   const transitLine = transit.length && !S.client
     ? el("span", { class: "mp-transit", text: [tr("{n} in transit", { n: transit.length }), tSizes.length && !v.in_stock ? tr("Sizes") + ": " + tSizes.join(", ") : null,
         shipped.length ? tr("Shipped {date}", { date: shipped.join(", ") }) : null].filter(Boolean).join(" · ") }) : null;
@@ -4573,7 +4572,6 @@ function buyersBlock(d, variants, v) {
     return (LANG === "ru" && x.colour_name_ru) || x.colour_name_en || x.colour_code || null;
   };
   const many = wide || variants.length > 1;
-  const date = (s) => s ? new Date(s + (String(s).length === 10 ? "T00:00:00" : "")).toLocaleDateString(LOC(), { day: "numeric", month: "short", year: "numeric" }) : "—";
   const line = (b) => {
     const here = many && b.variant_id && b.variant_id === v.variant_id;
     const bits = [many ? colourOf(b.variant_id) : null, b.size ? tr("size {s}", { s: b.size }) : null, b.serial, b.seller].filter(Boolean);
@@ -4582,7 +4580,7 @@ function buyersBlock(d, variants, v) {
     const price = fmtUZS(b.net_uzs);
     return el("li", { class: "buyer" + (here ? " here" : "") + (b.refund ? " refund" : "") }, [
       el("div", { class: "b-main" }, [
-        el("span", { class: "b-date", text: date(b.sold_at) }),
+        el("span", { class: "b-date", text: fmtDate(b.sold_at) }),
         b.client_id ? xtLink(el("a", { class: "b-client", href: "../crm/#" + encodeURIComponent(b.client_id), text: b.client_name || b.client_id })) : el("span", { class: "b-client", text: b.client_name || tr("Unknown client") }),
         b.related_party ? el("span", { class: "tag info b-rel", text: tr("Related party") }) : null,
         b.refund ? el("span", { class: "tag info b-ret", text: tr("Return") }) : null,
@@ -4649,15 +4647,17 @@ Object.assign(RU, {
   "Lend to marketing": "Выдать в маркетинг",
   "Until when": "До какого дня",
   "Return date": "Когда вернут",
-  "Client reference": "Код клиента",
+  "Client reference": "Номер клиента",
   "Who has it and why": "У кого и зачем",
   "Note": "Заметка",
   "Optional": "Необязательно",
   "After this day the piece stays reserved until somebody puts it back in stock.": "После этого дня изделие остаётся в резерве, пока его не вернут в наличие.",
-  "The whole team can read this. Write the client's reference, not the name.": "Это видит вся команда. Указывайте код клиента, а не имя.",
+  "The whole team can read this. Write the client's reference, not the name.": "Это видит вся команда. Указывайте номер клиента, а не имя.",
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
   "The label was not saved.": "Отметка не сохранена.",
+  "No answer came: the label may or may not be saved.": "Ответа нет: отметка, возможно, сохранена, возможно, нет.",
+  "Look at the piece before you try again.": "Посмотрите на изделие, прежде чем повторять.",
   "Reserved.": "В резерве.",
   "Lent to marketing.": "Выдано в маркетинг.",
   "The piece is back in stock.": "Изделие снова в наличии.",
@@ -4671,7 +4671,7 @@ Object.assign(RU, {
   "The piece was not found.": "Изделие не найдено.",
   "The piece has changed meanwhile. Look again.": "Изделие тем временем изменилось. Посмотрите ещё раз.",
   "The note can be at most 500 characters.": "Заметка: не больше 500 знаков.",
-  "No client with that reference.": "Клиента с таким кодом нет.",
+  "No client with that reference.": "Клиента с таким номером нет.",
 });
 const PIECES_SHOWN = 6, RESERVE_DAYS = 3;
 const PIECE_KEY = { in_stock: "in", reserved: "reserved", booked_out: "booked", damaged: "damaged" };
@@ -4745,7 +4745,7 @@ async function savePiece(P) {
   P.sending = false;
   if (S.locked) return;
   if (failed) {
-    if (S.piece !== P) { staffToast(tr("The label was not saved.") + " " + failed, true); return; }
+    if (S.piece !== P) { staffToast(failedWords(failed), true); return; }
     P.error = failed; syncPiece(P); return;
   }
   if (S.piece === P) { kitConfirmCancel(); S.panel.close(true, "sent"); }
@@ -4766,12 +4766,12 @@ async function pieceBack(p) {
   const failed = await setPiece(design, { piece_id: p.piece_id, from: p.state, since: p.since, state: "in_stock" });
   pieceBusy.delete(p.piece_id);
   if (S.locked) return;
-  staffToast(failed ? tr("The label was not saved.") + " " + failed : tr("The piece is back in stock."), !!failed);
+  staffToast(failed ? failedWords(failed) : tr("The piece is back in stock."), !!failed);
 }
 async function setPiece(design, change, saved) {
   const sess = S.session;
   let failed = null;
-  try { await call("set_piece_state", change); if (saved) saved(); } catch (e) { failed = e.message; }
+  try { await call("set_piece_state", change); if (saved) saved(); } catch (e) { failed = saveFailed(e, "The label was not saved.", ["No answer came: the label may or may not be saved.", "Look at the piece before you try again."]); }
   if (S.locked || S.client || S.session !== sess) return failed;
   const it = (m) => !!m && (m.model_id === design || ((m.fold && m.fold.versions) || []).some((x) => x.model_id === design));
   if (S.model) S.model.sisters = null;
@@ -4813,7 +4813,7 @@ function syncPiece(P) {
     if (bad) n.setAttribute("aria-invalid", "true"); else n.removeAttribute("aria-invalid");
     if (line.textContent !== text) line.textContent = text;
   }
-  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr("The label was not saved."), P.error)] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr(P.error.title), tr(...P.error.text))] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(P.sending ? "Saving…" : P.state === "reserved" ? "Reserve" : "Save");
   if (P.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
@@ -4832,9 +4832,12 @@ Object.assign(RU, {
   "Say what you saw, e.g. “the ring is 52, not 54” or “this is rose gold”.": "Опишите, что вы увидели, например: «размер 52, а не 54» или «это розовое золото».",
   "Send": "Отправить",
   "Sending…": "Отправляем…",
-  "Thank you — the report is in.": "Спасибо — замечание отправлено.",
+  "Thank you. The report is in.": "Спасибо. Замечание отправлено.",
   "Say what is wrong.": "Опишите, что не так.",
   "The report was not sent.": "Замечание не отправлено.",
+  "Not saved yet: the earlier save has not answered. Try again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Попробуйте ещё раз чуть позже.",
+  "No answer came: the report may or may not be in.": "Ответа нет: замечание, возможно, отправлено, возможно, нет.",
+  "You can send it again.": "Можно отправить ещё раз.",
   "Cancel": "Отмена",
   "Error reports": "Замечания",
   "{n} open": "Открыто: {n}",
@@ -4848,7 +4851,6 @@ Object.assign(RU, {
   "closed by {who}": "закрыл(а): {who}",
   "Only the catalogue owner can see the reports.": "Замечания видит только владелец каталога.",
   "Locked after {n} minutes without use.": "Заблокировано после {n} минут бездействия.",
-  "Model page": "Страница модели",
 });
 const IDLE_MIN = 15;
 const IDLE_KEY = "cat_idle";
@@ -4984,17 +4986,17 @@ async function sendReport(R) {
   R.sending = true; R.error = null; syncReport(R);
   let failed = null;
   try { await call("report_create", { model_id: R.model.model_id, variant_id: R.variant ? R.variant.variant_id : null, field_key: R.field || null, message: R.message.trim() }); }
-  catch (e) { failed = e.message; }
+  catch (e) { failed = saveFailed(e, "The report was not sent.", ["No answer came: the report may or may not be in.", "You can send it again."]); }
   R.sending = false;
   if (S.locked) return;
   const say = (text, isErr) => { if (!S.client) toast(text, isErr); };
   if (failed) {
-    if (S.report !== R) { say(tr("The report was not sent.") + " " + failed, true); return; }
+    if (S.report !== R) { say(failedWords(failed), true); return; }
     R.error = failed; syncReport(R); return;
   }
   if (S.ref && S.session && S.session.can_manage) S.ref.open_reports = (S.ref.open_reports || 0) + 1;
   if (S.report === R) { kitConfirmCancel(); S.panel.close(true, "sent"); }
-  say(tr("Thank you — the report is in."));
+  say(tr("Thank you. The report is in."));
 }
 function renderReport() {
   const R = S.report;
@@ -5017,6 +5019,7 @@ function renderReport() {
       fail,
     ]),
     el("footer", {}, [el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Cancel") }), send]));
+  R.said = undefined;
   syncReport(R);
 }
 function syncReport(R) {
@@ -5025,7 +5028,7 @@ function syncReport(R) {
   if (R.blank) text.setAttribute("aria-invalid", "true"); else text.removeAttribute("aria-invalid");
   const line = R.blank ? tr("Say what is wrong.") : "";
   if (err.textContent !== line) err.textContent = line;
-  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr("The report was not sent."), R.error)] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
+  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr(R.error.title), tr(...R.error.text))] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
   send.textContent = tr(R.sending ? "Sending…" : "Send");
   if (R.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
@@ -5036,10 +5039,54 @@ async function loadReports(status) {
   S.reports = { status, rows: null };
   render();
   try { const d = await call("reports_list", { status }); if (S.reports && S.reports.status === status) S.reports.rows = d.rows; }
-  catch (e) { if (S.reports) S.reports.error = e.message; }
+  catch (e) { if (S.reports) S.reports.error = e; }
   render();
 }
 const closing = new Set();
+const CLOSE_TIMES = 6, closeSent = new Map();
+let closeSaid = {};
+const waitFor = (p, ms) => Promise.race([p, new Promise((done) => setTimeout(done, ms))]);
+async function answerReport(id, status, from) {
+  const key = String(id), sess = S.session, gone = () => S.locked || S.session !== sess;
+  if (closing.has(key)) return;
+  closing.add(key); markClosing();
+  const before = closeSent.get(key);
+  const counted = (was) => { if (S.ref && was !== status) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : was === "open" ? -1 : 0)); };
+  const send = () => new Promise((ok, no) => {
+    const w = { status };
+    const timer = setTimeout(() => { w.cut = true; no(failure([NO_ANSWER], { status: 0, slow: true })); }, apiLimit());
+    const ended = (e) => {
+      Object.assign(w, { over: true, saved: !e }); clearTimeout(timer);
+      if (closeSent.get(key) === w) closeSent.delete(key);
+      if (!w.cut) { if (e) no(e); else ok(); return; }
+      if (gone() || (e && (!e.status || e.status >= 500))) return;
+      if (closeSaid.key === key && $("#toast").textContent === closeSaid.text) hideToast();
+      if (e) { staffToast(e.message, true); return; }
+      counted(from);
+      if (!closing.has(key)) reportsAgain();
+    };
+    w.end = call("report_close", { id, status }, CLOSE_TIMES).then(() => ended(null), ended);
+    closeSent.set(key, w);
+  });
+  let failed = null;
+  try {
+    if (before) {
+      await waitFor(before.end, apiLimit() * 0.75);
+      if (gone()) return;
+      if (!before.over) throw failure(["Not saved yet: the earlier save has not answered. Try again in a moment."]);
+      if (before.saved) from = before.status;
+    }
+    if (from !== status) { await send(); if (!gone()) counted(from); }
+  } catch (e) { failed = e; } finally { closing.delete(key); }
+  if (gone()) return;
+  if (!failed || (before && before.saved)) reportsAgain(); else markClosing();
+  if (failed) { closeSaid = { key, text: failed.message }; staffToast(failed.message, true); }
+}
+function reportsAgain() {
+  if (S.reports && parseHash().view === "reports") { loadReports(S.reports.status); return; }
+  S.reports = null;
+  if (parseHash().view === "start" && !S.client) render();
+}
 function markClosing() {
   for (const b of document.querySelectorAll(".rep-actions .btn")) { if (closing.has(b.closest(".rep").dataset.id)) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); }
 }
@@ -5048,23 +5095,13 @@ function renderReports() {
   const tabs = el("div", { class: "seg", role: "group", "aria-label": tr("Error reports") }, [["open", "Open"], ["fixed", "Fixed"], ["rejected", "Rejected"]].map(([k, l]) =>
     el("a", { class: "segbtn", href: "#/reports?status=" + k, "aria-pressed": R.status === k ? "true" : "false", text: tr(l) })));
   const out = [...pageHead(tr("Error reports"), null), tabs];
-  if (R.error) { out.push(errorPanel(tr("Could not load this page."), R.error, () => loadReports(R.status))); return out; }
+  if (R.error) { out.push(errorPanel(tr("Could not load this page."), whyText(R.error), () => loadReports(R.status))); return out; }
   if (!R.rows) { out.push(el("div", { class: "skel", style: "height:160px;margin-top:16px" })); return out; }
   if (!R.rows.length) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("No reports here.") })])); return out; }
-  const act = async (id, status) => {
-    if (closing.has(String(id))) return;
-    closing.add(String(id)); markClosing();
-    try {
-      await call("report_close", { id, status });
-      if (S.ref) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : -1));
-      closing.delete(String(id));
-      loadReports(R.status);
-    } catch (e) { closing.delete(String(id)); markClosing(); staffToast(e.message, true); }
-  };
   out.push(el("div", { class: "reports" }, R.rows.map((r) => {
     const m = r.model || {};
     const field = r.field_key ? (ATTR[r.field_key] && ATTR[r.field_key].l ? tr(ATTR[r.field_key].l) : { price: tr("The price"), stock: tr("Stock or sizes"), photo: tr("The photo") }[r.field_key] || r.field_key) : tr("Something else");
-    const when = new Date(r.created_at).toLocaleString(LOC(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const when = fmtDateTime(r.created_at);
     return el("article", { class: "frame rep", "data-id": String(r.id) }, [
       el("div", { class: "rep-h" }, [
         el("a", { href: "#/model/" + encodeURIComponent(r.model_id) + (r.variant_id ? "?v=" + encodeURIComponent(r.variant_id) : ""), class: "rep-model" },
@@ -5075,9 +5112,9 @@ function renderReports() {
       el("div", { class: "rep-f" }, [
         el("span", { class: "rep-by", text: tr("by {who}, {when}", { who: r.reported_by, when }) + (r.closed_by ? " · " + tr("closed by {who}", { who: r.closed_by }) : "") }),
         R.status === "open"
-          ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "rejected"), text: tr("Not an error") }),
-              el("button", { class: "btn primary", type: "button", onclick: () => act(r.id, "fixed"), text: tr("Fixed") })])
-          : el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") })]),
+          ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => answerReport(r.id, "rejected", "open"), text: tr("Not an error") }),
+              el("button", { class: "btn primary", type: "button", onclick: () => answerReport(r.id, "fixed", "open"), text: tr("Fixed") })])
+          : el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => answerReport(r.id, "open", R.status), text: tr("Reopen") })]),
       ]),
     ]);
   })));
@@ -5111,10 +5148,9 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 setInterval(checkIdle, 20000);
 
 window.addEventListener("online", () => { if (S.startErr && S.offline) start(); });
-const loadFailed = (text) => errorPanel(tr("Could not load this page."), text, () => { S.list = null; S.model = null; route(); });
+const loadFailed = (e) => errorPanel(tr("Could not load this page."), whyText(e), () => { S.list = null; S.model = null; route(); });
 
 Object.assign(RU, {
-  "Could not load this piece.": "Не удалось загрузить это изделие.",
   "Selection": "Подборка",
   "Your selection": "Ваша подборка",
   "{n} pieces": "Изделий: {n}",
@@ -5127,7 +5163,7 @@ Object.assign(RU, {
   "The selection is full ({n} pieces). Take one out first.": "Подборка заполнена ({n}). Сначала уберите одно изделие.",
   "The selection is empty.": "Подборка пуста.",
   "Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.":
-    "Отмечайте изделия на карточках или на странице модели — они соберутся здесь: показать рядом, поделиться в PDF, отправить сообщением.",
+    "Отмечайте изделия на карточках или на странице модели, они соберутся здесь: показать рядом, поделиться в PDF, отправить сообщением.",
   "Browse the catalogue": "Открыть каталог",
   "Total": "Итого",
   "Total, from": "Итого, от",
@@ -5152,7 +5188,6 @@ Object.assign(RU, {
   "Discount": "Скидка",
   "On all pieces, %": "На все изделия, %",
   "Discount on {t}, %": "Скидка на {t}, %",
-  "Discount {p}%": "Скидка {p}%",
   "With the discount": "Со скидкой",
   "With the discount, from": "Со скидкой, от",
   "Prices and the discount are indicative only and are confirmed at the boutique.": "Цены и скидка указаны ориентировочно и подтверждаются в бутике.",
@@ -5168,7 +5203,6 @@ Object.assign(RU, {
   "Sizes to order": "Размеры под заказ",
   "Items marked To order are made to order and are not in the boutique.": "Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике.",
   "This piece is no longer in the catalogue.": "Этого изделия больше нет в каталоге.",
-  "Watches & jewellery, Tashkent": "Часы и украшения, Ташкент",
   "{n} mm": "{n} мм",
 });
 const CART_KEY = "cat_cart";
@@ -5276,7 +5310,7 @@ async function loadSelection(items) {
   for (const id of need) S.cartData[id] = { loading: true };
   await Promise.all(need.map(async (id) => {
     try { S.cartData[id] = { data: await call("model", { model_id: id }) }; }
-    catch (e) { S.cartData[id] = e.status === 404 ? { error: tr("This piece is no longer in the catalogue.") } : { error: e.message || tr("Could not load this piece."), again: true }; }
+    catch (e) { S.cartData[id] = e.status === 404 ? { error: { said: ["This piece is no longer in the catalogue."] } } : { error: e, again: true }; }
   }));
   if (parseHash().view === "selection") render();
 }
@@ -5288,7 +5322,7 @@ window.addEventListener("online", selRetry);
 function selLine(it) {
   const D = S.cartData[it.m];
   if (!D || D.loading) return { it, loading: true };
-  if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
+  if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: D && D.error ? whyText(D.error) : tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
   const v = colourShown(variants, it.v);
   const A = attrsFor(variants, v, m);
@@ -5350,7 +5384,7 @@ function selTotal(lines) {
   return { sum, net, off: sum - net, from: priced.some((L) => L.lo !== L.hi) || priced.length < lines.filter((L) => !L.error && !L.loading).length, n: priced.length };
 }
 const sheetMark = (L) => (L.state === "order" ? tr("To order") : ["in", "transit", "out"].includes(L.state) ? null : tr("On request"));
-const today = () => new Date().toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" });
+const today = () => fmtDate(new Date().toISOString());
 
 function renderSelection() {
   const r = parseHash();
@@ -5587,14 +5621,12 @@ function openSheetOptions(lines) {
 }
 const sheetDesk = () => !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
 function sheetClosing() { sheetDrop(S.selSheet); S.selSheet = null; printClear(); }
-const closeSheetOptions = leavePanel;
 function sheetCanShare(file) {
   try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }
 }
 function sheetFileName(who) {
-  const d = new Date(), two = (n) => String(n).padStart(2, "0");
   const safe = [...String(who || "").trim().replace(/\s+/g, "_").replace(/[^\p{L}\p{N}_-]/gu, "")].slice(0, 40).join("");
-  return "Delardi_Selection_" + (safe ? safe + "_" : "") + two(d.getDate()) + "." + two(d.getMonth() + 1) + "." + d.getFullYear() + ".pdf";
+  return "Delardi_Selection_" + (safe ? safe + "_" : "") + dayFrom(0).split("-").reverse().join(".") + ".pdf";
 }
 function sheetStale(o) {
   if (o.job) o.job.abort();

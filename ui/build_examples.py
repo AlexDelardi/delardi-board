@@ -88,20 +88,15 @@ DEMO = r'''
     return SECTIONS.indexOf(h) >= 0 ? h : 'overview';
   }
   function currency() {
-    const g = document.createElement('span');
-    g.className = 'kit-lang';
-    g.setAttribute('role', 'group');
-    g.setAttribute('aria-label', T[S.lang].currency);
-    ['USD', 'UZS'].forEach(function (c) {
+    return ['USD', 'UZS'].map(function (c) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'kit-hbtn';
       b.textContent = c;
       b.setAttribute('aria-pressed', c === S.cur ? 'true' : 'false');
       b.addEventListener('click', function () { S.cur = c; render(); });
-      g.appendChild(b);
+      return b;
     });
-    return g;
   }
   function render() {
     D.renders++;
@@ -114,13 +109,14 @@ DEMO = r'''
       person: S.mode === 'normal' ? PERSON : null,
       personNote: t.note,
       sections: SECTIONS.map(function (s) { return { label: t[s], href: '#/' + s, current: s === cur }; }),
-      switches: function () {
-        if (q.get('swlink') !== '1') return [currency()];
+      menuSwitches: function () {
+        const own = [{ label: t.currency, nodes: currency() }];
+        if (q.get('swlink') !== '1') return own;
         const a = document.createElement('a');
         a.className = 'kit-hbtn';
         a.href = '#/plans';
         a.textContent = t.plans;
-        return [a, currency()];
+        return [{ label: t.plans, nodes: [a] }].concat(own);
       },
       onLang: function (l) { S.lang = l; render(); },
       onLock: function () { D.locks++; kitMenuClose(); },
@@ -294,13 +290,13 @@ ACTIONS = r'''
     const h = kitHeader({
       tool: 'tasks', lang: S.lang, person: t.person,
       sections: [{ label: t.list, href: '#/list', current: cur === 'list' }, { label: t.archive, href: '#/archive', current: cur === 'archive' }],
-      switches: function () {
+      menuSwitches: function () {
         const a = document.createElement('a');
         a.className = 'kit-hbtn';
         a.href = '#/archive';
         a.setAttribute('data-demo', 'swlink');
         a.textContent = t.swlink;
-        return [a];
+        return [{ label: t.swlink, nodes: [a] }];
       },
       onLang: function (l) { S.lang = l; render(); },
       onLock: function () { D.locks++; kitMenuClose(); },

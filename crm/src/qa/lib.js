@@ -94,7 +94,7 @@ function recordGates(html) {
   return out;
 }
 async function setup(browser, viewport, opts = {}) {
-  const ctx = await browser.newContext({ viewport, locale: opts.locale || "en-GB", colorScheme: opts.dark ? "dark" : "light",
+  const ctx = await browser.newContext({ viewport, locale: opts.locale || "en-GB", ...(opts.tz ? { timezoneId: opts.tz } : {}), colorScheme: opts.dark ? "dark" : "light",
     acceptDownloads: true,
     ...(opts.touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await ctx.newPage();

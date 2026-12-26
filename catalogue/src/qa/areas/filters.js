@@ -266,15 +266,15 @@ module.exports = async (browser) => {
     await page.waitForFunction(() => location.hash.includes("pmin=30000000"));
     ok((lastF(log).materials || []).includes("white_gold") && lastF(log).price_min_uzs === 30_000_000, T("and Apply applies both"), lastF(log));
 
-    // Clear all during a request
+    // Clear filters during a request
     await fresh(); await openHeld(); releaseFacets(0); await goState("ready");
     await page.fill(pmax, "70000000");
     await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')"); await waitHeld(1);
-    await page.click(".sheet footer .btn:has-text('Clear all')");
+    await page.click(".sheet footer .btn:has-text('Clear filters')");
     g = await go();
-    ok(g.off && g.text === "Updating…" && await page.inputValue(pmax) === "", T("Clear all during a request: off at once, the price fields empty"), g);
+    ok(g.off && g.text === "Updating…" && await page.inputValue(pmax) === "", T("Clear filters during a request: off at once, the price fields empty"), g);
     releaseFacets(0, "ok", setTotal(7)); await page.waitForTimeout(150);
-    ok((await go()).state === "busy", T("the answer from before Clear all is ignored"), await go());
+    ok((await go()).state === "busy", T("the answer from before Clear filters is ignored"), await go());
     await waitHeld(1); releaseFacets(0); await goState("ready");
     ok((await go()).text === "Show " + inStock && await page.getAttribute(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')", "aria-pressed") === "false", T("then the count of the cleared filters (In stock, the default)"), await go());
 
@@ -341,7 +341,7 @@ module.exports = async (browser) => {
     await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" });
     await setLangUI(page, "ru"); await page.waitForSelector(".cards .card");
     holdFacets(true); await page.click(".listbar .btn:has-text('Фильтры')"); await waitHeld(1);
-    ok((await go()).text === "Обновление…", T("Russian: Обновление…"), await go());
+    ok((await go()).text === "Обновляем…", T("Russian: Обновляем…"), await go());
     releaseFacets(0, "fail"); await goState("error");
     ok((await go()).text === "Не удалось посчитать. Повторить", T("Russian: Не удалось посчитать. Повторить"), await go());
     {
@@ -611,6 +611,29 @@ module.exports = async (browser) => {
     }
     await leaveClient(page); await page.waitForSelector(".cards .card");
     quiet(errors, "the panel at a group");
+    await ctx.close();
+  }
+
+  // ------------------------------------------- Clear filters takes the search off as well, as in every tool (VIS-26 F2)
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const show = () => page.evaluate(() => document.querySelector(".sheet footer .btn.primary").textContent);
+    const search = async () => {
+      await page.goto(PAGE + "#/list?q=zzzz&brand=Aurelle"); await page.waitForSelector(".empty");
+      await page.click("#scope-filters"); await page.waitForFunction(() => S.sheetState === "ready");
+    };
+    await search();
+    const before = await show();
+    await page.click(".sheet footer .btn:has-text('Clear filters')"); await page.waitForTimeout(450); await page.waitForFunction(() => S.sheetState === "ready");
+    ok(before === "Show 0" && await show() === "Show " + inStock && log.filter((r) => r.action === "facets").at(-1).filters.availability === "boutique", "Clear filters with a search: the count is of the list without the search", [before, await show()]);
+    await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" }); await page.waitForTimeout(400);
+    ok(await page.inputValue("#q-list") === "zzzz" && page.url().includes("brand=Aurelle") && await count(page, ".empty") === 1, "Clear filters with a search, then Escape: nothing was applied, the search stays", page.url());
+    await search();
+    await page.click(".sheet footer .btn:has-text('Clear filters')"); await page.waitForTimeout(450); await page.waitForFunction(() => S.sheetState === "ready");
+    await page.click(".sheet footer .btn.primary"); await page.waitForSelector(".sheet", { state: "detached" }); await page.waitForSelector(".cards .card"); await page.waitForTimeout(400);
+    ok(await page.inputValue("#q-list") === "" && !page.url().includes("q=") && !lastF(log).q && !(lastF(log).brands || []).length, "Clear filters with a search, then Show: the search box is empty and the list is the usual one", [page.url(), lastF(log)]);
+    quiet(errors, "Clear filters with a search");
     await ctx.close();
   }
 

@@ -37,6 +37,7 @@ async function cfInfo(page) {
 }
 const rowsAre = (i, rows) => JSON.stringify(i.rows) === JSON.stringify(rows);
 const money = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const nb = (s) => s.replace(/ /g, "\u00a0");                         // a sum as the page writes it: its spaces do not break
 
 // The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
 function recordGates(html) {
@@ -209,7 +210,7 @@ const impRows = (page) => page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) =
   msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.replace(/\s+/g, " ").trim()) })));
 
 module.exports = { makeUpload, impRows, fs, path, mock, HTML_FILE, ROOT, PAGE_URL, API, API_HOST, SHOTS, BUILT, results, check, norm, CF, yes,
-  no, cfInfo, rowsAre, money, recordGates, setup, PIXEL, SESSION_KEY, sessionFor, login, gates, handedOver,
+  no, cfInfo, rowsAre, money, nb, recordGates, setup, PIXEL, SESSION_KEY, sessionFor, login, gates, handedOver,
   settled, rowCount, colText, wrappedTags, noHScroll, listCalls, barParts, barTitle, openMenu, closeMenu,
   chooseLang, pageFits, toList, back, shot, categoryOf, ORDER, WORDS, WORDS_RU, leaks, unrouted, sinkProxy,
   pieceOf, openId, actionLabels, trainOn, trainId, callsOf, confirmYes,

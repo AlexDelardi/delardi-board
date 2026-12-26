@@ -29,9 +29,10 @@ Object.assign(RU, {
   "no price": "нет цены",
   "Seller": "Продавец",
   "Choose the seller…": "Выберите продавца…",
+  "Seller…": "Продавец…",                          // the same where the field is narrow (sellerWords)
   "Seller: {s}": "Продавец: {s}",
-  "Same as the sale": "Как у продажи",
-  "Same as the sale: {s}": "Как у продажи: {s}",
+  "As the sale": "Как у продажи",
+  "As the sale: {s}": "Как у продажи: {s}",
   "Seller for this piece": "Продавец этого изделия",
   "Discount": "Скидка",
   "List price": "Цена по прайсу",
@@ -268,7 +269,11 @@ function closeSugg() {
 function addPiece(p, fromScan) {
   if (inSale(p)) { toast(tr("Already in this sale.")); return; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
-  if (!S.sale.lines.length) S.sale.made_in = S.mode;             // pay.js otherModeOk
+  if (!S.sale.lines.length) {
+    // emptied since: a number of the other mode stays with the suspended sale there (drafts.js), this is a new one
+    if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
+    S.sale.made_in = S.mode;                                     // pay.js otherModeOk
+  }
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
     collection: p.collection, model_name: p.model_name, colour: p.colour, size: p.size,
@@ -313,11 +318,13 @@ document.addEventListener("pointerdown", (ev) => {
 /* ------------------------------------------------------------------- lines */
 // The store's shared list is a seller too: its name in the language on screen, the value as the server knows it.
 const sellerName = (s) => (isShared(s) ? tr(SHARED) : s);
-function sellerOptions(current, emptyLabel) {
+// The same where a field has no room for it: in Russian the store's list without "(бутик)".
+const sellerShort = (s) => (isShared(s) && LANG === "ru" ? "Общий список" : sellerName(s));
+function sellerOptions(current, emptyLabel, name = sellerName) {
   const list = (S.ref && S.ref.sellers) || [];
   const opts = [el("option", { value: "", text: emptyLabel })];
-  for (const s of list) opts.push(el("option", { value: s, text: sellerName(s), selected: s === current ? true : null }));
-  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: sellerName(current), selected: true }));
+  for (const s of list) opts.push(el("option", { value: s, text: name(s), selected: s === current ? true : null }));
+  if (current && !list.includes(current)) opts.push(el("option", { value: current, text: name(current), selected: true }));
   return opts;
 }
 // The sale's seller: chosen once per sale, starts empty.
@@ -327,6 +334,12 @@ function sellerSelect() {
   sellerOptions(S.sale.seller, tr("Choose the seller…")));
   sel.value = S.sale.seller || "";
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
+}
+// From 900 to 1023 px the frame of the lines is at its narrowest, and the field beside the search too (css/sale.css): the
+// short words, under the label "Seller". Elsewhere the long ones. Called by placeSale, so an iPad turned gets them too.
+function sellerWords() {
+  const tight = saleWide.matches && window.innerWidth < 1024;
+  for (const o of $("#seller").options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
 }
 // The figures of the summary: what the pieces cost by the price list, and what the discounts take off.
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
@@ -377,6 +390,7 @@ function placeSale() {
     if (held) at.focus({ preventScroll: true });
   }
   $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  sellerWords();
   sideHeight();
 }
 const sideHeight = () => { const n = $("#sale-side"); if (n) n.style.setProperty("--side-h", n.offsetHeight + "px"); };
@@ -514,7 +528,7 @@ function lineSeller(l) {
   const sel = el("select", { class: "l-seller-pick", "aria-label": tr("Seller for this piece") + " " + l.serial,
     onchange: () => { l.seller = sel.value || null; draw(); } });
   const draw = () => {
-    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("Same as the sale: {s}", { s: sellerName(s) }) : sellerName(s) || tr("Same as the sale"));
+    const s = S.sale.seller, opts = sellerOptions(l.seller, l.seller && s ? tr("As the sale: {s}", { s: sellerName(s) }) : sellerShort(s) || tr("As the sale"), sellerShort);
     sel.replaceChildren(...opts.filter((o) => !o.value || o.value !== s || o.value === l.seller));
     sel.value = l.seller || "";
   };
@@ -523,7 +537,7 @@ function lineSeller(l) {
 }
 
 /* ------------------------------------ the two buttons of the suspended sales (drafts.js opens, sends and reads them) */
-const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length }));
+const suspendedTool = () => el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, suspendedText());
 const suspendTool = () => el("button", { type: "button", class: "btn quiet", id: "suspend", disabled: S.sale.lines.length ? null : true,
   title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend"));
 
@@ -551,9 +565,7 @@ function renderSale(main) {
     } }, samePctText()) : null;
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
-      el("div", { class: "search" }, el("span", { class: "q-box" },
-        el("span", { class: "glass", "aria-hidden": "true", html: '<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M11.6 11.6 16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>' }),
-        q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      el("div", { class: "search" }, searchBox(q), el("div", { class: "sugg", id: "sugg", hidden: true })),
       sellerSelect()),
     el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
       : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),

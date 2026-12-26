@@ -59,7 +59,7 @@ Object.assign(RU, {
   "Review the sale": "Проверьте продажу",
   "Check everything. Posting cannot be undone here: a mistake needs a void.": "Проверьте всё. Проведённую продажу здесь не отменить: ошибку исправляет аннулирование.",
   "List price": "Цена по прайсу",
-  "Net": "Нетто",
+  "Net": "Сумма",
   "Payments": "Оплата",
   "Change the payment": "Изменить оплату",
   "Test sale: nothing real changes.": "Тестовая продажа: ничего настоящего не меняется.",

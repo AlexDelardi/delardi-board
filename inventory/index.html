@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="v4" translate="no">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -17,10 +17,6 @@
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --sans: "Evolventa", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --tap: 44px; --radius: 0;
-  --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7;
-  --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
-  --line: #D3DCE9; --grid: #D3DCE9; --border: #D3DCE9;
-  --focus: #082966; --critical: #8C2F2F;
 }
 * { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -64,6 +60,7 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 }
 @media (max-width: 389px) { .kit-tabs { column-gap: 12px; } }
 
+:where(button) { font-family: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 700 15px/1.2 var(--sans); cursor: pointer; text-decoration: none; }
 .btn:hover { background: var(--card); }
 .btn.primary { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -74,6 +71,12 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .btn.danger:hover { background: var(--alert); color: var(--white); }
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--card); color: var(--slate); border-color: var(--mist); cursor: not-allowed; text-decoration: none; }
+.btn.subtle { background: transparent; border-color: transparent; color: var(--navy); font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.btn.subtle:is(.close, [class$="-x"]):hover { text-decoration: none; }
+.btn.subtle:is(:disabled, [aria-disabled="true"]) { color: var(--slate); }
+.btn:is(:disabled, [aria-disabled="true"]):hover { background: var(--card); color: var(--slate); border-color: var(--mist); }
+.btn.subtle:is(:disabled, [aria-disabled="true"]):hover { background: transparent; color: var(--slate); border-color: transparent; text-decoration: none; }
 
 input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--slate); font: 15px/1.5 var(--sans); }
 textarea { min-height: 96px; resize: vertical; }
@@ -88,13 +91,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .item { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
 .keynum { font: normal 32px/1.1 var(--serif); color: var(--navy-deep); font-variant-numeric: tabular-nums; }
 .small { font: 13px/1.45 var(--sans); color: var(--slate); }
-
-.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-.tbl thead th { padding: 12px; background: var(--card); color: var(--slate); text-align: left; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--mist); }
-.tbl tbody tr { height: 48px; }
-.tbl td { padding: 12px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
-.tbl th.r, .tbl td.r, .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-.tbl tbody tr:hover { background: var(--card); }
 
 .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .tag.act { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -134,7 +130,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
 .kit-bar .kit-staff { flex: 0 1 auto; }
 .kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
-.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -143,7 +138,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
-  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-rule, .kit-bar .kit-lock { display: none; }
   .kit-bar .kit-tool-full { display: none; }
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
@@ -168,8 +163,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
 .kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
 .kit-p-lang { display: flex; }
 .kit-p-lang .kit-hbtn { flex: 1 1 0; }
 .kit-p-rows { padding: 4px 16px; }
@@ -194,12 +187,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-.kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
-.kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
-.kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
-.kit-confirm .kit-dlg-actions .btn.primary:hover { background: #001A4A; border-color: #001A4A; }
-.kit-confirm .kit-dlg-actions .btn.danger { background: #FFFFFF; color: #8C2F2F; border-color: #8C2F2F; }
-.kit-confirm .kit-dlg-actions .btn.danger:hover { background: #8C2F2F; color: #FFFFFF; }
 @media (max-width: 720px) {
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
@@ -208,7 +195,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
 .kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
-.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
@@ -229,43 +215,52 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-secs { flex: none; color: #8FA8CC; font: 13px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kit-undo-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 16px; background: transparent; color: #FFFFFF; border: 1px solid #8FA8CC; font: 700 15px/1 var(--sans); cursor: pointer; }
 .kit-undo-btn:hover { background: #082966; }
-.kit-undo-btn:disabled { color: #8FA8CC; cursor: default; }
+.kit-undo-btn:disabled, .kit-undo-btn:disabled:hover { background: transparent; color: #8FA8CC; cursor: default; }
 .kit-undo :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
-
-:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
-:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
-:where(.v4) .frame .phead .h2 { margin: 0; }
-@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
-:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-:where(.v4) .tbl tbody tr { height: 48px; }
-:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
-:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
-:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
-:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
-:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
-:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
-:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
-:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
-:where(.v4) .tbl td.nr .w { display: none; }
-:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
-:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
-:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
-:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
-:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
-:where(.v4) .sums > div:last-child { border-bottom: 0; }
-:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
-:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+.frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+.frame > .h2:first-child, .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+.frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { .frame { padding: 12px; } }
+.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+.tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.tbl tbody tr { height: 48px; }
+.tbl tbody th[scope="row"], .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+.tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+.tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+.tbl tbody tr:hover { background: #D3DCE9; }
+.tbl tfoot th, .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+.tbl th.r, .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+.tbl-matrix tr > :first-child { border-left: 0; }
+.tbl td.nr, .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+.tbl td.nr .w { display: none; }
+.tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+.sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+.sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+.sums > div:last-child { border-bottom: 0; }
+.sums dt, .sums dd { margin: 0; }
+.sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+.sums > .main { color: #001A4A; font-weight: 700; }
 @media print {
-  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
-  :where(.v4) .kit-top { position: static; }
-  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
-  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+  :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  .kit-top { position: static; }
+  :is(.tbl tr, .sums) { break-inside: avoid; }
+  :is(.title, .h2, .phead) { break-after: avoid; }
+}
+
+.err-panel, .err-box, .start-err { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); color: var(--slate); border: 0; border-left: 2px solid var(--alert); font: 15px/1.5 var(--sans); text-align: left; }
+:is(.err-panel, .err-box, .start-err) :is(p, .h2) { max-width: 640px; margin: 0; overflow-wrap: anywhere; }
+:is(.err-panel, .err-box, .start-err) > :is(p, .h2):first-child, .start-err > div > p:first-child { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
+:is(.err-panel, .err-box, .start-err) > .btn { margin-top: 4px; }
+
+@media (max-width: 1376px) {
+  input, select, textarea, .kit-choice-sel { font-size: 16px; }
+  select, .kit-choice-sel { padding-left: 8px; }
 }
 
 body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
@@ -276,14 +271,12 @@ a { color: inherit; }
 
 
 .btn { min-width: var(--tap); white-space: nowrap; }
-.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); color: var(--navy); }
 
 main { padding: 24px 24px 96px; }
 .screen { margin: 0 auto; }
 .piece-page, #screen-import { max-width: 1200px; }
 .screen-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
-.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
+.screen-head .title { margin: 0; flex: 1 1 auto; }
 .screen-head { justify-content: flex-end; margin-bottom: 8px; }
 .screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
@@ -296,12 +289,6 @@ main { padding: 24px 24px 96px; }
 .state-ic { flex: none; width: 20px; height: 20px; }
 .state-ic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
-.err-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); border-left: 2px solid var(--alert); text-align: left; }
-.err-panel p { margin: 0; overflow-wrap: anywhere; }
-.err-h { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
-.err-t { color: var(--slate); }
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
 
 .kit-tabs .train-toggle { padding: 0 14px; font-size: 13px; }
 .btn.train-toggle[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -311,7 +298,14 @@ main { padding: 24px 24px 96px; }
 
 .tbl-wrap { border: 1px solid var(--mist); border-bottom: 0; background: var(--white); }
 
+.lic { flex: none; display: inline-flex; }
+.lic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.ctl-q { position: relative; flex: 1 1 0; min-width: 0; }
+.ctl-q .lic { position: absolute; left: 12px; top: 12px; color: var(--slate); pointer-events: none; }
+.ctl-q input { padding-left: 40px; text-overflow: ellipsis; }
+
 .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--mist); }
+.pager[hidden] { display: none; }
 .pager .pg-count { color: var(--slate); font-size: 13px; flex: 1 1 auto; }
 .pager .pg-n { color: var(--navy); font-variant-numeric: tabular-nums; }
 
@@ -331,13 +325,12 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
 .toast-x:hover { background: var(--card); }
 body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
+#toast-over { width: max-content; }
+@media (max-width: 720px) { .kit-dlg-on #toast-over { top: var(--under, 12px) !important; } .kit-dlg-on #toast-over:not(.asked) { opacity: 0; transition: none; } }
 .toast-x svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 @media (max-width: 900px) {
   main { padding: 16px 16px 96px; }
-}
-@media (max-width: 720px) {
-  .hide-sm { display: none !important; }
 }
 @media (max-width: 599px) {
   main { padding: 12px 16px 96px; }
@@ -356,13 +349,7 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
-.lic { flex: none; display: inline-flex; }
-.lic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-
 .ctl { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.ctl-q { position: relative; flex: 1 1 0; min-width: 0; }
-.ctl-q .lic { position: absolute; left: 12px; top: 12px; color: var(--slate); pointer-events: none; }
-.ctl-q input { padding-left: 40px; text-overflow: ellipsis; }
 .ctl select { flex: none; width: 200px; text-overflow: ellipsis; }
 .ctl .btn { flex: none; }
 
@@ -654,7 +641,8 @@ th.r .th-in { justify-content: flex-end; }
 
 .pc-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: end; padding: 16px; background: var(--card); }
 .pc-form > .h2, .pc-form > p { margin: 0; }
-.pc-form .pf-field { display: block; min-width: 0; }
+.pc-form .pf-field, .pc-form .pf-field > label { display: block; min-width: 0; }
+.pc-form .date-words { margin: 4px 0 0; min-height: 19px; }
 @media (min-width: 600px) {
   .pc-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pc-form > :not(.pf-field), .pc-form > .pf-field:has(textarea) { grid-column: 1 / -1; }
@@ -666,7 +654,6 @@ th.r .th-in { justify-content: flex-end; }
 .pc-design { display: flex; flex-direction: column; gap: 8px; }
 .pc-design .lbl { margin: 0; }
 .pc-design-find { display: flex; gap: 8px; }
-.pc-design-find input { flex: 1 1 auto; min-width: 0; }
 .pc-opts-err { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 
 .ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
@@ -703,6 +690,7 @@ th.r .th-in { justify-content: flex-end; }
   .pc-tab:last-child { flex-shrink: 1; }
   .pc-facts { grid-template-columns: minmax(0, 1fr); }
   .pc-form { padding: 12px; }
+  .pc-form .date-words:empty { display: none; }
   .pc-form .pc-form-foot .btn { flex: 1 1 auto; }
 }
 
@@ -807,6 +795,7 @@ button.imp-piece:hover .item { text-decoration-color: var(--navy); }
 <body>
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="toast" id="toast-over" role="status" aria-live="polite"></div>
 <script>const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/stock-api";
 const SESSION_KEY = "stock_session";
 const ACTIVE_KEY = "stock_last_active";
@@ -828,7 +817,7 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   "so'm": "сум",
   "Cancel": "Отмена",
   "Close": "Закрыть",
@@ -878,6 +867,7 @@ const RU = {
   "Marketing": "Маркетинг",
   "Design": "Модель",
   "Import": "Импорт",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
 };
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
@@ -950,6 +940,7 @@ const S = {
   filters: { q: "", state: "", brand: "", category: "", store: "", price_min: null, price_max: null },
   page: 1,
   list: null, listBusy: false, listError: null,
+  listTry: null,
   priceTimers: {},
   pc: null,
   pieceFrom: null,
@@ -983,11 +974,11 @@ function blank(v) { return v === null || v === undefined || String(v).trim() ===
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "-" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "\u2212" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 function fmtMoney(n) {
   const s = fmtUZS(n);
-  return s === "—" ? s : s + " " + tr("so'm");
+  return s === "—" ? s : s + "\u00a0" + tr("so'm");
 }
 function readAmount(s) {
   const t = String(s === null || s === undefined ? "" : s).trim();
@@ -996,6 +987,32 @@ function readAmount(s) {
   const d = t.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "").replace(/^0+(?=\d)/, "");
   if (!d || d.length > 15) return { value: null, invalid: true };
   return { value: Number(d), invalid: false };
+}
+const figureText = (t) => (/^[\d\s]*$/.test(t) ? t.replace(/\s/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, " ") : t);
+const figureBare = (t) => (/^[\d\s]*$/.test(t) ? t.replace(/\s/g, "") : t);
+function figureBox(attrs, value, put) {
+  let was = figureText(value);
+  const n = el("input", Object.assign({ type: "text", inputmode: "numeric", autocomplete: "off", value: was }, attrs));
+  const typed = (how) => { figureSpaces(n, was, how); was = n.value; put(was); };
+  n.addEventListener("input", (e) => { if (e.isComposing) put(n.value); else typed(e.inputType); });
+  n.addEventListener("compositionend", () => typed());
+  return n;
+}
+function figureSpaces(n, was, how) {
+  const text = n.value;
+  if (!/^[\d\s]*$/.test(text)) return;
+  let d = figureBare(text), at = figureBare(text.slice(0, n.selectionStart)).length;
+  if (text.length < was.length && d === figureBare(was)) {
+    if (how === "deleteContentBackward" && at) { d = d.slice(0, at - 1) + d.slice(at); at--; }
+    if (how === "deleteContentForward") d = d.slice(0, at) + d.slice(at + 1);
+  }
+  const out = figureText(d);
+  if (out === text) return;
+  n.value = out;
+  if (document.activeElement !== n) return;
+  let k = 0;
+  for (let left = at; left > 0; k++) if (out[k] !== " ") left--;
+  n.setSelectionRange(k, k);
 }
 function markInvalid(input, bad) {
   if (!input) return;
@@ -1019,10 +1036,10 @@ function fmtDate(iso) {
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
 }
-function fmtDateNum(iso) {
-  const t = blank(iso) ? null : tashkentDay(iso);
-  if (!t) return "—";
-  return String(t.d).padStart(2, "0") + "." + String(t.m).padStart(2, "0") + "." + t.y;
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function dayWords(s) {
+  const d = /^[1-9]\d{3}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T00:00:00Z") : null;
+  return d && !isNaN(d.getTime()) ? tr(DAY_NAMES[d.getUTCDay()]) + ", " + fmtDate(s) : "";
 }
 function fmtTime(iso) {
   const d = new Date(iso);
@@ -1030,14 +1047,28 @@ function fmtTime(iso) {
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 const TOAST_MS = 3000;
+const errorUp = () => $("#toast").matches(".err.show");
 function toast(msg, isErr) {
   const t = $("#toast");
+  if (!isErr && errorUp()) { toastOver(msg); return; }
+  hideOver();
   t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
   clearTimeout(toast._t);
   if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
 }
+function toastOver(msg) {
+  const o = $("#toast-over"), r = $("#toast").getBoundingClientRect();
+  o.textContent = msg;
+  o.style.bottom = Math.round(window.innerHeight - r.top + 8) + "px";
+  o.style.setProperty("--under", Math.round(r.bottom + 8) + "px");
+  o.classList.toggle("asked", document.documentElement.classList.contains("kit-dlg-on"));
+  o.classList.add("show");
+  clearTimeout(toastOver._t);
+  toastOver._t = setTimeout(hideOver, TOAST_MS);
+}
+function hideOver() { clearTimeout(toastOver._t); $("#toast-over").classList.remove("show"); }
 function toastClose() {
   let from = null;
   return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
@@ -1056,6 +1087,8 @@ function errorPanel(title, text, retry, more) {
     el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }),
     retry ? el("button", { type: "button", class: "btn", id: m.retryId, onclick: () => retry(), text: tr("Try again") }) : null);
 }
+const tryHeld = (host) => { const a = document.activeElement; return !!a && !!host && host.contains(a) && !!a.closest(".err-panel"); };
+function tryBack(host) { const b = host && host.querySelector(".err-panel .btn"); if (b && document.activeElement === document.body) b.focus({ preventScroll: true }); }
 function sstore(key, val) {
   try {
     if (val === undefined) return sessionStorage.getItem(key);
@@ -1220,7 +1253,7 @@ function renderHeader() {
     el("span", { class: "tb-text", text: tr("made-up pieces in two made-up stores: nothing here touches real stock") }),
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
   const toggle = S.token && !closed ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
-    onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" }) : null;
+    onclick: () => setTraining(!S.training), text: tr("Training") }) : null;
   const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
@@ -1241,7 +1274,7 @@ async function setTraining(on) {
   const seq = ++modeSeq;
   if (typeof closePiece === "function") closePiece();
   closePanels();
-  hideToast();
+  hideToast(); hideOver();
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
   S.priceTimers = {};
@@ -1307,7 +1340,7 @@ function lockDown() {
   { const h = $("#screen-pieces"); if (h) h.innerHTML = ""; }
   closePanels();
   if (typeof closePiece === "function") closePiece();
-  hideToast(); $("#toast").textContent = "";
+  hideToast(); hideOver(); $("#toast").textContent = $("#toast-over").textContent = "";
   renderGate();
 }
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
@@ -1599,7 +1632,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, with marketing or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
@@ -2676,13 +2709,6 @@ function kitHeader(opts) {
     return head;
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const box = kitShellEl('span', 'kit-sw');
-    sw.forEach(n => { if (n) box.appendChild(n); });
-    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-    part(box, 'switches');
-  }
   if (o.person) {
     const who = kitShellEl('span', 'kit-staff', o.person);
     who.title = o.person;
@@ -2863,17 +2889,6 @@ function kitShellFill() {
     s.appendChild(list);
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const s = sec('switches', null);
-    s.classList.add('kit-p-sw');
-    sw.forEach(n => { if (n) s.appendChild(n); });
-    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
-      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
-    });
-    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-  }
-
   const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
   (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
     const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
@@ -2978,7 +2993,7 @@ function kitShellNews(lang) {
 function kitFoldCss(cls, px, extra) {
   if (typeof cls !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(cls)) throw new Error('kitFold: a class name is required');
   if (typeof px !== 'number' || !(px > 0)) throw new Error('kitFold: the limit in px is required (' + cls + ')');
-  const t = ':where(.v4) .tbl.' + cls, f = t + '.fields';
+  const t = '.tbl.' + cls, f = t + '.fields';
   return '@container kit-frame (max-width: ' + px + 'px) {\n' + [
     t + ' thead { display: none; }',
     t + ', ' + t + ' tbody, ' + t + ' tfoot { display: block; }',
@@ -2990,7 +3005,6 @@ function kitFoldCss(cls, px, extra) {
     t + ' td::before { content: attr(data-label); color: #5B6478; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }',
     t + ' td:empty { display: none; }',
     t + ' tfoot tr { background: #EEF1F7; border-bottom: 0; border-top: 2px solid #082966; }',
-    t + ' tfoot th[scope="row"] { font-weight: 700; }',
     t + ' td.nr { padding: 4px 8px; }',
     t + ' td.nr .w { display: inline; font-size: 13px; }',
     t + ' td.act { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; }',
@@ -3114,6 +3128,7 @@ function dropListAnswers() { listSeq++; }
 async function loadList(clamped) {
   const seq = ++listSeq, key = listKey(), tKey = totalsKey(), moved = stockMoves;
   S.listBusy = true;
+  if (S.listError) { S.listTry = { held: tryHeld($("#rows")) }; S.listError = null; drawResults(); }
   if (listOld()) { drawChips(); drawFilterFoot(); drawPagerCount(); drawTotals(S.list ? S.list.totals : []); }
   try {
     const r = await api(act("list"), { filters: listFilters() });
@@ -3126,14 +3141,17 @@ async function loadList(clamped) {
     }
     r.key = key; r.totalsKey = tKey;
     r.all = stockCount(r, moved === stockMoves);
-    S.list = r; S.listError = null;
+    S.list = r; S.listError = null; S.listTry = null;
   } catch (e) {
     if (seq !== listSeq) return;
     if (S.locked) { S.listBusy = false; return; }
     S.listError = e.message;
   }
   S.listBusy = false;
+  const held = S.listTry && S.listTry.held;
+  S.listTry = null;
   drawResults();
+  if (held) tryBack($("#rows"));
 }
 function listKey() { const f = listFilters(); delete f.page; delete f.sort; return JSON.stringify(f); }
 function totalsKey() { const f = listFilters(); delete f.page; delete f.sort; delete f.states; return JSON.stringify(f); }
@@ -3219,11 +3237,11 @@ function drawResults() {
   rows.innerHTML = "";
   const whole = (...kids) => rows.append(el("tr", { class: "empty" }, el("td", { colspan: String(listCols().length) }, ...kids)));
   if (S.listError) whole(errorPanel(tr("Could not load the list."), S.listError, () => loadList()));
-  else if (!L) whole(tr("Loading…"));
+  else if (!L || S.listTry) whole(tr("Loading…"));
   else if (L.rows.length) for (const p of L.rows) rows.append(pieceRow(p));
   else if (filtersOn()) {
     whole(el("p", { class: "h2", text: tr("No pieces match these filters.") }), el("p", { text: tr("Change the search or take a filter off.") }),
-      el("button", { type: "button", class: "btn", id: "rows-clear", onclick: clearFilters, text: tr("Clear all") }));
+      el("button", { type: "button", class: "btn", id: "rows-clear", onclick: clearFilters, text: tr("Clear filters") }));
   } else whole(el("p", { class: "h2", text: tr("No pieces here yet.") }));
   if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
   drawPager(L);
@@ -3265,7 +3283,7 @@ function pieceRow(p) {
     store === null ? null : el("td", { class: "c-store", text: store }),
     el("td", { class: "c-state" }, stateTag(p.state)),
     S.training ? el("td", { class: "c-since", text: fmtDate(p.state_since) }) : arrivedCell(p),
-    el("td", { class: "c-price r" }, priced ? [fmtUZS(p.price_uzs), el("span", { class: "unit", text: " " + tr("so'm") })] : el("span", { class: "noprice", text: tr("No price yet") })));
+    el("td", { class: "c-price r" }, priced ? [fmtUZS(p.price_uzs), el("span", { class: "unit", text: "\u00a0" + tr("so'm") })] : el("span", { class: "noprice", text: tr("No price yet") })));
 }
 
 function drawTotals(totals) {
@@ -3306,6 +3324,8 @@ function drawPager(L) {
   if (!box) return;
   box.innerHTML = "";
   const count = L ? Number(L.count) : 0;
+  box.hidden = !!L && !count;
+  if (box.hidden) return;
   const size = L ? Number(L.page_size) || 50 : 50;
   const pages = Math.max(1, Math.ceil(count / size));
   const page = Math.min(S.page, pages);
@@ -3324,14 +3344,16 @@ Object.assign(RU, {
   "Select all": "Выбрать все",
   "Apply": "Применить",
   "Clear filter": "Сбросить фильтр",
-  "Clear all": "Сбросить всё",
+  "Clear filters": "Сбросить фильтры",
   "Search the values": "Поиск по значениям",
-  "Loading the values…": "Загружаю значения…",
+  "Loading the values…": "Загружаем значения…",
   "Could not load the values.": "Не удалось загрузить значения.",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
   "Price from": "Цена от",
   "Price to": "Цена до",
+  "Price from, so'm": "Цена от, сум",
+  "Price to, so'm": "Цена до, сум",
   "Take off: {x}": "Снять: {x}",
   "{col}: {n} chosen": "{col}: выбрано {n}",
   "Show {n}": "Показать {n}",
@@ -3464,7 +3486,8 @@ function drawChips() {
           if (next) next.focus({ preventScroll: true });
         } }, listIcon("x"))));
     }
-    if (chips.length || narrowed) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear all") }));
+    const below = narrowed && L && !S.listError && !S.listTry && !L.rows.length;
+    if ((chips.length || narrowed) && !below) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear filters") }));
     if (L && !S.listError) {
       const n = Number(L.count);
       box.append(el("span", { class: "found-n", id: "found-n", text: listOld() ? "…" : narrowed && L.all >= n ? foundWord(n, L.all) : pl(n, "piece") }));
@@ -3631,19 +3654,19 @@ function drawFilterPanel() {
       ticks("brand", "Brand"),
       S.training ? ticks("store", "Store") : null,
       field("Category", categorySelect("fl-cat")),
-      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from"), priceField(field, "f-max", "price_max", "Price to")),
+      el("div", { class: "fl-pair" }, priceField(field, "f-min", "price_min", "Price from, so'm"), priceField(field, "f-max", "price_max", "Price to, so'm")),
       field("Sort by", sort)),
     el("div", { class: "fl-foot" },
-      el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered }),
-      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear all") })));
+      el("button", { type: "button", class: "btn", id: "fl-clear", onclick: clearFilters, text: tr("Clear filters") }),
+      el("button", { type: "button", class: "btn primary", id: "fl-show", onclick: showFiltered })));
   drawFilterFoot();
   const back = at && document.getElementById(at);
   if (back) back.focus({ preventScroll: true });
 }
 function priceField(field, id, key, label) {
   const fp = S.fp, typed = fp.typed;
-  const input = el("input", { type: "text", inputmode: "numeric", id, class: "price", autocomplete: "off", "aria-describedby": id + "-err",
-    value: key in typed ? typed[key] : S.filters[key] === null ? "" : fmtUZS(S.filters[key]) });
+  const input = figureBox({ id, class: "price", "aria-describedby": id + "-err" }, key in typed ? typed[key] : S.filters[key] === null ? "" : String(S.filters[key]),
+    (t) => { typed[key] = t; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
   const err = el("span", { class: "form-err", id: id + "-err", hidden: true, text: tr("Write a whole number.") });
   const apply = () => {
     clearTimeout(S.priceTimers[key]);
@@ -3655,14 +3678,13 @@ function priceField(field, id, key, label) {
     S.filters[key] = r.value;
     filtersChanged();
   };
-  input.addEventListener("input", () => { typed[key] = input.value; clearTimeout(S.priceTimers[key]); S.priceTimers[key] = setTimeout(apply, LIST_DEBOUNCE); });
   input.addEventListener("change", apply);
   return field(label, input, err);
 }
 function drawFilterFoot() {
   const b = $("#fl-show"), L = S.list;
   if (!b) return;
-  b.textContent = L && !S.listError && !listOld() ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
+  b.textContent = L && !S.listError && !S.listTry && !listOld() ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
   for (const r of document.querySelectorAll("#fl-state .fp-row")) {
     const t = L && (L.totals || []).find((x) => x.state === r.dataset.value);
     r.querySelector(".fp-n").textContent = L ? String(t ? t.pieces : 0) : "";
@@ -3715,7 +3737,7 @@ Object.assign(RU, {
   "Show all {n}": "Показать все {n}",
   "Show fewer": "Свернуть",
   "Till": "Касса",
-  "Training": "Учебный",
+  "Training": "Обучение",
   "Sale voided": "Продажа аннулирована",
   "Reserve {s}?": "Резервировать {s}?",
   "Lend {s} to marketing?": "Выдать {s} в маркетинг?",
@@ -4090,16 +4112,23 @@ function openForm(state) {
   const f = $("#pf-client") || $("#pf-store") || $("#pf-serial") || $("#pf-note") || $("#pf-submit");
   if (f && !touchDevice()) f.focus();
 }
-const pfField = (id, label, control, optional) => el("label", { class: "pf-field", for: id },
-  el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+const pfField = (id, label, control, optional, under) => {
+  const l = el("label", { class: under ? null : "pf-field", for: id }, el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+  return under ? el("div", { class: "pf-field" }, l, under) : l;
+};
+function dateField(id, label, value, keep, bad, optional) {
+  const words = el("p", { class: "small date-words", id: id + "-words", text: dayWords(value) });
+  const on = (ev) => { keep(ev); words.textContent = dayWords(ev.target.value); };
+  return pfField(id, label, el("input", { type: "date", id, value, "aria-invalid": bad ? "true" : null, "aria-describedby": id + "-words", oninput: on, onchange: on }), optional, words);
+}
+const dateRoom = () => el("p", { class: "small date-words", "aria-hidden": "true" });
 function holdFields(f, pre, st, withClient) {
   const keep = (key) => (ev) => { f.v[key] = ev.target.value; };
   return [
     withClient ? pfField(pre + "-client", "Client reference",
-      el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true) : null,
-    pfField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until",
-      el("input", { type: "date", id: pre + "-until", value: f.v.until, "aria-invalid": f.bad && f.bad.until ? "true" : null,
-        oninput: f.bad ? keepDate(f, "until") : keep("until"), onchange: f.bad ? keepDate(f, "until") : keep("until") }), true)];
+      el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true,
+      f.bad ? null : dateRoom()) : null,
+    dateField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until", f.v.until, f.bad ? keepDate(f, "until") : keep("until"), f.bad && f.bad.until, true)];
 }
 function formBlock(pc, p) {
   const f = pc.form, st = f.state;
@@ -4279,7 +4308,7 @@ async function submitForm() {
 
 Object.assign(RU, {
   "Editor mode": "Режим редактора",
-  "Editor mode — changes are recorded under your name": "Режим редактора — изменения записываются на ваше имя",
+  "Editor mode. Changes are recorded under your name.": "Режим редактора. Изменения записываются на ваше имя.",
   "Status": "Статус",
   "New status": "Новый статус",
   "Change status": "Изменить статус",
@@ -4325,7 +4354,7 @@ Object.assign(RU, {
   "Another piece already carries this serial.": "Этот серийный номер уже у другого изделия.",
 });
 
-const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price", shipment: "Shipment",
+const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price, so'm", shipment: "Shipment",
   shipped_on: "Shipped on", arrived_on: "Arrival date" };
 const ED_CHANGE = { serial: "Serial", barcode: "Barcode", size: "Size", price: "Price", shipment: "Shipment",
   shipped_on: "Shipped on", arrived_on: "Arrival date", colour: "Colour", design: "Design" };
@@ -4357,7 +4386,7 @@ function editorDirty() {
   return Object.keys(fx.v).some((k) => fx.v[k] !== fx.base[k] || fx.bad[k]) || !!fx.design || fx.colour !== fx.colour0;
 }
 function editorBand() {
-  return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode — changes are recorded under your name") });
+  return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode. Changes are recorded under your name.") });
 }
 
 const dateOf = (x) => (blank(x) ? "" : String(x).slice(0, 10));
@@ -4520,11 +4549,12 @@ async function submitEditState() {
 function fieldsBlock(pc, ed, p) {
   const fx = ed.fx, o = ed.opts;
   const sold = p.state === "sold";
-  const text = (k, extra) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
+  const text = (k, extra, under) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
     el("input", Object.assign({ type: "text", id: "pe-" + EDITOR_ID[k], maxlength: "200", autocomplete: "off", spellcheck: "false", value: fx.v[k],
-      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
-  const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
-    el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], "aria-invalid": fx.bad[k] ? "true" : null, oninput: keepDate(fx, k), onchange: keepDate(fx, k) }));
+      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)), false, under);
+  const date = (k) => dateField("pe-" + EDITOR_ID[k], ED_FIELD[k], fx.v[k], keepDate(fx, k), fx.bad[k]);
+  const arrival = !sold && !p.arrival_doc;
+  const price = pfField("pe-price", ED_FIELD.price_uzs, figureBox({ id: "pe-price", maxlength: "200" }, fx.v.price_uzs, (t) => { fx.v.price_uzs = figureBare(t); }));
   const wait = (!o && !ed.optsErr) || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
   const colours = fx.design ? (ed.dcols ? ed.dcols.list : []) : (o && o.colours) || [];
   const lead = fx.design ? (colours.length === 1 ? null : el("option", { value: "", text: tr("Choose the colour") }))
@@ -4540,16 +4570,16 @@ function fieldsBlock(pc, ed, p) {
     el("h2", { class: "h2", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
-    sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
-    pfField("pe-colour", "Colour", colour),
+    sold ? null : [price, text("shipment", null, dateRoom()), date("shipped_on"), arrival ? date("arrived_on") : null],
+    pfField("pe-colour", "Colour", colour, false, arrival ? dateRoom() : null),
     ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
       el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,
     sold ? null : el("div", { class: "pc-design" },
       el("span", { class: "lbl", text: tr("Move to another design") }),
       el("div", { class: "pc-design-find" },
-        el("input", { type: "search", id: "pe-design-q", maxlength: "80", autocomplete: "off", spellcheck: "false", value: ed.q, "aria-label": tr("Find a design"), placeholder: tr("Find a design"),
+        el("div", { class: "ctl-q" }, listIcon("search"), el("input", { type: "search", id: "pe-design-q", maxlength: "80", autocomplete: "off", spellcheck: "false", value: ed.q, "aria-label": tr("Find a design"), placeholder: tr("Find a design"),
           oninput: (ev) => { ed.q = ev.target.value; },
-          onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); searchDesigns(pc); } } }),
+          onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); searchDesigns(pc); } } })),
         el("button", { type: "button", class: "btn", id: "pe-design-go", disabled: ed.designsBusy ? true : null, onclick: () => searchDesigns(pc), text: tr("Search") })),
       ed.designs ? (designs.length
         ? el("select", { id: "pe-design", "aria-label": tr("Move to another design"), onchange: (ev) => chooseDesign(pc, ev.target.value) },
@@ -4666,7 +4696,7 @@ Object.assign(RU, {
   "Remove photo": "Удалить фото",
   "Keep photo": "Оставить фото",
   "Add photo": "Добавить фото",
-  "Uploading…": "Загрузка…",
+  "Uploading…": "Загружаем…",
   "Choose a photo.": "Выберите фотографию.",
   "Make this the main photo?": "Сделать это фото главным?",
   "Main photo": "Главное фото",
@@ -4964,7 +4994,7 @@ function fmtAmount(n) {
   const x = Number(n);
   if (isNaN(x)) return String(n);
   const [i, d] = (Math.round(x * 100) / 100).toString().split(".");
-  return i.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (d ? "." + d.padEnd(2, "0") : "");
+  return i.replace("-", "\u2212").replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0") + (d ? "." + d.padEnd(2, "0") : "");
 }
 const moneyOrTbd = (n) => (n === null || n === undefined || n === "" ? null : fmtMoney(n));
 
@@ -5040,13 +5070,13 @@ function originBody(o, cost) {
     out.push(el("section", { class: "frame pc-sec" },
       el("h2", { class: "h2" }, tr("Cost") + " ", el("span", { class: "tag " + (cost.match_quality === "exact" ? "info" : "done"), id: "pc-cost-quality", text: tr(q) })),
       el("dl", { class: "pc-facts", id: "pc-cost" },
-        moreFact("Invoice price", blank(cost.invoice_price) ? null : fmtAmount(cost.invoice_price) + (blank(cost.currency) ? "" : " " + cost.currency)),
+        moreFact("Invoice price", blank(cost.invoice_price) ? null : fmtAmount(cost.invoice_price) + (blank(cost.currency) ? "" : "\u00a0" + cost.currency)),
         moreFact("Invoice value", moneyOrTbd(cost.invoice_uzs)), moreFact("VAT paid at customs", moneyOrTbd(cost.customs_vat_uzs)),
         moreFact("Customs clearance", moneyOrTbd(cost.clearance_uzs)), moreFact("Assay", moneyOrTbd(cost.assay_uzs)),
         moreFact("Customs fee", moneyOrTbd(cost.customs_fee_uzs)), moreFact("Other costs", moneyOrTbd(cost.other_uzs)),
         moreFact("Landed cost", moneyOrTbd(cost.landed_uzs)), moreFact("Shelf price", moneyOrTbd(cost.shelf_price_uzs)),
         el("div", { class: "pc-fact" }, el("dt", { class: "lbl", text: tr("Price without VAT ({p}%)", { p: cost.vat_pct }) }), el("dd", { text: tbd(moneyOrTbd(cost.net_price_uzs)) })),
-        moreFact("Estimated margin", margin === null ? null : margin + (blank(cost.margin_pct) ? "" : " · " + cost.margin_pct + "%")))));
+        moreFact("Estimated margin", margin === null ? null : margin + (blank(cost.margin_pct) ? "" : " · " + String(cost.margin_pct).replace("-", "\u2212") + "%")))));
   }
   return out;
 }
@@ -5059,14 +5089,14 @@ Object.assign(RU, {
   "Still in transit": "Всё ещё в пути",
   "Not delivered": "Не поставлено",
   "Close this review?": "Закрыть проверку?",
-  "Confirm": "Подтвердить",
+  "Close the review": "Закрыть проверку",
   "Review closed.": "Проверка закрыта.",
   "No open reviews.": "Открытых проверок нет.",
   "Could not load the reviews.": "Не удалось загрузить проверки.",
   "Answer: {a}": "Ответ: {a}",
   "Things the stock check could not settle by itself.": "То, что сверка остатков не может решить сама.",
-  "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review.":
-    "То, что сверка остатков не может решить сама. Выберите ответ, при необходимости добавьте заметку и подтвердите закрытие проверки.",
+  "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then close the review.":
+    "То, что сверка остатков не может решить сама. Выберите ответ, при необходимости добавьте заметку и закройте проверку.",
 });
 
 const REVIEW_ANSWERS = {
@@ -5091,10 +5121,11 @@ function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null,
 const countReviews = () => { S.reviewCount = ((S.rv && S.rv.items) || []).length + sameOpen().length; setReviewTab(); };
 function setReviewTab() { setTabCount("review", "Review", S.reviewCount); }
 
-async function loadReviews() {
+async function loadReviews(opened) {
   if (S.locked) return;
   const rv = rvState();
-  const seq = ++rvSeq;
+  const seq = ++rvSeq, held = !!rv.err && tryHeld($("#rv-host"));
+  if (rv.err) { rv.err = null; drawReviews(); }
   try {
     const items = await api("reviews");
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
@@ -5107,16 +5138,18 @@ async function loadReviews() {
   } catch (e) {
     if (S.locked || S.rv !== rv || seq !== rvSeq) return;
     if (!rv.items) rv.err = e.message;
+    else if (opened && $("#rv-host")) toast(tr("Could not load the reviews.") + " " + e.message, true);
   }
   countReviews();
   drawReviews();
+  if (held) tryBack($("#rv-host"));
 }
 
 function renderReview(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
     el("div", { id: "rv-host" }), el("div", { id: "sd-host" })));
   drawReviews(); drawSame();
-  loadReviews(); loadSame();
+  loadReviews(true); loadSame(true);
 }
 
 function drawReviews() {
@@ -5138,7 +5171,7 @@ function drawReviews() {
   if (!rv.items) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
   if (!rv.items.length && sameOpen().length) return;
   if (!rv.items.length) { host.append(el("p", { class: "rv-empty", id: "rv-empty", text: tr("No open reviews.") })); return; }
-  host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then confirm to close the review."
+  host.append(el("p", { class: "rv-lede", text: tr(manage ? "Things the stock check could not settle by itself. Choose an answer, add a note if needed, then close the review."
     : "Things the stock check could not settle by itself.") }));
   const bodies = rv.items.map((r) => {
     const open = manage && rv.ans && rv.ans.id === r.review_id;
@@ -5200,7 +5233,7 @@ function answerForm(r, a) {
         el("textarea", { id: "rv-note", maxlength: "500", rows: "2", value: a.note, oninput: keep })),
       el("p", { class: "form-err rv-err", role: "alert", hidden: a.err ? null : true, text: a.err || "" }),
       el("div", { class: "pc-form-foot" },
-        el("button", { type: "submit", class: "btn primary", id: "rv-confirm", disabled: a.busy ? true : null, text: tr("Confirm") }),
+        el("button", { type: "submit", class: "btn primary", id: "rv-confirm", disabled: a.busy ? true : null, text: tr("Close the review") }),
         el("button", { type: "button", class: "btn", id: "rv-cancel", disabled: a.busy ? true : null,
           onclick: () => { const x = rvState().ans; rvState().ans = null; delete rvState().notes[x.id]; drawReviews(); focusAfter(x.id, x.resolution); }, text: tr("Cancel") })))));
 }
@@ -5239,7 +5272,7 @@ async function confirmAnswer() {
   const body = [kindWord(item.kind) + " · " + serialSaid(piece.serial), tr("Answer: {a}", { a: answerWord(a.resolution) })];
   if (note) body.push(note);
   a.confirming = true;
-  const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Confirm"), cancel: tr("Cancel"), lang: LANG });
+  const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Close the review"), cancel: tr("Cancel"), lang: LANG });
   a.confirming = false;
   if (!ok && !S.locked && S.rv === rv && rv.ans === a) { const n = $("#rv-note"); if (n && !touchDevice()) n.focus(); }
   if (!ok || S.locked || S.rv !== rv || rv.ans !== a) return;
@@ -5318,7 +5351,7 @@ const sameOpen = () => (S.sd && S.sd.open) || [];
 function sameTake(sd, doc) {
   Object.assign(sd, { open: doc.open || [], lately: doc.lately || [], base: doc.photo_base || "" });
 }
-async function loadSame() {
+async function loadSame(opened) {
   if (S.locked || !S.rights.manage) return;
   const sd = S.sd || (S.sd = { open: null, lately: [], base: "", busy: null, fault: null });
   const seq = ++sdSeq;
@@ -5326,7 +5359,10 @@ async function loadSame() {
     const doc = await api("designs");
     if (S.locked || S.sd !== sd || seq !== sdSeq) return;
     sameTake(sd, doc);
-  } catch (e) { return; }
+  } catch (e) {
+    if (opened && !S.locked && S.sd === sd && seq === sdSeq && sameOpen().length && $("#sd-host") && !errorUp()) toast(tr("Could not load the reviews.") + " " + e.message, true);
+    return;
+  }
   countReviews(); drawReviews(); drawSame();
 }
 function sameFace(d, base, label, count) {
@@ -5479,7 +5515,8 @@ async function loadDiffs(asked) {
   if (S.locked || !S.rights.manage || S.training) return;
   const df = dfState();
   if (asked === true) { df.asking = true; dfHold(df); }
-  const seq = ++dfSeq, filters = dfFilters(df);
+  const seq = ++dfSeq, filters = dfFilters(df), held = !!df.err && tryHeld($("#df-host"));
+  if (df.err) { df.err = null; drawDiffs(); }
   try {
     const data = await dfAsk(filters, df.page);
     if (S.locked || S.df !== df || seq !== dfSeq) return;
@@ -5492,11 +5529,13 @@ async function loadDiffs(asked) {
       df.filters = { brand: df.shown.brand || "", field: df.shown.field || "" };
       df.page = Number(df.data.page) || 1;
       if (df.asking) toast(e.message, true);
+      else if (asked === "opened" && $("#df-host")) toast(tr("Could not load the differences.") + " " + e.message, true);
     }
   }
   df.asking = false;
   setDiffTab();
   drawDiffs();
+  if (held) tryBack($("#df-host"));
 }
 async function dfTurn(page) {
   const df = S.df;
@@ -5514,7 +5553,7 @@ function renderDiffs(main) {
     el("h1", { class: "title", id: "df-title", tabindex: "-1", text: tr("Colibri differences") }),
     el("div", { id: "df-host" })));
   drawDiffs();
-  loadDiffs();
+  loadDiffs("opened");
 }
 
 function drawDiffs() {
@@ -6214,7 +6253,6 @@ kitFold("imp", 600);
 kitFold("imp-wait", 640);
 kitFold("imp-cols", 640);
 const importPieceName = (r) => [r.brand, r.article].filter((x) => !blank(x)).join(" · ") || "—";
-const importMoney = (n) => fmtMoney(n).replace(/ /g, "\u00a0");
 const importSerial = (r) => el("span", { class: "serial" }, blank(r.serial) ? tr("Serial") + ": —" : r.serial);
 Object.assign(RU, {
   "How to fill the file": "Как заполнить файл",
@@ -6571,7 +6609,7 @@ function importPreview(im) {
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
-    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: importMoney(r.order_price_uzs) }),
+    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: fmtMoney(r.order_price_uzs) }),
       blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
       r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
@@ -6581,8 +6619,8 @@ function importPreview(im) {
       r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
       r.new_design ? tr((r.design || {}).result === "joins" ? "The reference will be created in the Catalogue, marked new." : "The design will be created in the Catalogue, marked new.") : null, importDesignSay(r),
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null,
-      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: importMoney(r.price_uzs) })];
-    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old).replace(/ /g, "\u00a0"), b: importMoney(r.price.new) })] : [];
+      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: fmtMoney(r.price_uzs) })];
+    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old), b: fmtMoney(r.price.new) })] : [];
     if (r.status === "same") return [tr("Already on file.")].concat(warn);
     return (r.arrives ? [tr("Arrived: the piece moves to In stock.")] : []).concat(priced, [importChangeWords(r.changes)], warn);
   };

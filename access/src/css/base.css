@@ -10,9 +10,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .btn { min-width: var(--tap); }
-/* the quiet button under its older name */
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); }
 
 /* ---- the page: from the left edge, every block in a frame */
 main { padding: 16px 24px 96px; }
@@ -23,9 +20,10 @@ main { padding: 16px 24px 96px; }
 @media (max-width: 899px) { main { padding: 16px 16px 96px; } }
 @media (max-width: 599px) { main { padding-top: 12px; } }
 
-/* ---- the head of a screen (parts.js screenBox): the title with how old it is, at the right what chooses or adds */
+/* ---- the head of a screen (parts.js screenBox): the title with how old it is on one line, at the right what chooses or adds, or under
+   it where there is no room: the title is never squeezed for it */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
-.page-name { display: flex; flex: 1 1 140px; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
+.page-name { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
 .page-name .title { margin: 0; overflow-wrap: anywhere; }
 .page-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .page-tools .meta-bit { align-self: center; }
@@ -42,7 +40,6 @@ main { padding: 16px 24px 96px; }
 }
 .phead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .meta-bit { color: var(--slate); font: 13px/1.4 var(--sans); }
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .filter { display: flex; flex-direction: column; min-width: 180px; }
 @media (max-width: 599px) { .filter { flex: 1 1 100%; } }
 
@@ -59,22 +56,15 @@ main { padding: 16px 24px 96px; }
 .empty { padding: 48px 20px; text-align: center; }
 .frame.empty > .h2 { margin: 0; padding: 0; border: 0; }
 .loading { padding: 32px 20px; color: var(--slate); text-align: center; }
-.err-box, .unsure-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.err-box p, .unsure-box p { margin: 0; flex: 1 1 200px; }
+.unsure-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.unsure-box p { margin: 0; flex: 1 1 200px; }
 .unsure-box { padding: 12px 16px; background: var(--card); border: 1px solid var(--sky); color: var(--navy-deep); }
 .old-note { color: var(--slate); font: 13px/1.45 var(--sans); }
 .is-old { opacity: .55; }
 /* a box of no size that keeps an iPad's keyboard up while the page is drawn again (redraw.js) */
 .place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
 
-/* ---- a table too wide for its frame scrolls in its own box; on a phone its first column stays in place */
-.table-wrap { max-width: 100%; overflow-x: auto; overflow-wrap: normal; }
 .tbl tbody th { font: inherit; }
-@media (max-width: 599px) {
-  :where(.table-wrap) .tbl tbody tr { background: var(--white); }
-  .table-wrap .tbl :is(th, td):first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: anywhere; }
-  .table-wrap .tbl tbody :is(th, td):first-child { background: inherit; }
-}
 
 /* ---- a sheet over the page (parts.js modal) */
 .modal-scrim { position: fixed; }

@@ -6,7 +6,7 @@ const { mock, API, SESSION_KEY, check, setup, gates, handedOver, settled, noHScr
 
 const SAYS = {
   en: { line: "No connection. Check the Wi-Fi and try again.", slow: "The server did not answer. Try again.", fault: "Something went wrong on the server.", n: "Request failed (503)", again: "Try again" },
-  ru: { line: "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.", slow: "Сервер не ответил. Попробуйте ещё раз.", fault: "Ошибка на сервере.", n: "Ошибка запроса (503)", again: "Повторить" },
+  ru: { line: "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.", slow: "Сервер не ответил. Попробуйте ещё раз.", fault: "Ошибка на сервере.", n: "Запрос не выполнен (503)", again: "Повторить" },
 };
 const CORS = { "Access-Control-Allow-Origin": "*" }, FAULT = { status: 500, body: { error: SAYS.en.fault } };
 // What happens to the next calls of `ping`, one after another; none left: the stand-in answers. "abort": no line; "hang": no
@@ -33,7 +33,7 @@ const failed = (page) => page.waitForSelector("#start-err", { timeout: 5000 }).t
 const seen = (page) => page.evaluate((key) => {
   const box = document.querySelector("#start-err"), cs = box && getComputedStyle(box), app = document.querySelector("#app");
   return { words: box ? box.querySelector("p").textContent : null, again: box ? box.querySelector("button").textContent : null, role: box && box.getAttribute("role"),
-    frame: !!cs && ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs["border" + s + "Width"]) >= 1), title: document.querySelectorAll("#main h1").length,
+    frame: !!cs && cs.borderLeftWidth + cs.borderLeftColor === "2pxrgb(140, 47, 47)" && ["Top", "Right", "Bottom"].every((s) => parseFloat(cs["border" + s + "Width"]) === 0), title: document.querySelectorAll("#main h1").length,
     drawn: document.querySelectorAll(".kit-tab, #train-toggle, #train-band, #rows, .screen:not(#screen-start)").length, shut: app.inert || app.getAttribute("aria-hidden") === "true",
     kept: !!sessionStorage.getItem(key), token: !!S.token };
 }, SESSION_KEY);

@@ -34,7 +34,7 @@ const design = (page, id) => page.waitForFunction((x) => S.model && S.model.id =
 const seen = (page) => page.evaluate(() => {
   const box = document.querySelector("#start-err"), cs = box && getComputedStyle(box), app = document.querySelector("#app");
   return { words: box ? box.querySelector("p").textContent : null, again: box ? box.querySelector("button").textContent : null, role: box && box.getAttribute("role"),
-    frame: !!cs && ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs["border" + s + "Width"]) >= 1), title: document.querySelectorAll("#main h1").length,
+    frame: !!cs && cs.borderLeftWidth + cs.borderLeftColor === "2pxrgb(140, 47, 47)" && ["Top", "Right", "Bottom"].every((s) => parseFloat(cs["border" + s + "Width"]) === 0), title: document.querySelectorAll("#main h1").length,
     drawn: document.querySelectorAll("#main a, #main input, #main .card, .netbar, .hero").length, shut: app.classList.contains("gated") || app.inert || app.getAttribute("aria-hidden") === "true",
     data: !!(S.ref || S.list || S.model), kept: !!JSON.parse(localStorage.getItem("cat_session") || "null"), token: !!S.session, client: S.client };
 });

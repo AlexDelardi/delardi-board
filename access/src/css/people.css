@@ -11,6 +11,11 @@
 .who-frame > .phead { flex-wrap: nowrap; }
 .who-frame > .phead .count { color: var(--slate); }
 .who-frame .group-head { justify-content: space-between; margin-top: 16px; padding: 8px 12px; background: var(--mist); border-bottom: 0; color: var(--navy-deep); }
+/* the search: a magnifier before what is typed; a tap on it is a tap on the field */
+.find { position: relative; }
+.find input { width: 100%; padding-left: 40px; }
+.find span { position: absolute; top: calc(50% - 10px); left: 12px; height: 20px; color: var(--slate); pointer-events: none; }
+.find svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; }
 #people-none { margin: 16px 0 0; }
 
 /* a row: white over a rule; the chosen one is tinted, with a navy edge */
@@ -30,10 +35,16 @@
 .person-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .person:is(:hover, .is-chosen) .tag.info { background: var(--white); border-color: var(--mist); }
 /* whose rights these are, whose card this is: the name stays under the bar and the tabs while one scrolls (not in a low window) */
-.to-row { display: none; }
+.to-row, .to-row-sign { display: none; }
 @media (min-width: 720px) {
   .to-row { display: inline-flex; flex: none; visibility: hidden; margin: -10px auto -10px 0; white-space: nowrap; }
   .to-row.is-needed { visibility: visible; }
+}
+/* on the card a long name needs the room: the button is its sign alone there (the words are its label) */
+@media (min-width: 720px) and (max-width: 959px) {
+  .one .to-row { justify-content: center; width: var(--tap); padding: 0; font-size: 20px; text-decoration: none; }
+  .one .to-row-words { display: none; }
+  .one .to-row-sign { display: block; }
 }
 @media (min-height: 480px) {
   :is(#rights-host, .one) > .phead { position: sticky; z-index: 5; top: calc(var(--kit-pin-h, 8px) - 8px); margin-top: -12px; padding-top: 12px; background: var(--white); }

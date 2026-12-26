@@ -1,5 +1,5 @@
 /* The tickets of the month and the box that corrects one (tickets.js) */
-.tbl.tickets tr.off > * { color: var(--slate); }
+.tbl.tickets tr.off :is(td, th, .item) { color: var(--slate); }
 .tbl.tickets :is(td.r, th[scope="row"]) { white-space: nowrap; }
 .tbl.tickets .tag.info { background: var(--mist); border-color: var(--mist); }   /* seen on a tinted row too */
 .tbl.tickets .tk-no .tag { display: flex; width: max-content; margin-top: 4px; }

@@ -8,10 +8,10 @@ Object.assign(RU, {
   "Passcode looked up": "Просмотр кода доступа", "Administrator's passcode replaced": "Новый код администратора",
   "Signed in on a new device: {what}.": "Вход с нового устройства: {what}.", "Device forgotten: {what}.": "Устройство забыто: {what}.",
   "An old device was forgotten to make room for a new one: {what}.": "Старое устройство забыто, чтобы запомнить новое: {what}.",
-  "A new device was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство не запомнено: у этого человека их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
-  "A new device ({label}) was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство ({label}) не запомнено: у этого человека их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
+  "A new device was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство не запомнено: у этого сотрудника их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
+  "A new device ({label}) was not remembered: this person already has {count} remembered devices, all used by others too. Forget one in Devices.": "Новое устройство ({label}) не запомнено: у этого сотрудника их уже {count}, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства».",
   "{count} wrong passcodes on one remembered device (#{device}); that device is paused for 15 minutes.": "Неверных кодов с одного запомненного устройства (#{device}): {count}. Вход с него приостановлен на 15 минут.",
-  "{count} wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.": "Неверных кодов с устройств, появившихся у одного человека за 24 часа: {count}. Вход с них приостановлен на 15 минут.",
+  "{count} wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.": "Неверных кодов с устройств, появившихся у одного сотрудника за 24 часа: {count}. Вход с них приостановлен на 15 минут.",
   "{count} wrong passcodes from one address; that address is paused for 15 minutes.": "Неверных кодов с одного адреса: {count}. Вход с него приостановлен на 15 минут.",
   "{count} wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.": "Неверных кодов с неизвестных адресов: {count}. Вход с неизвестных адресов приостановлен на 15 минут.",
   "Passcode looked up: {whose}, by {who}.": "Просмотрен код доступа: {whose}. Кто смотрел: {who}.",
@@ -92,12 +92,23 @@ async function noticesOnFile(ids, kind) {
   if (among(found.rows).length < ids.length) throw new Error("not found");
   return among(found.rows);
 }
-// The service takes five hundred at once. One part that is refused stops the rest: what went before it is on file, the reading shows it.
+// What the service has answered is on file: read here at once, whatever becomes of the rest or of the reading after it.
+function nowRead(ids, changed) {
+  const d = S.notices.data, those = new Set(ids);
+  if (!d) return;
+  d.rows.forEach((n) => { if (those.has(n.id)) n.read = true; });
+  d.unread = Math.max(0, (d.unread || 0) - changed);
+}
+// The service takes five hundred at once. One part that is refused stops the rest: what went before it is on file.
 const READ_MAX = 500;
 async function sendRead(ids) {
   const token = S.token;
   let changed = 0;
-  for (let i = 0; i < ids.length && !gone(token); i += READ_MAX) changed += (await api("notices_read", { ids: ids.slice(i, i + READ_MAX) })).changed;
+  for (let i = 0; i < ids.length && !gone(token); i += READ_MAX) {
+    const part = ids.slice(i, i + READ_MAX), r = await api("notices_read", { ids: part });
+    changed += r.changed; changes++;               // a list asked for before this is asked for again (data.js)
+    if (!gone(token)) nowRead(part, r.changed);
+  }
   return { changed };
 }
 function readNotices(key, ids) {
@@ -105,8 +116,7 @@ function readNotices(key, ids) {
   const done = saveRun({ key: "read|" + key, kind: "notices", ids,
     send: () => sendRead(ids),
     stands: async () => (await noticesOnFile(ids, kind)).every((n) => n.read),
-    took: (r) => { const d = S.notices.data; if (d) { d.rows.forEach((n) => { if (ids.includes(n.id)) n.read = true; }); if (r) d.unread = Math.max(0, (d.unread || 0) - r.changed); }
-      if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },
+    took: (r) => { nowRead(ids, 0); if (!r) toast(savedSay(null, "")); renderAll(); if (r) load("notices", true); },
     failed: (e, why) => { toast(refused(tr("Notices"), why), true); renderAll(); load("notices", true); },
     unsure: renderAll });
   renderAll();

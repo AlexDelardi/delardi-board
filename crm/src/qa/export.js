@@ -143,6 +143,21 @@ module.exports = async (run, browser) => {
   });
 
   // ------------------------------------------------------- a viewer cannot
+  await run("export 5: no number while the list is not read", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
+    await settled(page);
+    const says = async (put) => {
+      await page.evaluate(put); await page.click('.toolbar [data-act="export"]'); await page.waitForSelector("#expwrap .expbox");
+      const n = await page.$$eval("#expwrap .exp-count", (ns) => ns.map((x) => x.textContent).join());
+      await page.keyboard.press("Escape"); await page.waitForSelector("#expwrap .expbox", { state: "detached" });
+      return n;
+    };
+    const read = await says(() => {}), failed = await says(() => { S.error = "Zz broken."; renderListHost(); }), waits = await says(() => { S.error = null; S.loading = true; renderListHost(); });
+    check("export: the number is the one of the list on screen; a list that failed or is on its way has none", read === "48 records will be downloaded" && failed === "" && waits === "", [read, failed, waits].join(" | "));
+    check("export: no number: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("export 3: a viewer cannot", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 }, { pass: "viewer" });
     await settled(page);

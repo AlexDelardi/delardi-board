@@ -105,7 +105,7 @@ async function main() {
       });
       check(tag + ": one row, 56 px high", Math.round(geo.h) === 56 && geo.inside, geo);
       check(tag + ": the page does not scroll sideways", geo.sw <= geo.cw, geo.sw + " > " + geo.cw);
-      const want = width <= 599 ? ["brand", "title", "burger"] : width <= 899 ? ["brand", "rule", "title", "switches", "lock", "burger"] : ["brand", "rule", "title", "switches", "person", "lock", "burger"];
+      const want = width <= 599 ? ["brand", "title", "burger"] : width <= 899 ? ["brand", "rule", "title", "lock", "burger"] : ["brand", "rule", "title", "person", "lock", "burger"];
       const got = await barParts(page);
       check(tag + ": the bar holds " + want.join(", "), JSON.stringify(got) === JSON.stringify(want), got);
       const name = width <= 599 ? (lang === "ru" ? "Показатели" : "Performance") : (lang === "ru" ? "Панель показателей" : "Performance Dashboard");
@@ -143,7 +143,7 @@ async function main() {
       });
       check(tag + ": opens from the right, 320 px or 86% of the width, full height", Math.abs(g.right - g.vw) < 1 && Math.abs(g.width - Math.min(320, 0.86 * g.vw)) < 1 && g.top === 0 && Math.abs(g.h - g.vh) < 1, g);
       check(tag + ": a navy panel over a 40% navy scrim, a modal dialog; the burger says it is open", g.bg === "rgb(0, 26, 74)" && g.scrim === "rgba(0, 26, 74, 0.4)" && g.role === "dialog" && g.modal === "true" && g.exp === "true", g);
-      const want = ["person", "tools", "sections"].concat(width <= 599 ? ["switches"] : []).concat(["lang", "news", "help", "lock"]);
+      const want = ["person", "tools", "sections", "switches", "lang", "news", "help", "lock"];
       const got = await menuParts(page);
       check(tag + ": holds the parts in order", JSON.stringify(got) === JSON.stringify(want), got);
       const f = await active(page);
@@ -159,7 +159,7 @@ async function main() {
       const secs = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu [data-part=sections] a")).map((n) => ({ text: n.textContent, cur: n.getAttribute("aria-current"), href: n.getAttribute("href") })));
       check(tag + ": the four sections, the current one marked", secs.length === 4 && secs[0].cur === "page" && secs.slice(1).every((s) => !s.cur) && secs[3].href === "#/plans", secs);
       const labels = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu .kit-p-lbl")).map((n) => ({ t: n.textContent, fs: getComputedStyle(n).fontSize, tt: getComputedStyle(n).textTransform })));
-      const L = lang === "ru" ? ["Инструменты", "Этот инструмент", "Язык"] : ["Tools", "This tool", "Language"];
+      const L = lang === "ru" ? ["Инструменты", "Этот инструмент", "Валюта", "Язык"] : ["Tools", "This tool", "Currency", "Language"];
       check(tag + ": section labels, small capitals", JSON.stringify(labels.map((l) => l.t)) === JSON.stringify(L) && labels.every((l) => l.fs === "12px" && l.tt === "uppercase"), labels);
       const words = await page.evaluate(() => ["news", "help", "lock"].map((k) => document.querySelector("#kit-menu [data-part=" + k + "]").textContent.trim()).concat([document.querySelector("#kit-menu [data-kit-key=close]").getAttribute("aria-label"), document.querySelector("#kit-menu .kit-p-who").textContent]));
       const W = lang === "ru" ? ["Что нового", "Помощь", "Заблокировать", "Закрыть меню", PERSON] : ["What's new", "Help", "Lock", "Close the menu", PERSON];
@@ -195,7 +195,7 @@ async function main() {
       check(tag + ": the close button closes it, focus on the burger", (await panels(page)) === 0 && a.burger, a);
       await ctx.close();
     }
-    // the switch is in the menu on a phone and works there
+    // the tool's own switch is in the menu and works there
     const { ctx, page } = await open(browser, "lang=en", { width: 390 });
     await burger(page).click();
     const sw = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu [data-part=switches] button")).map((b) => b.textContent + ":" + b.getAttribute("aria-pressed")).join());
@@ -276,7 +276,7 @@ async function main() {
     a = await active(page);
     check("redraw (iPad tap): a tap on the tool's switch redraws: one panel, still open, the switch changed", t1.n === 1 && t1.uzs === "true", t1);
     check("redraw (iPad tap): the panel keeps its scroll position", Math.abs(t1.top - t0) <= 1, { before: t0, after: t1.top });
-    check("redraw (iPad tap): focus is on the tapped control, not lost to the page", a && a.inMenu && a.key === "sw:1", a);
+    check("redraw (iPad tap): focus is on the tapped control, not lost to the page", a && a.inMenu && a.key === "msw:0:1", a);
     // the language buttons, tapped the same way
     await page.evaluate(() => document.activeElement.blur());
     await tap("#kit-menu [data-kit-key='lang:ru']");

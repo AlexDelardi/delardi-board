@@ -17,7 +17,6 @@
    for" line on the sheet is typed at the moment of printing and kept nowhere.
    ========================================================================= */
 Object.assign(RU, {
-  "Could not load this piece.": "Не удалось загрузить это изделие.",
   "Selection": "Подборка",
   "Your selection": "Ваша подборка",
   "{n} pieces": "Изделий: {n}",
@@ -30,7 +29,7 @@ Object.assign(RU, {
   "The selection is full ({n} pieces). Take one out first.": "Подборка заполнена ({n}). Сначала уберите одно изделие.",
   "The selection is empty.": "Подборка пуста.",
   "Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.":
-    "Отмечайте изделия на карточках или на странице модели — они соберутся здесь: показать рядом, поделиться в PDF, отправить сообщением.",
+    "Отмечайте изделия на карточках или на странице модели, они соберутся здесь: показать рядом, поделиться в PDF, отправить сообщением.",
   "Browse the catalogue": "Открыть каталог",
   "Total": "Итого",
   "Total, from": "Итого, от",
@@ -55,7 +54,6 @@ Object.assign(RU, {
   "Discount": "Скидка",
   "On all pieces, %": "На все изделия, %",
   "Discount on {t}, %": "Скидка на {t}, %",
-  "Discount {p}%": "Скидка {p}%",
   "With the discount": "Со скидкой",
   "With the discount, from": "Со скидкой, от",
   "Prices and the discount are indicative only and are confirmed at the boutique.": "Цены и скидка указаны ориентировочно и подтверждаются в бутике.",
@@ -71,7 +69,6 @@ Object.assign(RU, {
   "Sizes to order": "Размеры под заказ",
   "Items marked To order are made to order and are not in the boutique.": "Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике.",
   "This piece is no longer in the catalogue.": "Этого изделия больше нет в каталоге.",
-  "Watches & jewellery, Tashkent": "Часы и украшения, Ташкент",
   "{n} mm": "{n} мм",
 });
 const CART_KEY = "cat_cart";            // [{ m: model reference, v: colour reference or null }], nothing else
@@ -198,7 +195,7 @@ async function loadSelection(items) {
   await Promise.all(need.map(async (id) => {
     try { S.cartData[id] = { data: await call("model", { model_id: id }) }; }
     // a piece that is gone stays gone; anything else (no Wi-Fi, a server hiccup) may be tried again
-    catch (e) { S.cartData[id] = e.status === 404 ? { error: tr("This piece is no longer in the catalogue.") } : { error: e.message || tr("Could not load this piece."), again: true }; }
+    catch (e) { S.cartData[id] = e.status === 404 ? { error: { said: ["This piece is no longer in the catalogue."] } } : { error: e, again: true }; }
   }));
   if (parseHash().view === "selection") render();
 }
@@ -211,7 +208,7 @@ window.addEventListener("online", selRetry);
 function selLine(it) {
   const D = S.cartData[it.m];
   if (!D || D.loading) return { it, loading: true };
-  if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
+  if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: D && D.error ? whyText(D.error) : tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
   const v = colourShown(variants, it.v);
   const A = attrsFor(variants, v, m);
@@ -283,7 +280,7 @@ function selTotal(lines) {
 // The mark beside the reference on the sheet and in the message. Both go to the client, whoever makes them: a held piece
 // is "On request" there too, never the reason.
 const sheetMark = (L) => (L.state === "order" ? tr("To order") : ["in", "transit", "out"].includes(L.state) ? null : tr("On request"));
-const today = () => new Date().toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" });
+const today = () => fmtDate(new Date().toISOString());
 
 /* ---------------------------------------------------------------- the page */
 function renderSelection() {

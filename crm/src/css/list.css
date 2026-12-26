@@ -4,6 +4,8 @@
    page are in forms.css.
    ========================================================================= */
 #app > main > .scoreboard { margin-bottom: 8px; }
+.figures-old { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.45; color: var(--slate); }
+:is(.figures-old, .clear-all)[hidden], body.offline .card-old { display: none; }
 
 /* ---- one row: the search, Filters, the two actions; under it what is switched on */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px; padding: 8px 24px; background: var(--white); }
@@ -69,11 +71,9 @@
 .list-frame { padding: 0; }
 #list-host:focus { outline: none; }
 .loading-list { opacity: .45; transition: opacity .12s; }
-.list-frame :is(.empty, .err-box, .loading) { padding: 40px 20px; }
+.list-frame :is(.empty, .loading) { padding: 40px 20px; }
 .list-frame .empty p { font: 400 21px/1.3 var(--serif); color: var(--navy-deep); }
-.list-frame .err-box { margin: 20px; padding: 12px 20px; border-left: 2px solid var(--alert); text-align: left; }
-.list-frame .err-box .h2 { margin: 0 0 4px; }
-.list-frame .err-box p { color: var(--slate); }
+.list-frame .err-box { margin: 20px; }
 table.clients tbody tr { cursor: pointer; }
 table.clients tbody tr.sel { background: var(--mist); }
 table.clients tbody tr:focus-visible { outline-offset: -2px; }

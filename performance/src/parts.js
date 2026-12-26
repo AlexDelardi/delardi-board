@@ -41,11 +41,11 @@ function roundedNote(sums) {
   return off ? el("p", { class: "note rounded", text: tr("Rounded, so sums can differ by {n}.", { n: off }) }) : null;
 }
 // A line of words whose figures do not break, and keep their currency: "plan 1 300 000 000 so'm" goes over to the next line before the 1.
-const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d(?: (?:so'm|сум)(?![a-zа-яё]))?)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
+const figures = (text) => String(text).split(/([+−]?\$?\d[\d \u00a0]*\d(?:[ \u00a0](?:so'm|сум)(?![a-zа-яё]))?)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
 // The headline cards, side by side from 721 px. headCard: its label, the figure, a small line or several (words or nodes);
 // o.part draws a bar of that share (0 to 1) under them, o.wide on the first gives it more room. The figure stands on one line: its
 // width in the letters' own size (--w; a digit is half as wide as the letters are high) makes it smaller where the card is narrow.
-const figureWide = (text) => (/\d/.test(text) ? "--w:" + (text.replace(/[^\d+−$×%]/g, "").length * .52 + (text.match(/ /g) || []).length * .25 + (/ (so'm|сум)$/.test(text) ? 2.1 : 0)).toFixed(2) : null);
+const figureWide = (text) => (/\d/.test(text) ? "--w:" + (text.replace(/[^\d+−$×%]/g, "").length * .52 + (text.match(/[ \u00a0]/g) || []).length * .25 + (/[ \u00a0](so'm|сум)$/.test(text) ? 2.1 : 0)).toFixed(2) : null);
 const headCards = (cards) => el("div", { class: "heads" + (cards[0].classList.contains("wide") ? " wide-first" : "") }, cards);
 const headCard = (id, label, big, lines, o) => el("div", { class: "head-card" + (o && o.wide ? " wide" : ""), id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "keynum", style: figureWide(big) }, figures(big)),
   el("div", { class: "head-lines" }, [].concat(lines || []).filter(Boolean).map((t) => (typeof t === "string" ? el("span", { class: "small" }, figures(t)) : t))),
@@ -91,12 +91,12 @@ const loadingBox = (id, text) => el("p", { class: "loading", role: "status", "ar
    frame is `fold` px wide or narrower inside (ui/fold.js; more: extra rules for that state). Draw it in a frame.
    level: in a block the figures side by side stand on one line, whether their names take one line or two.
    paper: it fits a sheet of A4 upright as a table (css/print.css), so what is said of the blocks is for a screen only.
-   cols: [{ label, r, cls, sr }]: r a figure (right), sr a heading only read out. rows and foot: { cells, attrs } or a plain
+   cols: [{ label, r, cls, sr, head }]: r a figure (right), sr a heading only read out, head the label as the head writes it. rows and foot: { cells, attrs } or a plain
    list of cells; the first cell is the row's name. A cell: words, a node, a list of them, or { text, kids, cls, title }; empty ("" or
    null) it is left out of a block. */
 const foldKnown = {};
 function kitTable(o) {
-  const more = (o.level ? ":where(.v4) .tbl." + o.cls + " tr { align-items: end; }\n" : "") + (o.more || ""), mark = o.fold + more;
+  const more = (o.level ? ".tbl." + o.cls + " tr { align-items: end; }\n" : "") + (o.more || ""), mark = o.fold + more;
   if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, more); if (o.paper) document.getElementById("kit-fold-" + o.cls).media = "screen"; }
   const cell = (c, i) => {
     const plain = c !== null && typeof c === "object" && !(c instanceof Node) && !Array.isArray(c), x = plain ? c : { kids: c }, col = o.cols[i];
@@ -107,7 +107,7 @@ function kitTable(o) {
   const row = (r) => { const cells = Array.isArray(r) ? r : r.cells; return el("tr", (!Array.isArray(r) && r.attrs) || {}, cells.map(cell)); };
   return el("table", { class: "tbl " + o.cls + (o.paper ? " paper" : ""), id: o.id || null },
     o.caption ? el("caption", { class: "sr-only", text: o.caption }) : null,
-    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.label)))),
+    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.head || c.label)))),
     el("tbody", {}, o.rows.map(row)), o.foot ? el("tfoot", {}, row(o.foot)) : null);
 }
 

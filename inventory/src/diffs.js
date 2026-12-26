@@ -84,13 +84,14 @@ function dfHold(df) {
   for (const n of host.querySelectorAll(df.busy ? "button:not(.rv-piece), input, select" : "button:not(.rv-piece), input")) n.disabled = true;
 }
 
-// asked: a person chose a filter or a page, so a failure is said. The lines on screen and their ticks then stay, and the
+// asked: true, a person chose a filter or a page; "opened", the tab. A failure is then said. The lines on screen and their ticks then stay, and the
 // filters and the page number go back to theirs. An answer clears the ticks: they belong to the page they were made on.
 async function loadDiffs(asked) {
   if (S.locked || !S.rights.manage || S.training) return;
   const df = dfState();
   if (asked === true) { df.asking = true; dfHold(df); }
-  const seq = ++dfSeq, filters = dfFilters(df);
+  const seq = ++dfSeq, filters = dfFilters(df), held = !!df.err && tryHeld($("#df-host"));
+  if (df.err) { df.err = null; drawDiffs(); }                             // asked again after a failure: "Loading…"
   try {
     const data = await dfAsk(filters, df.page);
     if (S.locked || S.df !== df || seq !== dfSeq) return;
@@ -103,11 +104,13 @@ async function loadDiffs(asked) {
       df.filters = { brand: df.shown.brand || "", field: df.shown.field || "" };
       df.page = Number(df.data.page) || 1;
       if (df.asking) toast(e.message, true);
+      else if (asked === "opened" && $("#df-host")) toast(tr("Could not load the differences.") + " " + e.message, true);
     }
   }
   df.asking = false;
   setDiffTab();
   drawDiffs();
+  if (held) tryBack($("#df-host"));
 }
 // Another page: from its first line, the heading focused for the keyboard (the button that was pressed is drawn anew).
 async function dfTurn(page) {
@@ -126,7 +129,7 @@ function renderDiffs(main) {
     el("h1", { class: "title", id: "df-title", tabindex: "-1", text: tr("Colibri differences") }),
     el("div", { id: "df-host" })));
   drawDiffs();
-  loadDiffs();
+  loadDiffs("opened");
 }
 
 function drawDiffs() {

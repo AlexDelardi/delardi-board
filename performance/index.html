@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" translate="no" class="v4">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -17,10 +17,6 @@
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --sans: "Evolventa", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --tap: 44px; --radius: 0;
-  --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7;
-  --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
-  --line: #D3DCE9; --grid: #D3DCE9; --border: #D3DCE9;
-  --focus: #082966; --critical: #8C2F2F;
 }
 * { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -64,6 +60,7 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 }
 @media (max-width: 389px) { .kit-tabs { column-gap: 12px; } }
 
+:where(button) { font-family: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 700 15px/1.2 var(--sans); cursor: pointer; text-decoration: none; }
 .btn:hover { background: var(--card); }
 .btn.primary { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -74,6 +71,12 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .btn.danger:hover { background: var(--alert); color: var(--white); }
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--card); color: var(--slate); border-color: var(--mist); cursor: not-allowed; text-decoration: none; }
+.btn.subtle { background: transparent; border-color: transparent; color: var(--navy); font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.btn.subtle:is(.close, [class$="-x"]):hover { text-decoration: none; }
+.btn.subtle:is(:disabled, [aria-disabled="true"]) { color: var(--slate); }
+.btn:is(:disabled, [aria-disabled="true"]):hover { background: var(--card); color: var(--slate); border-color: var(--mist); }
+.btn.subtle:is(:disabled, [aria-disabled="true"]):hover { background: transparent; color: var(--slate); border-color: transparent; text-decoration: none; }
 
 input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--slate); font: 15px/1.5 var(--sans); }
 textarea { min-height: 96px; resize: vertical; }
@@ -88,13 +91,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .item { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
 .keynum { font: normal 32px/1.1 var(--serif); color: var(--navy-deep); font-variant-numeric: tabular-nums; }
 .small { font: 13px/1.45 var(--sans); color: var(--slate); }
-
-.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-.tbl thead th { padding: 12px; background: var(--card); color: var(--slate); text-align: left; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--mist); }
-.tbl tbody tr { height: 48px; }
-.tbl td { padding: 12px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
-.tbl th.r, .tbl td.r, .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-.tbl tbody tr:hover { background: var(--card); }
 
 .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .tag.act { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -134,7 +130,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
 .kit-bar .kit-staff { flex: 0 1 auto; }
 .kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
-.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -143,7 +138,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
-  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-rule, .kit-bar .kit-lock { display: none; }
   .kit-bar .kit-tool-full { display: none; }
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
@@ -168,8 +163,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
 .kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
 .kit-p-lang { display: flex; }
 .kit-p-lang .kit-hbtn { flex: 1 1 0; }
 .kit-p-rows { padding: 4px 16px; }
@@ -194,12 +187,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-.kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
-.kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
-.kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
-.kit-confirm .kit-dlg-actions .btn.primary:hover { background: #001A4A; border-color: #001A4A; }
-.kit-confirm .kit-dlg-actions .btn.danger { background: #FFFFFF; color: #8C2F2F; border-color: #8C2F2F; }
-.kit-confirm .kit-dlg-actions .btn.danger:hover { background: #8C2F2F; color: #FFFFFF; }
 @media (max-width: 720px) {
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
@@ -208,7 +195,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
 .kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
-.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
@@ -229,43 +215,52 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-secs { flex: none; color: #8FA8CC; font: 13px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kit-undo-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 16px; background: transparent; color: #FFFFFF; border: 1px solid #8FA8CC; font: 700 15px/1 var(--sans); cursor: pointer; }
 .kit-undo-btn:hover { background: #082966; }
-.kit-undo-btn:disabled { color: #8FA8CC; cursor: default; }
+.kit-undo-btn:disabled, .kit-undo-btn:disabled:hover { background: transparent; color: #8FA8CC; cursor: default; }
 .kit-undo :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
-
-:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
-:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
-:where(.v4) .frame .phead .h2 { margin: 0; }
-@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
-:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-:where(.v4) .tbl tbody tr { height: 48px; }
-:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
-:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
-:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
-:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
-:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
-:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
-:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
-:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
-:where(.v4) .tbl td.nr .w { display: none; }
-:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
-:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
-:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
-:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
-:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
-:where(.v4) .sums > div:last-child { border-bottom: 0; }
-:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
-:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+.frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+.frame > .h2:first-child, .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+.frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { .frame { padding: 12px; } }
+.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+.tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.tbl tbody tr { height: 48px; }
+.tbl tbody th[scope="row"], .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+.tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+.tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+.tbl tbody tr:hover { background: #D3DCE9; }
+.tbl tfoot th, .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+.tbl th.r, .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+.tbl-matrix tr > :first-child { border-left: 0; }
+.tbl td.nr, .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+.tbl td.nr .w { display: none; }
+.tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+.sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+.sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+.sums > div:last-child { border-bottom: 0; }
+.sums dt, .sums dd { margin: 0; }
+.sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+.sums > .main { color: #001A4A; font-weight: 700; }
 @media print {
-  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
-  :where(.v4) .kit-top { position: static; }
-  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
-  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+  :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  .kit-top { position: static; }
+  :is(.tbl tr, .sums) { break-inside: avoid; }
+  :is(.title, .h2, .phead) { break-after: avoid; }
+}
+
+.err-panel, .err-box, .start-err { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); color: var(--slate); border: 0; border-left: 2px solid var(--alert); font: 15px/1.5 var(--sans); text-align: left; }
+:is(.err-panel, .err-box, .start-err) :is(p, .h2) { max-width: 640px; margin: 0; overflow-wrap: anywhere; }
+:is(.err-panel, .err-box, .start-err) > :is(p, .h2):first-child, .start-err > div > p:first-child { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
+:is(.err-panel, .err-box, .start-err) > .btn { margin-top: 4px; }
+
+@media (max-width: 1376px) {
+  input, select, textarea, .kit-choice-sel { font-size: 16px; }
+  select, .kit-choice-sel { padding-left: 8px; }
 }
 
 html { -webkit-tap-highlight-color: transparent; }
@@ -351,8 +346,6 @@ main { padding: 24px 24px 64px; }
 .empty p { margin: 0 0 12px; }
 .empty > :last-child { margin-bottom: 0; }
 .loading { margin: 0; padding: 40px 20px; background: var(--card); border: 1px solid var(--mist); color: var(--slate); text-align: center; }
-.err-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.err-box p { margin: 0; }
 
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field .lbl { margin: 0; }
@@ -360,9 +353,6 @@ main { padding: 24px 24px 64px; }
 .form-err { margin: 8px 0; color: var(--alert); }
 fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
 .place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
-
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); }
 
 .modal { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .modal:focus { outline: none; }
@@ -487,7 +477,7 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
   .tbl.months .so-far { display: block; }
 }
 @container kit-frame (max-width: 420px) { .tbl:is(.months, .life, .left-out) td, .tbl:is(.months, .life, .left-out) :is(thead, tbody, tfoot) th { padding-right: 6px; padding-left: 6px; } }
-.tbl.tickets tr.off > * { color: var(--slate); }
+.tbl.tickets tr.off :is(td, th, .item) { color: var(--slate); }
 .tbl.tickets :is(td.r, th[scope="row"]) { white-space: nowrap; }
 .tbl.tickets .tag.info { background: var(--mist); border-color: var(--mist); }
 .tbl.tickets .tk-no .tag { display: flex; width: max-content; margin-top: 4px; }
@@ -503,7 +493,7 @@ fieldset.whole { min-width: 0; margin: 0; padding: 0; border: 0; }
 @media print, (min-width: 721px) and (max-width: 1060px) { #screen-year .head-card .lbl { display: flex; align-items: flex-end; min-height: 2.8em; } }
 .tbl.yr-months { font-size: 14px; }
 .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 8px; padding-right: 8px; }
-.tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; }
+.tbl.yr-months thead th { white-space: normal; letter-spacing: .04em; -webkit-hyphens: none; hyphens: none; }
 @container kit-frame (max-width: 1110px) { .tbl.yr-months { font-size: 13px; } .tbl.yr-months :is(th, td), .tbl.yr-months tbody th[scope="row"] { padding-left: 6px; padding-right: 6px; } .tbl.yr-months thead th { letter-spacing: .01em; } }
 .tbl.yr-months td { white-space: nowrap; }
 .tbl.yr-months tr.off :is(th, td) { color: var(--slate); }
@@ -670,6 +660,9 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 @container kit-frame (max-width: 540px) { .mgr-grid > .mgr-kind { grid-column: 1 / -1; } }
 @container kit-frame (min-width: 760px) { .mgr-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .mgr-grid .mgr-wide { grid-column: 1 / -1; }
+.mgr-under > * { display: block; }
+.mgr-day { color: var(--navy-deep); }
+.mgr-day:empty { display: none; }
 .mgr-num { text-align: right; font-variant-numeric: tabular-nums; }
 .mgr-how { margin-bottom: 0; }
 .mgr-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: end; margin-top: 12px; }
@@ -683,9 +676,9 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 .mgr-tick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; }
 .mgr-tick input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--navy); }
 .mgr-total-line { margin: 0 0 12px; color: var(--navy); }
-.mgr-total-line.off { color: var(--ink); font-weight: 700; }
+.mgr-total-line.off { color: var(--navy-deep); font-weight: 700; }
 .mgr-end > .mgr-acts:last-child { margin-bottom: 0; }
-#mgr-save-why { color: var(--ink); font-weight: 700; }
+#mgr-save-why { color: var(--navy-deep); font-weight: 700; }
 @media (min-width: 1024px) { .mgr-small { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-small > :only-child { grid-column: 1 / -1; } }
 @media (min-width: 1240px) { .mgr-lineset { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-lineset > :only-child { grid-column: 1 / -1; } }
 @media (max-width: 899px) { .mgr-cards, .mgr-small, .mgr-form, .mgr-lineset { gap: 16px; } }
@@ -695,9 +688,9 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 #my-screen .frame :is(h2.lbl, .my-big, .my-usd, .my-done) { margin: 0; }
 .my-as { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 0 0 24px; padding: 12px 16px 16px; background: var(--card); }
 .my-as .field { flex: 0 1 280px; }
-.my-preview { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--tap); margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.my-preview { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--tap); margin: 0; color: var(--navy-deep); overflow-wrap: anywhere; }
 .my-hero h2.lbl { color: var(--navy); }
-.my-big { padding: 4px 0 2px; font: 400 clamp(34px, 9.6vw, 48px)/1.15 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
+.my-big { padding: 4px 0 2px; font: 400 clamp(34px, 9.6vw, 48px)/1.15 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
 .my-unit { font-size: 22px; }
 .my-usd { color: var(--slate); }
 .my-bar { height: 12px; margin: 16px 0 8px; background: var(--mist); }
@@ -763,6 +756,7 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.paper { font-size: 12px; line-height: 1.35; }
   .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"]) { padding: 5px 4px; font-size: inherit; }
   .tbl.paper thead th { padding: 5px 4px; font-size: 11px; letter-spacing: 0; text-transform: none; white-space: normal; }
+  .tbl.paper .item { font-size: 13px; line-height: 1.25; }
   .tbl.paper :is(.small, .so-far) { font-size: 11px; line-height: 1.3; }
   .tbl:is(.in-split-text, .every).paper :is(td, tbody th[scope="row"], thead th) { padding-left: 8px; padding-right: 8px; }
   .tbl.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 12px; }
@@ -776,7 +770,13 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.br-table.paper thead th:first-child { min-width: 0; }
   .tbl.inc-sellers.paper td.r { white-space: nowrap; }
   .tbl.inc-sellers.paper td.words { white-space: normal; }
-  .tbl.yr-months.paper tfoot td { white-space: normal; }
+  .tbl:is(.yr-months, .br-table, .inc-sellers).paper td.r { word-spacing: -.06em; }
+  .tbl:is(.yr-months, .br-table).paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }
+  .tbl:is(.yr-months, .br-table).paper thead th:not(:first-child) { border-left-color: var(--sky); }
+  .tbl.yr-months.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 4px; }
+  .tbl.yr-months.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):last-child { padding-right: 4px; }
+  .tbl.yr-months.paper thead th { -webkit-hyphens: manual; hyphens: manual; }
+  .tbl.yr-months.paper thead th:is(:first-child, :nth-child(10)) { width: 1px; }
   .tbl.yr-months th a { display: inline; }
   .tbl.paper .tag { padding: 1px 4px; letter-spacing: 0; }
   .tbl.tickets :is(th, td):last-child:is(.act, :has(.sr-only)) { display: none; }
@@ -813,17 +813,18 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   "so'm": "сум", "US dollars": "Доллары США",
   "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть",
   "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
-  "Loading the month…": "Загружаю месяц…",
-  "Try again": "Повторить", "Loading…": "Загрузка…",
+  "Loading the month…": "Загружаем месяц…",
+  "Try again": "Повторить", "Loading…": "Загружаем…",
+  "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "There are no sales on file yet.": "Продаж в базе пока нет.",
-  "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…",
+  "Figures at {t}": "Данные на {t}", "Refresh": "Обновить", "Refreshing…": "Обновляем…",
   "The figures below are from {t}.": "Цифры ниже получены в {t}.",
-  "Still saving…": "Ещё сохраняю…",
+  "Still saving…": "Ещё сохраняем…",
 };
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
@@ -913,12 +914,15 @@ function el(tag, attrs, ...kids) {
   kids.forEach(add);
   return n;
 }
+const NBSP = "\u00a0";
 function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
   const x = Math.round(Number(n));
-  return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return (x < 0 ? "−" : "") + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
 }
+const soms = (n) => (num(n) === null ? "—" : fmtUZS(n) + NBSP + tr("so'm"));
+const boxUZS = (n) => (num(n) === null ? "" : fmtUZS(n).replace(/\u00a0/g, " "));
 const wholeOf = (x) => (x < 0 ? -Math.round(-x) || 0 : Math.round(x));
 function inCur(n) { return wholeOf(CUR === "usd" ? Number(n) / USD_RATE : Number(n)); }
 function fmtAmt(n) {
@@ -929,11 +933,11 @@ const curUnit = () => (CUR === "usd" ? "$" : tr("so'm"));
 function fmtMoney(n) {
   const s = fmtAmt(n);
   if (s === "—") return s;
-  return CUR === "usd" ? (s.startsWith("−") ? "−$" + s.slice(1) : "$" + s) : s + " " + tr("so'm");
+  return CUR === "usd" ? (s.startsWith("−") ? "−$" + s.slice(1) : "$" + s) : s + NBSP + tr("so'm");
 }
 function fmtOther(n) {
   if (n === null || n === undefined || n === "" || isNaN(Number(n))) return "—";
-  return CUR === "usd" ? fmtUZS(n) + " " + tr("so'm") : fmtUSD(n);
+  return CUR === "usd" ? soms(n) : fmtUSD(n);
 }
 function readAmount(s) {
   const t = String(s === null || s === undefined ? "" : s).trim();
@@ -969,6 +973,11 @@ function fmtTime(iso) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+const fmtWhen = (iso) => fmtDate(iso) + ", " + fmtTime(iso);
+function dayWords(s) {
+  if (!/^20\d\d-\d\d-\d\d$/.test(s || "")) return "";
+  return tr(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s + "T00:00:00Z").getUTCDay()]) + ", " + fmtDate(s);
 }
 function sstore(key, val) {
   try {
@@ -1054,6 +1063,7 @@ function addMonths(m, n) {
   return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0");
 }
 const num = (v) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
+const planOf = (v) => num(v) || null;
 const fixed = (n, digits) => n.toFixed(digits).replace(/^-(?=[0.]*$)/, "").replace("-", "−").replace(".", LANG === "ru" ? "," : ".");
 function fmtPct(v, digits) {
   const n = num(v);
@@ -1082,7 +1092,7 @@ function fmtChange(cur, ref) {
 }
 const signedRaw = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtUZS(Math.abs(n));
 const signed = (n) => signedRaw(inCur(n));
-const signedMoney = (n) => { const x = inCur(n); return CUR === "usd" ? (x > 0 ? "+$" : x < 0 ? "−$" : "$") + fmtUZS(Math.abs(x)) : signedRaw(x) + " " + tr("so'm"); };
+const signedMoney = (n) => { const x = inCur(n); return CUR === "usd" ? (x > 0 ? "+$" : x < 0 ? "−$" : "$") + fmtUZS(Math.abs(x)) : signedRaw(x) + NBSP + tr("so'm"); };
 
 const MONEY_TABS = ["month", "year", "brands", "incentive"];
 const curButtons = () => [["uzs", tr("so'm"), "so'm"], ["usd", "$", "US dollars"]].map(([c, text, name]) =>
@@ -1404,7 +1414,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, with marketing or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
@@ -2481,13 +2491,6 @@ function kitHeader(opts) {
     return head;
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const box = kitShellEl('span', 'kit-sw');
-    sw.forEach(n => { if (n) box.appendChild(n); });
-    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-    part(box, 'switches');
-  }
   if (o.person) {
     const who = kitShellEl('span', 'kit-staff', o.person);
     who.title = o.person;
@@ -2668,17 +2671,6 @@ function kitShellFill() {
     s.appendChild(list);
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const s = sec('switches', null);
-    s.classList.add('kit-p-sw');
-    sw.forEach(n => { if (n) s.appendChild(n); });
-    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
-      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
-    });
-    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-  }
-
   const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
   (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
     const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
@@ -2783,7 +2775,7 @@ function kitShellNews(lang) {
 function kitFoldCss(cls, px, extra) {
   if (typeof cls !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(cls)) throw new Error('kitFold: a class name is required');
   if (typeof px !== 'number' || !(px > 0)) throw new Error('kitFold: the limit in px is required (' + cls + ')');
-  const t = ':where(.v4) .tbl.' + cls, f = t + '.fields';
+  const t = '.tbl.' + cls, f = t + '.fields';
   return '@container kit-frame (max-width: ' + px + 'px) {\n' + [
     t + ' thead { display: none; }',
     t + ', ' + t + ' tbody, ' + t + ' tfoot { display: block; }',
@@ -2795,7 +2787,6 @@ function kitFoldCss(cls, px, extra) {
     t + ' td::before { content: attr(data-label); color: #5B6478; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }',
     t + ' td:empty { display: none; }',
     t + ' tfoot tr { background: #EEF1F7; border-bottom: 0; border-top: 2px solid #082966; }',
-    t + ' tfoot th[scope="row"] { font-weight: 700; }',
     t + ' td.nr { padding: 4px 8px; }',
     t + ' td.nr .w { display: inline; font-size: 13px; }',
     t + ' td.act { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; }',
@@ -3042,7 +3033,7 @@ function monthPending(sec) {
 }
 
 Object.assign(RU, {
-  "Checking…": "Проверяю…", "Nothing was saved.": "Ничего не сохранено.",
+  "Checking…": "Проверяем…", "Nothing was saved.": "Ничего не сохранено.",
   "This is already on file. Nothing was sent.": "Это уже сохранено. Ничего не отправлено.",
   "This month was saved meanwhile by {who}, {when}.": "Пока форма была открыта, этот месяц уже сохранили: {who}, {when}.", "Other figures were saved here meanwhile.": "Пока форма была открыта, здесь уже сохранили другие значения.",
   "Another value was saved for this. If you save, yours replaces it:": "Для этой строки сохранили другое значение. Если сохранить, ваше его заменит:",
@@ -3156,7 +3147,7 @@ function keptMark(kept, key, mine, was, now, held) {
   else if (now !== was && !kept.has(key)) kept.set(key, { held, by: was });
   if (kept.has(key) && kept.get(key).by === now) kept.delete(key);
 }
-const savedBy = (i) => (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Other figures were saved here meanwhile."));
+const savedBy = (i) => (i && i.updated_by ? tr("This month was saved meanwhile by {who}, {when}.", { who: i.updated_by, when: fmtWhen(i.updated_at) }) : tr("Other figures were saved here meanwhile."));
 const sinceLine = (text) => el("p", { class: "kit-calm" }, figures(text));
 function sinceBox(rows, i, more) {
   const parts = [rows.length ? [tr(rows.length > 1 ? "Other values were saved for these. If you save, yours replace them:" : "Another value was saved for this. If you save, yours replaces it:"), rows] : null, more ? [more.text, more.rows] : null].filter(Boolean);
@@ -3386,8 +3377,8 @@ function roundedNote(sums) {
   const off = Math.max(0, ...sums.filter(([parts, total]) => parts.concat(total).every((v) => num(v) !== null)).map(([parts, total]) => Math.abs(parts.reduce((a, v) => a + inCur(v), 0) - inCur(total))));
   return off ? el("p", { class: "note rounded", text: tr("Rounded, so sums can differ by {n}.", { n: off }) }) : null;
 }
-const figures = (text) => String(text).split(/([+−]?\$?\d[\d ]*\d(?: (?:so'm|сум)(?![a-zа-яё]))?)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
-const figureWide = (text) => (/\d/.test(text) ? "--w:" + (text.replace(/[^\d+−$×%]/g, "").length * .52 + (text.match(/ /g) || []).length * .25 + (/ (so'm|сум)$/.test(text) ? 2.1 : 0)).toFixed(2) : null);
+const figures = (text) => String(text).split(/([+−]?\$?\d[\d \u00a0]*\d(?:[ \u00a0](?:so'm|сум)(?![a-zа-яё]))?)/).map((t, i) => (t === "" ? null : i % 2 ? el("span", { class: "nb", text: t }) : t));
+const figureWide = (text) => (/\d/.test(text) ? "--w:" + (text.replace(/[^\d+−$×%]/g, "").length * .52 + (text.match(/[ \u00a0]/g) || []).length * .25 + (/[ \u00a0](so'm|сум)$/.test(text) ? 2.1 : 0)).toFixed(2) : null);
 const headCards = (cards) => el("div", { class: "heads" + (cards[0].classList.contains("wide") ? " wide-first" : "") }, cards);
 const headCard = (id, label, big, lines, o) => el("div", { class: "head-card" + (o && o.wide ? " wide" : ""), id }, el("span", { class: "lbl", text: tr(label) }), el("strong", { class: "keynum", style: figureWide(big) }, figures(big)),
   el("div", { class: "head-lines" }, [].concat(lines || []).filter(Boolean).map((t) => (typeof t === "string" ? el("span", { class: "small" }, figures(t)) : t))),
@@ -3421,7 +3412,7 @@ const loadingBox = (id, text) => el("p", { class: "loading", role: "status", "ar
 
 const foldKnown = {};
 function kitTable(o) {
-  const more = (o.level ? ":where(.v4) .tbl." + o.cls + " tr { align-items: end; }\n" : "") + (o.more || ""), mark = o.fold + more;
+  const more = (o.level ? ".tbl." + o.cls + " tr { align-items: end; }\n" : "") + (o.more || ""), mark = o.fold + more;
   if (o.fold && foldKnown[o.cls] !== mark) { foldKnown[o.cls] = mark; kitFold(o.cls, o.fold, more); if (o.paper) document.getElementById("kit-fold-" + o.cls).media = "screen"; }
   const cell = (c, i) => {
     const plain = c !== null && typeof c === "object" && !(c instanceof Node) && !Array.isArray(c), x = plain ? c : { kids: c }, col = o.cols[i];
@@ -3432,7 +3423,7 @@ function kitTable(o) {
   const row = (r) => { const cells = Array.isArray(r) ? r : r.cells; return el("tr", (!Array.isArray(r) && r.attrs) || {}, cells.map(cell)); };
   return el("table", { class: "tbl " + o.cls + (o.paper ? " paper" : ""), id: o.id || null },
     o.caption ? el("caption", { class: "sr-only", text: o.caption }) : null,
-    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.label)))),
+    el("thead", {}, el("tr", {}, o.cols.map((c) => el("th", { scope: "col", class: [c.r ? "r" : "", c.cls || ""].filter(Boolean).join(" ") || null }, c.sr ? el("span", { class: "sr-only", text: c.label }) : c.head || c.label)))),
     el("tbody", {}, o.rows.map(row)), o.foot ? el("tfoot", {}, row(o.foot)) : null);
 }
 
@@ -3691,7 +3682,7 @@ Object.assign(RU, {
   "Average ticket": "Средний чек", "Average ticket (NSPT)": "Средний чек (NSPT)", "Average item": "Средняя цена изделия", "Tickets with 2+ items": "Чеки с 2+ изделиями",
   "Large tickets": "Крупные чеки", "Large tickets, value": "Крупные чеки, сумма", "Base book, tickets": "Базовые чеки", "Base book, average": "Базовые чеки, средний",
   "Clients": "Клиенты", "Visits": "Визиты", "of which by appointment": "из них по записи", "Conversion": "Конверсия",
-  "A large ticket is {v} or more (USD 10 000 at {fx}).": "Крупный чек: от {v} (10 000 USD по курсу {fx}).",
+  "A large ticket is {v} or more ({usd} at {fx}).": "Крупный чек: от {v} ({usd} по курсу {fx}).",
   "Clients by lifecycle": "Клиенты по статусу",
   "New": "Новые", "Returning": "Постоянные", "Recaptured": "Возвращённые", "No record": "Без карточки", "Refunds": "Возвраты", "Other receipts": "Прочие чеки",
   "Value": "Сумма", "Share": "Доля", "Total": "Итого",
@@ -3780,7 +3771,7 @@ function renderMonth(main) {
       num(ly.atv) === null ? null : tr("last year {v}", { v: money(ly.atv) }), num(c.atv) === null ? null : fmtOther(c.atv)])]));
 
   const trend = d.trend.map((t) => { const key = String(t.month).slice(0, 7), on = key >= S.span.first || !!num(t.net) || !!num(t.tickets);
-    return Object.assign({}, t, { key, label: monthName(key, true), running: monthState(key) === "running" }, on ? null : { net: null, tickets: null, atv: null, upt: null, discount_pct: null, conversion: null }); });
+    return Object.assign({}, t, { key, label: monthName(key, true), running: monthState(key) === "running", plan: planOf(t.plan) }, on ? null : { net: null, tickets: null, atv: null, upt: null, discount_pct: null, conversion: null }); });
   sec.append(barChart({ id: "trend-chart", title: tr("Net sales by month"), sub: (a, b) => monthName(a.key, true) + " – " + monthName(b.key, true), money: true,
     main: tr("Net sales"), plan: trend.some((t) => num(t.plan) !== null) ? tr("Plan") : null, open: trend.some((t) => t.running) ? tr("{m} so far", { m: monthName(thisMonth()).split(" ")[0] }) : null,
     most: 12, left: (n, all) => tr("Showing the last {n} of {all} months. Every month is in the table below.", { n, all }),
@@ -3792,7 +3783,7 @@ function renderMonth(main) {
   const ytd = [moKpi("kpi-ytd", d.ytd, d.ytd_ly, wasThere, ["This year", "Last year"], ytdNone), roundedNote(moKpiSums(d.ytd, d.ytd_ly, wasThere, ytdNone))], later = (id, title, kids, own) => frame(null, null, folded(id, el("span", { class: "h2", text: tr(title) }), kids), "later", own);
   sec.append(pair(
     frame(tr("Key figures"), asLastYear, [moKpi("kpi", c, ly, wasThere, ["This month", "Last year"], none, d.funnel), roundedNote(moKpiSums(c, ly, wasThere, none)),
-      el("p", { class: "note" }, figures(tr("A large ticket is {v} or more (USD 10 000 at {fx}).", { v: fmtUZS(d.large_from_uzs) + " " + tr("so'm"), fx: fmtUZS(d.fx) })
+      el("p", { class: "note" }, figures(tr("A large ticket is {v} or more ({usd} at {fx}).", { v: soms(d.large_from_uzs), usd: "$" + fmtUZS(10000), fx: fmtUZS(d.fx) })
         + (visits !== null ? " " + tr("Visits") + ": " + tr("of which by appointment") + " " + visits + "." : "")))], null, "mo-kpi"),
     frame(tr("Month by month"), tr("Net sales") + " · " + unitWords(), moMonths(back), null, "mo-months"), true),
   isPhone() ? later("mo-ytd-all", "Year to date", [el("p", { class: "note", text: ytdWords }), ...ytd], "mo-ytd") : frame(tr("Year to date"), ytdWords, ytd, null, "mo-ytd"),
@@ -3830,7 +3821,7 @@ Object.assign(RU, {
   "Correct ticket {n}": "Исправить чек {n}",
   "As the rules say": "По правилам",
   "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
-  "Client reference (leave empty for the ticket's own)": "Код клиента (пусто, если как в чеке)",
+  "Client reference (leave empty for the ticket's own)": "Номер клиента (пусто, если как в чеке)",
   "The client's number in the CRM, for example DLD-0123. It stands beside the name in the client list.": "Номер клиента в CRM, например DLD-0123. Он указан рядом с именем в списке клиентов.",
   "Why": "Причина",
   "Save counts this ticket by the rules again. The reason goes with the correction.": "«Сохранить» снова учтёт этот чек по правилам. Причина уйдёт вместе с исправлением.",
@@ -3853,7 +3844,7 @@ function ticketsFrame(d) {
     return { attrs: { "data-id": t.ticket_id, class: t.basis === "retail" ? null : "off" }, cells: [
       fmtDate(t.sold_at),
       { cls: "tk-no", kids: [t.ticket_no, " ", t.large ? chip(tr("large"), "info") : null, num(t.net) < 0 ? chip(tr("refund"), "line") : null] },
-      { cls: "tk-client", text: blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : t.client },
+      { cls: "tk-client", kids: blank(t.client) ? (blank(t.client_id) ? "—" : t.client_id) : el("span", { class: "item", text: t.client }) },
       { cls: "tk-seller", text: blank(t.seller) ? "—" : t.seller },
       { cls: "tk-basis", kids: [chip(basisWord(t.basis), t.basis === "retail" ? "act" : "done"), " ", why ? el("span", { class: "small mark-note", text: why }) : null] },
       { cls: "tk-life" + (t.lifecycle ? "" : " none"), kids: t.lifecycle ? [lifeOne(t.lifecycle), " ", num(t.days_since) !== null ? el("span", { class: "small tk-since", text: tr("after {d}", { d: pl(num(t.days_since), "day") }) }) : null] : "—" },
@@ -3944,6 +3935,7 @@ function monthsWords(list) {
   list.forEach((m) => { const r = runs[runs.length - 1]; if (r && addMonths(r[1], 1) === m) r[1] = m; else runs.push([m, m]); });
   return runs.map(([a, b]) => (a === b ? monthLow(a) : tr("{a} to {b}", { a: monthLow(a), b: monthLow(b) }))).join(", ");
 }
+const PARTED = { "Conversion": "Conver\u00adsion", "Конверсия": "Конвер\u00adсия", "Изменение": "Изме\u00adнение" };
 const noPlanWords = (list) => tr(list.length > 1 ? "{m} have no plan" : "{m} has no plan", { m: monthsWords(list) });
 function valuesUnder(chart, id, table) { chart.append(folded(id + "-values", tr("Show the values"), table)); return chart; }
 
@@ -3953,11 +3945,12 @@ function yearFigures(d) {
   const months = d.months.map((m) => {
     const key = String(m.month).slice(0, 7), state = monthState(key), begun = state !== "ahead" || !!num(m.net) || !!num(m.tickets), has = begun && onFile(key, m.net, m.tickets), had = onFile(addMonths(key, -12), m.ly_net, m.ly_tickets), v = (x) => (has ? num(x) : null);
     return { key, state, begun, inside: begun && (over || none || m.in_period), net: has ? num(m.net) || 0 : null, tickets: has ? num(m.tickets) || 0 : null, atv: v(m.atv), upt: v(m.upt), discount: v(m.discount_pct),
-      large: has ? num(m.large_net) || 0 : null, conversion: v(m.conversion), plan: num(m.plan), lyNet: had ? num(m.ly_net) || 0 : null, lyTickets: had ? num(m.ly_tickets) || 0 : null, lyAtv: had ? num(m.ly_atv) : null };
+      large: has ? num(m.large_net) || 0 : null, conversion: v(m.conversion), plan: planOf(m.plan), lyNet: had ? num(m.ly_net) || 0 : null, lyTickets: had ? num(m.ly_tickets) || 0 : null, lyAtv: had ? num(m.ly_atv) : null };
   });
   const some = months.filter((m) => m.inside), inside = some.length ? some : months.slice(0, 1), add = (k) => inside.reduce((s, m) => s + (m[k] || 0), 0);
   return { over, none, months, inside, end: inside[inside.length - 1].key, running: inside.find((m) => m.state === "running") || null, lyNet: over ? num(d.ly_full.net) : none ? add("lyNet") : num(d.ly.net),
-    planTo: none ? add("plan") : num(over ? d.plan.full : d.plan.to_date), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
+    planTo: none ? add("plan") : num(over ? d.plan.full : d.plan.to_date),
+    planNet: none ? 0 : num(d.plan.net_planned_months) - d.months.reduce((s, m) => s + (m.in_period && num(m.plan) === 0 ? num(m.net) || 0 : 0), 0), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
 }
 function renderYear(main) {
   const sec = el("section", { class: "screen", id: "screen-year" });
@@ -3971,8 +3964,8 @@ function renderYear(main) {
   const against = f.over ? "Against last year, whole" : "Against the same months last year", ahead = d.plan && num(d.plan.full);
   sec.append(headCards([
     headCard("yr-net", f.over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
-    f.planTo ? headCard("yr-plan", "Against plan, planned months", f.none ? fmtReached(0, f.planTo) : fmtReached(d.plan.net_planned_months, f.planTo, d.plan.attainment),
-        [tr(f.over ? "plan of the year {v}" : "plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.none ? 0 : d.plan.net_planned_months) }),
+    f.planTo ? headCard("yr-plan", "Against plan, planned months", fmtReached(f.planNet, f.planTo),
+        [tr(f.over ? "plan of the year {v}" : "plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.planNet) }),
           f.running && f.running.plan !== null ? tr("{m} counts with its whole plan", { m: monthName(f.running.key).split(" ")[0] }) : null, f.noPlan.length ? noPlanWords(f.noPlan) : null])
       : headCard("yr-plan", "Against plan, planned months", "—", [ahead ? noPlanWords(f.noPlan) : tr("No plan typed in for this year."), ahead ? tr("plan of the year {v}", { v: fmtMoney(ahead) }) : null]),
     f.none ? headCard("yr-ly", against, "—", [tr("No sales yet in {y}.", { y: S.year }), num(d.ly_full.net) ? tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }) : null])
@@ -4000,7 +3993,7 @@ function renderYear(main) {
   const opens = (k) => monthIn(k, S.span.first, lastMonth()), fell = (m) => m.inside && m.lyNet && m.net !== null && !f.none && !(m.state === "running" && !m.net && !m.tickets);
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
   sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, level: true, paper: true, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
-    cols: head.map(([label, r]) => ({ label: tr(label), r })),
+    cols: head.map(([label, r]) => ({ label: tr(label), r, head: PARTED[tr(label)] })),
     rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [[opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true), m.state === "running" ? [" ", el("span", { class: "small so-far", text: tr("so far") })] : null],
       own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(fell(m) ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
       .concat([fmtNum(m.tickets), fmtAmt(m.atv), fmtNum(m.upt, 2), fmtPct(m.discount), fmtAmt(m.large), fmtPct(m.conversion, 0)].map((t) => own(t, m))) })),
@@ -4144,7 +4137,7 @@ function figureBox(attrs, value, put, left) {
     put(n.value);
   });
   n.addEventListener("blur", () => {
-    const r = readAmount(n.value), t = r.value === null ? n.value : fmtUZS(r.value);
+    const r = readAmount(n.value), t = r.value === null ? n.value : boxUZS(r.value);
     if (t !== n.value) { n.value = was = t; put(t); }
     if (left) left();
   });
@@ -4170,7 +4163,7 @@ function figureSpaces(n, was, how) {
 function payOf(s) {
   const counts = {};
   s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
-  return { counts, paid: num(s.paid) === null ? "" : fmtUZS(s.paid), busy: false, err: null, both: new Set(), kept: new Map() };
+  return { counts, paid: boxUZS(s.paid), busy: false, err: null, both: new Set(), kept: new Map() };
 }
 function payRow(s) {
   if (!S.pay || S.pay.month !== S.month) S.pay = { month: S.month, rows: {} };
@@ -4314,8 +4307,8 @@ function incSellers(inc) {
       paid ? signed(num(inc.total.paid) - num(inc.total.total)) : "—"] } });
   return frame(tr("Sellers"), null, [t, notes], "inc-all");
 }
-const incTwo = (cls, level) => "@container kit-frame (max-width: 440px) { :where(.v4) .tbl." + cls + " tr { grid-template-columns: repeat(2, minmax(0, 1fr));" + (level ? " align-items: end;" : "") + " } }";
-const INC_FOLD = "@container kit-frame (min-width: 640px) {\n:where(.v4) .tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n:where(.v4) .tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
+const incTwo = (cls, level) => "@container kit-frame (max-width: 440px) { .tbl." + cls + " tr { grid-template-columns: repeat(2, minmax(0, 1fr));" + (level ? " align-items: end;" : "") + " } }";
+const INC_FOLD = "@container kit-frame (min-width: 696px) {\n.tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n.tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
 function incPerson(s) {
   const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null, ru = LANG === "ru";
   if (!s.programmes.length && !edit) return null;
@@ -4331,7 +4324,7 @@ function incPerson(s) {
       ? boxFor(el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off", "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto),
         value: r.counts[p.key], disabled: off, oninput: (e) => { r.counts[p.key] = e.target.value; tell(); } }), r, p.key)
       : el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null));
-    const t = kitTable({ cls: "inc-prog", caption: s.seller + " · " + tr("Programmes"), fold: 540, more: ":where(.v4) .tbl.inc-prog tfoot td { grid-column: 1 / -1; }\n:where(.v4) .tbl.inc-prog .inc-count { margin-top: 4px; }\n" + incTwo("inc-prog"),
+    const t = kitTable({ cls: "inc-prog", caption: s.seller + " · " + tr("Programmes"), fold: 540, more: ".tbl.inc-prog tfoot td { grid-column: 1 / -1; }\n.tbl.inc-prog .inc-count { margin-top: 4px; }\n" + incTwo("inc-prog"),
       cols: ["Programme", "From tickets", "Counted", "Cap", "Pays", "Amount"].map((h, i) => ({ label: tr(h), r: i > 0 })),
       rows: s.programmes.map((p) => { const name = (ru && p.label_ru) || p.label || p.key; return { attrs: { "data-key": p.key }, cells: [name, fmtNum(p.auto), counted(p, name), fmtNum(p.max), fmtAmt(p.pays), fmtAmt(p.amount)] }; }),
       foot: [tr("Total"), "", "", "", "", [el("span", { text: fmtAmt(s.programmes_total) }), num(s.programmes_before_cap) > num(s.programmes_total) ? el("span", { class: "small inc-before", text: " " + tr("before the cap {v}", { v: fmtAmt(s.programmes_before_cap) }) }) : null]] });
@@ -4362,7 +4355,7 @@ function renderIncentive(main) {
   if (!inc) { sec.append(emptyBox(tr("No incentive scheme is on file for this month."), null, null, "inc-none")); return; }
   sec.append(el("p", { class: "note inc-scheme", id: "inc-scheme", text: tr("Scheme") + ": " + inc.scheme.name + ", " + tr("in force from {m}", { m: incMonthFrom(inc.scheme.valid_from) }) + ". "
     + tr("An estimate from the tickets. Check each programme count before paying.") }));
-  const store = headCards([headCard("inc-net", "Store", fmtMoney(inc.store.net)), headCard("inc-plan", "Plan", num(inc.store.plan) === null ? "—" : fmtMoney(inc.store.plan)),
+  const store = headCards([headCard("inc-net", "Store", fmtMoney(inc.store.net)), headCard("inc-plan", "Plan", planOf(inc.store.plan) === null ? "—" : fmtMoney(inc.store.plan)),
     headCard("inc-att", "Attainment", fmtReached(inc.store.net, inc.store.plan, inc.store.attainment)), headCard("inc-guard", "Guardrail factor", "×" + fmtNum(inc.store.guardrail, 2))]);
   store.id = "inc-store"; store.classList.add("inc-heads");
   sec.append(store, incSellers(inc));
@@ -4374,7 +4367,7 @@ function renderIncentive(main) {
 Object.assign(RU, {
   "Inputs for {m}": "Вводные за {m}", "Inputs are always typed in so'm": "Вводные всегда вводятся в сумах", "The month": "Месяц",
   "Store target, so'm": "План магазина, сум", "Planned tickets": "Плановое число чеков", "of which large tickets": "из них крупных", "Planned value of large tickets, so'm": "Плановая сумма крупных чеков, сум",
-  "Visits to the boutique": "Визиты в бутик", "USD rate for the month": "Курс USD на месяц", "Note": "Примечание",
+  "Visits to the boutique": "Визиты в бутик", "USD rate for the month": "Курс USD на месяц", "Note": "Заметка",
   "empty = 12 000": "пусто = 12 000",
   "Planned tickets are needed for the bridge from plan.": "Плановое число чеков нужно для разбора отклонения от плана.",
   "Seller": "Продавец", "Commission applies": "Комиссия начисляется", "Paid, so'm": "Выплачено, сум",
@@ -4388,7 +4381,7 @@ Object.assign(RU, {
   "Nothing typed in for this month yet": "За этот месяц пока ничего не введено",
   "Changed targets are listed before they are saved.": "Перед сохранением появится список изменений в планах.",
   "The rate is how many so'm one dollar costs: from 1 000 to 100 000.": "Курс: сколько сум стоит один доллар, от 1 000 до 100 000.",
-  "Saving…": "Сохраняю…", "No": "Нет",
+  "Saving…": "Сохраняем…", "No": "Нет",
   "A figure cannot be below zero.": "Значение не может быть меньше нуля.",
   "The rate must be above zero.": "Курс должен быть больше нуля.",
   "Planned large tickets cannot be more than planned tickets.": "Крупных чеков в плане не может быть больше, чем чеков всего.",
@@ -4470,11 +4463,13 @@ const sharePct = (v100) => shareText(v100) + "%";
 const shareTarget = (store, v100) => Number((BigInt(Math.round(store)) * BigInt(v100) + 5000n) / 10000n);
 const equalShares = (n) => Array.from({ length: n }, (_, k) => (k < n - 1 ? Math.floor(10000 / n) : 10000 - Math.floor(10000 / n) * (n - 1)));
 
+const storeOf = (f) => planOf(readAmount(f.v.plan_uzs).value);
+
 function splitCalc(f) {
-  const store = readAmount(f.v.plan_uzs).value;
+  const store = storeOf(f);
   const rows = f.split.rows.map((r) => { const s = readShare(r.share); return { r, s100: s.value, bad: s.invalid, target: null }; });
   const sum = rows.reduce((a, x) => a + (x.s100 || 0), 0);
-  if (store !== null && store > 0) {
+  if (store !== null) {
     const whole = rows.length > 0 && sum === 10000 && rows.every((x) => x.s100 !== null);
     let left = store;
     rows.forEach((x, k) => { if (x.s100 === null) return; x.target = whole && k === rows.length - 1 ? left : shareTarget(store, x.s100); left -= x.target; });
@@ -4490,13 +4485,13 @@ function personName(row) {
 }
 
 function inputsForm(doc) {
-  const d = doc || S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
+  const d = doc || S.inDoc.doc, i = d.inputs, txt = boxUZS;
   const legacy = i.sellers.length > 0 && i.sellers.some((s) => s.share_derived);
   const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
-    target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
+    target: boxUZS(s.plan_uzs), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
     month: S.inMonth, busy: false, err: null, both: new Set(), kept: new Map(),
-    v: { plan_uzs: txt(i.plan_uzs), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
+    v: { plan_uzs: txt(planOf(i.plan_uzs)), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
       visits: txt(i.visits), visits_appointment: txt(i.visits_appointment), fx: num(i.fx) === null ? "" : String(num(i.fx)), note: i.note || "" },
     split: { legacy, edit: !legacy, rows: legacy ? [] : i.sellers.map(rowOf), hand: i.sellers.length > 0, skipped: [] },
   };
@@ -4504,7 +4499,7 @@ function inputsForm(doc) {
 
 function inputsKey(f) {
   const rows = f.split.edit ? f.split.rows.filter((r) => r.person_id || !blank(r.share)).map((r) => { const s = readShare(r.share); return [r.person_id, s.invalid ? "?" + r.share : s.value, r.commission, r.eligible]; }) : null;
-  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k].trim(); if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : r.value; });
+  const v = Object.keys(f.v).map((k) => { if (k === "note") return f.v[k].trim(); if (k === "fx") { const t = rateText(f.v[k]); return t && Number(t) > 0 ? Number(t) : t; } const r = readAmount(f.v[k]); return r.invalid ? "?" + f.v[k] : k === "plan_uzs" ? planOf(r.value) : r.value; });
   return JSON.stringify([v, rows]);
 }
 const rateText = (t) => String(t).trim().replace(/\s/g, "").replace(",", ".");
@@ -4599,10 +4594,10 @@ function schemeBlock(d) {
   const named = el("span", { class: "aside" }, el("span", { id: "in-scheme", text: tr("Scheme") + ": " + sc.name + ", " + tr("in force from {m}", { m: incMonthFrom(sc.valid_from) }) + "." }), " " + tr("Read only."));
   const out = [frame(tr("Motivation programmes"), named, progs.length ? [
     el("p", { class: "note in-how", id: "in-caps", text: tr("Every cap is per person. If two people each sell two watches, both are paid for two.") }),
-    kitTable({ cls: "in-programmes", id: "in-programmes", caption: tr("Motivation programmes"), fold: 560, more: ":where(.v4) .tbl.in-programmes td.c-cond { grid-column: 1 / -1; }\n" + incTwo("in-programmes", true),
+    kitTable({ cls: "in-programmes", id: "in-programmes", caption: tr("Motivation programmes"), fold: 560, more: ".tbl.in-programmes td.c-cond { grid-column: 1 / -1; }\n" + incTwo("in-programmes", true),
       cols: [{ label: tr("Programme") }, { label: tr("Pays, so'm"), r: 1 }, { label: tr("Cap per month"), r: 1 }, { label: tr("Condition"), cls: "c-cond" }],
       rows: progs.map((p) => ({ attrs: { "data-key": p.key }, cells: [(ru && p.label_ru) || p.label || p.key, fmtUZS(p.pays), fmtNum(p.max), progCondition(p)] })) }),
-    el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: fmtUZS(cap === null ? progMost(rules) : cap) + " " + tr("so'm")
+    el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: soms(cap === null ? progMost(rules) : cap)
       + (cap === null ? " (" + progs.map((p) => fmtNum(p.max) + " × " + fmtUZS(p.pays)).join(" + ") + ")" : "") }))),
   ] : el("p", { class: "note", text: tr("This scheme has no programmes.") }))];
   const bands = (rules.bands || []).slice().sort((a, b) => num(a.from) - num(b.from)), from = (v) => tr("from {p}", { p: fmtPct(v, 0) }), two = [];
@@ -4639,7 +4634,7 @@ function refreshSplit(skip) {
     const row = trs[k]; if (!row) return;
     const sh = row.querySelector(".in-p-share"), tg = row.querySelector(".in-p-target");
     if (sh !== document.activeElement && sh.value !== x.r.share) sh.value = x.r.share;
-    if (tg !== skip) { x.r.target = x.target === null ? "" : fmtUZS(x.target); if (tg.value !== x.r.target) tg.value = x.r.target; }
+    if (tg !== skip) { x.r.target = boxUZS(x.target); if (tg.value !== x.r.target) tg.value = x.r.target; }
   });
   const sum = $("#in-sum"); if (sum) sum.replaceWith(sumLine(c));
   const pv = $("#in-preview"), d = S.inDoc.doc;
@@ -4697,7 +4692,7 @@ function inDecide() {
   if (since === S.inSince && monthIn(kept, S.span.first, inputsLast())) S.inMonth = kept;
   else {
     const here = [S.monthDoc, S.inDoc].filter((x) => x && x.key === now), st = here.find((x) => x.doc);
-    if (st) S.inMonth = num(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
+    if (st) S.inMonth = planOf(st.doc.inputs.plan_uzs) === null ? now : addMonths(now, 1);
     else if (!here.length || (here[0] === S.monthDoc && !S.monthDoc.busy)) need("inDoc", now);
   }
   if (S.inMonth && S.screen === "inputs") addressPut();
@@ -4707,7 +4702,7 @@ function renderInputs(main) {
   const st = S.inMonth ? need("inDoc", S.inMonth) : null, i = st && st.doc ? st.doc.inputs : null;
   const sec = el("section", { class: "screen", id: "screen-inputs" }, pageTop({ title: S.inMonth ? tr("Inputs for {m}", { m: incMonth(S.inMonth) }) : tr("Inputs"),
     meta: S.inMonth ? [periodWords(S.inMonth), el("span", { id: "inputs-cur", text: tr("Inputs are always typed in so'm") }),
-      i ? el("span", { id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Nothing typed in for this month yet") }) : null] : null,
+      i ? el("span", { id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}", { who: i.updated_by, when: fmtWhen(i.updated_at) }) : tr("Nothing typed in for this month yet") }) : null] : null,
     tools: inMonthPicker() }));
   main.append(sec);
   if (!S.inMonth) { if (S.span) pending(sec, S.inDoc || {}, "Loading the month…"); else monthPending(sec); return; }
@@ -4716,14 +4711,14 @@ function renderInputs(main) {
   if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }
   const f = S.form, d = st.doc, sp = f.split, prev = d.inputs.prev_sellers || [], rules = d.incentive ? d.incentive.scheme.rules : null;
   const c = splitCalc(f);
-  c.rows.forEach((x) => { x.r.target = x.target === null ? "" : fmtUZS(x.target); });
+  c.rows.forEach((x) => { x.r.target = boxUZS(x.target); });
   const why = splitBlock(f, c), button = (id, run, words, off) => el("button", { type: "button", class: "btn", id, disabled: off || null, onclick: run, text: tr(words) });
   const copy = prev.length ? button("in-copy", () => copyLastMonth(prev), "Copy last month") : null;
   const form = el("form", { id: "inputs-form", class: "in-body", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } }, el("fieldset", { class: "whole", disabled: f.busy ? true : null }, el("div", {},
     monthFrame(f),
     sp.edit ? [splitFrame(f, c, copy, button), splitPreview(formPeople(c), rules, c.store)] : [
       frame(tr("Target split"), null, [splitText(d), el("p", { class: "in-actions" }, button("in-convert", () => fillSplit(d.inputs.sellers), "Change the split"), copy)]),
-      splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
+      splitPreview(savedPeople(d), rules, planOf(d.inputs.plan_uzs)),
     ],
     el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: f.err ? null : true, text: said(f.err) }),
     el("div", { class: "in-save-row" },
@@ -4784,7 +4779,7 @@ function splitRows(f, people) {
   const target = (r) => {
     const n = figureBox({ class: "in-p-target", "aria-label": tr("Personal target, so'm") }, blank(r.typed) ? r.target : r.typed, (v) => {
       r.typed = v;
-      const t = readAmount(v).value, store = readAmount(f.v.plan_uzs).value;
+      const t = readAmount(v).value, store = storeOf(f);
       if (t !== null && store) { r.share = shareText(Math.round(t / store * 10000)); sp.hand = true; } else if (blank(v)) r.share = "";
       refreshSplit(n);
     }, () => { r.typed = null; refreshSplit(); });
@@ -4801,9 +4796,9 @@ function splitRows(f, people) {
 }
 const IN_FOLD = [[" tbody tr", "grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);"], [".fields input.in-p-target", "padding-left: 8px; padding-right: 8px;"],
   [' tbody th[scope="row"]::before', "display: block; padding-bottom: 4px; color: #5B6478; content: attr(data-label); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase;"],
-  [" .in-tickbox", "justify-content: flex-start;"]].map(([q, css]) => ":where(.v4) .tbl.in-split" + q + " { " + css + " }").join("\n")
+  [" .in-tickbox", "justify-content: flex-start;"]].map(([q, css]) => ".tbl.in-split" + q + " { " + css + " }").join("\n")
   + "\n@container kit-frame (min-width: 600px) {\n" + [[" tbody tr", "grid-template-columns: repeat(3, minmax(0, 3fr)) minmax(0, 4fr);"], [' tbody th[scope="row"]', "grid-column: span 2;"],
-    [' tbody th[scope="row"]::before', "display: flex; align-items: flex-end; min-height: 2.6em;"], [" tbody td.act", "grid-column: span 2; align-self: end;"]].map(([q, css]) => ":where(.v4) .tbl.in-split" + q + " { " + css + " }").join("\n") + "\n}";
+    [' tbody th[scope="row"]::before', "display: flex; align-items: flex-end; min-height: 2.6em;"], [" tbody td.act", "grid-column: span 2; align-self: end;"]].map(([q, css]) => ".tbl.in-split" + q + " { " + css + " }").join("\n") + "\n}";
 
 function readOnlyInputs(d) {
   const f = inputsForm(), i = d.inputs, err = S.form && S.form.month === S.inMonth ? S.form.err : null;
@@ -4811,7 +4806,7 @@ function readOnlyInputs(d) {
   return [
     frame(tr("The month"), null, el("div", { class: "in-grid" }, IN_FIGURES.map(([, key, label]) => plain(label, f.v[key])), plain("USD rate for the month", f.v.fx), plain("Note", f.v.note))),
     frame(tr("Target split"), null, splitText(d)),
-    splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, num(i.plan_uzs)),
+    splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, planOf(i.plan_uzs)),
     el("p", { class: "form-err", id: "in-err", role: "alert", tabindex: "-1", hidden: err ? null : true, text: said(err) }),
     schemeBlock(d),
   ];
@@ -4827,14 +4822,13 @@ function showSaved(month, words) {
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
-const soms = (v) => (num(v) === null ? "—" : (fmtUZS(v) + " " + tr("so'm")).replace(/ /g, "\u00a0"));
 const shareSum = (v100, uzs) => (v100 === null ? "—" : sharePct(v100) + (num(uzs) === null ? "" : ", " + soms(uzs)));
 const savedShare = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
 const personOf = (s) => s.person_id || (inPeople().find((p) => p.seller === s.seller) || {}).person_id || s.seller;
 
 function splitStands(f) {
   const stand = (key) => { const [v, rows] = JSON.parse(key); return JSON.stringify([v[0], (rows || []).map((r) => r.slice(0, 2))]); };
-  return { store: readAmount(f.v.plan_uzs).value, mine: stand(inputsKey(f)) !== stand(f.orig), typed: !f.split.edit,
+  return { store: storeOf(f), mine: stand(inputsKey(f)) !== stand(f.orig), typed: !f.split.edit,
     rows: f.split.edit ? splitCalc(f).rows.filter((x) => x.r.person_id).map((x) => ({ id: x.r.person_id, name: personName(x.r), s100: x.s100, target: x.target }))
       : S.inDoc.doc.inputs.sellers.map((s) => ({ id: personOf(s), name: s.name || s.seller, s100: savedShare(s), target: num(s.plan_uzs) })) };
 }
@@ -4852,7 +4846,7 @@ function targetsMoved(was, now, words) {
 
 function targetChanges(f, d, inputs) {
   const i = d.inputs, rows = [], yn = (v) => (v ? tr("yes") : tr("no"));
-  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: soms(i.plan_uzs), becomes: soms(inputs.plan_uzs) });
+  if (planOf(i.plan_uzs) !== inputs.plan_uzs) rows.push({ key: "plan_uzs", label: tr("Store target"), was: soms(planOf(i.plan_uzs)), becomes: soms(inputs.plan_uzs) });
   if (!inputs.sellers) return rows;
   const c = splitCalc(f), before = i.sellers, s100 = savedShare, same = (s, x) => personOf(s) === x.r.person_id;
   c.rows.forEach((x) => {
@@ -4896,7 +4890,7 @@ function inputsRead(f) {
   const amount = (sel, raw) => { const r = readAmount(raw); if (r.invalid) { bad = true; off.push($(sel)); } return r.value; };
   const v = f.v;
   const inputs = {
-    plan_uzs: amount("#in-plan", v.plan_uzs), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
+    plan_uzs: planOf(amount("#in-plan", v.plan_uzs)), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
     plan_large_uzs: amount("#in-plan-large-uzs", v.plan_large_uzs), visits: amount("#in-visits", v.visits), visits_appointment: amount("#in-appt", v.visits_appointment),
     note: v.note.trim() || null, fx: null,
   };
@@ -5030,7 +5024,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !S.locked && S.ready && S.screen === "my" && S.my && S.my.doc && !S.my.busy && Date.now() - S.my.at >= DOC_AGE) myLoad();
 });
 
-const myMoney = (n) => fmtUZS(n) + " " + tr("so'm");
+const myMoney = soms;
 const myPct = (v) => fmtPct(v, Math.round(Number(v) * 1000) % 10 ? 1 : 0);
 const oneStop = (text) => text.replace(/\.\.$/, ".");
 
@@ -5110,7 +5104,7 @@ Object.assign(RU, {
   "Target": "Цель",
   "Managers": "Руководители",
   "This account does not have access to the managers' KPIs.": "У этой учётной записи нет доступа к KPI руководителей.",
-  "Loading the cards…": "Загружаю карточки…",
+  "Loading the cards…": "Загружаем карточки…",
   "No cards for this month yet.": "На этот месяц карточек пока нет.",
   "This month is still running. The figures are so far.": "Месяц ещё идёт. Цифры на сегодня.",
   "This month has not begun yet.": "Месяц ещё не начался.", "Not begun yet": "Ещё не начался",
@@ -5139,7 +5133,7 @@ Object.assign(RU, {
   "from {p}: pays {q}": "от {p}: выплата {q}", "up to {p}": "не выше {p}",
   "Reached {p}: pays {q}": "Достигнуто {p}: выплата {q}", "Under the first bracket": "Ниже первой ступени", "No store target set": "План магазина не задан",
   "Met": "Выполнено", "Not met": "Не выполнено", "No sales yet": "Продаж пока нет", "Not typed yet": "Пока не введено",
-  "Note": "Примечание", "Bonus": "Бонус",
+  "Note": "Заметка", "Bonus": "Бонус",
   "Delete the card of {name} for {month}?": "Удалить карточку: {name}, {month}?",
   "The card and its lines are removed.": "Карточка и её строки будут удалены.",
   "The card and its lines are removed, with the record that {v} was paid.": "Карточка и её строки будут удалены вместе с записью о выплате: {v}.", "Only the record goes: the payment itself is not reversed.": "Удаляется только запись, сама выплата не отменяется.",
@@ -5150,10 +5144,10 @@ Object.assign(RU, {
   "That person is switched off.": "Этот сотрудник отключён.",
   "The card must be an object.": "Карточку не удалось прочитать.", "Say which month the card is for.": "Укажите, за какой месяц карточка.",
   "Choose the person the card is for.": "Выберите, для кого карточка.", "That person was not found.": "Этот сотрудник не найден.",
-  "The currency and the note must be text.": "Валюта и примечание должны быть текстом.", "The currency is too long.": "Слишком длинное обозначение валюты.",
+  "The currency and the note must be text.": "Валюта и заметка должны быть текстом.", "The currency is too long.": "Слишком длинное обозначение валюты.",
   "The days counted must be inside the month.": "Засчитанные дни должны быть внутри месяца.", "The first day counted cannot be after the last.": "Первый засчитанный день не может быть позже последнего.",
   "Choose at least one store.": "Выберите хотя бы один магазин.", "That store was not found.": "Этот магазин не найден.",
-  "The note can be at most 500 characters.": "Примечание может быть не длиннее 500 знаков.", "The lines must be a list.": "Строки карточки не удалось прочитать.",
+  "The note can be at most 500 characters.": "Заметка может быть не длиннее 500 знаков.", "The lines must be a list.": "Строки карточки не удалось прочитать.",
   "Type the bonus: the full amount if every KPI is met.": "Введите бонус: полную сумму, если выполнены все KPI.",
   "The weights must add up to 100%. Now they add up to {p}%.": "Веса должны в сумме давать 100%. Сейчас получается {p}%.",
   "Line {n}: {why}": "Строка {n}: {why}",
@@ -5265,7 +5259,11 @@ function mgrSay(m) {
   const line = /^Line (\d+): (.+)$/.exec(m), sum = /^(The weights must add up to 100%\. Now they add up to )([\d.]+)%\.$/.exec(m);
   return line ? tr("Line {n}: {why}", { n: line[1], why: tr(line[2]) }) : sum ? tr(sum[1] + "{p}%.", { p: mgrDec(sum[2]) }) : tr(m);
 }
-const mgrMoney = (n, cur) => (num(n) === null ? "—" : cur + " " + fmtUZS(n));
+function mgrMoney(n, cur, plus) {
+  if (num(n) === null) return "—";
+  const s = plus ? signedRaw(num(n)) : fmtUZS(n);
+  return /^(usd|\$)$/i.test(cur) ? s.replace(/^([+−]?)/, "$1$$") : cur + NBSP + s;
+}
 const mgrPct = (p) => (num(p) === null ? "—" : mgrDec(Math.round(Number(p) * 100) / 100) + "%");
 const MGR_RULES = [["store_target", "Store target completion"], ["discount", "Discount ratio"], ["recaptured", "Recaptured clients"], ["new_clients", "New buying clients"], ["manual", "Manual KPI"]];
 const MGR_RULE = Object.fromEntries(MGR_RULES);
@@ -5300,7 +5298,7 @@ function mgrSpread(lines) {
 function mgrWeightSum(f) {
   return f.lines.reduce((a, l) => { const r = mgrReadNum(l.weight, 2, 100); return a + (r.value === null ? 0 : Math.round(r.value * 100)); }, 0);
 }
-const mgrGroup = (s) => { const a = readAmount(s); return a.value === null ? mgrText(s) : fmtUZS(a.value); };
+const mgrGroup = (s) => { const a = readAmount(s); return a.value === null ? mgrText(s) : boxUZS(a.value); };
 const MGR_PARTS = ["currency", "bonus", "start", "end", "stores", "note", "paid", "lines"];
 const mgrVal = (s) => { const r = mgrReadNum(s, 2, 1e13); return r.value === null ? mgrText(s) : r.value; };
 const mgrLineVal = (l) => Object.assign({}, l, { weight: mgrVal(l.weight), max_pct: mgrVal(l.max_pct), target: mgrVal(l.target), actual: mgrVal(l.actual), steps: l.steps.map((b) => [mgrVal(b.from), mgrVal(b.pays)]) });
@@ -5308,7 +5306,7 @@ const mgrPart = (f, k) => JSON.stringify(k === "lines" ? f.lines.map(mgrLineVal)
 const mgrKey = (f) => MGR_PARTS.map((k) => mgrPart(f, k)).join();
 function mgrFormOf(card, person) {
   const st = mgrState(), one = st.doc && st.doc.stores && st.doc.stores.length ? [st.doc.stores[0].store_id] : [1];
-  const whole = (v) => (num(v) === null ? "" : fmtUZS(num(v)));
+  const whole = boxUZS;
   const f = card
     ? { card_id: card.card_id, person_id: card.person_id, name: card.name, currency: card.currency || "USD", bonus: whole(card.bonus), start: mgrText(card.start_date), end: mgrText(card.end_date),
         stores: (card.stores || one).slice(), note: mgrText(card.note), paid: whole(card.paid), lines: (card.lines || []).map(mgrLineForm) }
@@ -5398,7 +5396,7 @@ async function mgrCopyPrev() {
     const { currency, bonus, paid, start, end, stores: ticks, lines, hand } = f, before = { currency, bonus, paid, start, end, stores: ticks, lines, hand };
     const held = mgrKey(Object.assign({}, f, { note: "" })) !== mgrFormOf(null, f).was;
     f.currency = card.currency || f.currency;
-    if (num(card.bonus) !== null) f.bonus = fmtUZS(num(card.bonus));
+    if (num(card.bonus) !== null) f.bonus = boxUZS(card.bonus);
     const known = (st.doc.stores || []).map((s) => s.store_id), stores = (card.stores || []).filter((s) => known.includes(s));
     if (stores.length) f.stores = stores;
     f.lines = (card.lines || []).map((l) => { const x = mgrLineForm(l); x.from = ""; x.to = ""; x.actual = ""; return x; });
@@ -5590,7 +5588,7 @@ async function mgrDelete(shown) {
   const card = (d.cards || []).find((c) => c.card_id === shown.card_id);
   if (!card) { mgrFocus("mgr-add-person"); toast(tr("This card was already deleted.")); return; }
   const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: mgrMonth(month) }), body: num(card.paid) ? el("p", { class: "kit-calm" },
-      figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency).replace(/ /g, "\u00a0") }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
+      figures(tr("The card and its lines are removed, with the record that {v} was paid.", { v: mgrMoney(card.paid, card.currency) }) + " " + tr("Only the record goes: the payment itself is not reversed."))) : tr("The card and its lines are removed."),
     ok: tr("Delete card"), danger: true, lang: LANG });
   if (!yes || S.locked || !S.tabs.managers || S.mgr !== st || st.month !== month || st.busy || st.form) return;
   const gone = (d) => { mgrTake(st, d); renderAll(); mgrFocus("mgr-add-person"); };
@@ -5618,10 +5616,14 @@ async function mgrDelete(shown) {
 
 function mgrFormEl(st) {
   const f = st.form, off = f.busy ? true : null, first = st.month + "-01", lastDay = st.month + "-" + String(new Date(Date.UTC(Number(st.month.slice(0, 4)), Number(st.month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0");
-  const box = (id, label, obj, key, attrs, hintText, cls, after) => el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
-    boxFor(el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
-      oninput: (e) => { obj[key] = e.target.value; if (after) after(); } }, attrs || {})), obj, key),
-    hintText ? el("span", { class: "small mgr-hint", id: id + "-hint", text: tr(hintText) }) : null);
+  const box = (id, label, obj, key, attrs, hintText, cls, after) => {
+    const day = attrs && attrs.type === "date" ? el("span", { class: "small mgr-day", id: id + "-words", text: dayWords(obj[key]) }) : null;
+    const hint = hintText ? el("span", { class: "small mgr-hint", id: id + "-hint", text: tr(hintText) }) : null;
+    return el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
+      boxFor(el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": [day && id + "-words", hint && id + "-hint"].filter(Boolean).join(" ") || null,
+        oninput: (e) => { obj[key] = e.target.value; if (day) day.textContent = dayWords(obj[key]); if (after) after(); } }, attrs || {})), obj, key),
+      day ? el("span", { class: "mgr-under" }, day, hint) : hint);
+  };
   const pct = { inputmode: "decimal", class: "mgr-num", maxlength: "7" }, whole = { inputmode: "numeric", class: "mgr-num", maxlength: "7" };
   const amount = (key) => ({ inputmode: "numeric", class: "mgr-num", maxlength: "19", onchange: (e) => { f[key] = e.target.value = mgrGroup(e.target.value); } });
   const date = { type: "date", min: first, max: lastDay };
@@ -5722,7 +5724,7 @@ function mgrCardEl(c, st) {
   const row = (l) => {
     let what = tr(MGR_WHAT[l.kind] || ""), actual, target, result;
     if (l.kind === "store_target") {
-      actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of plan", { p: fmtReached(l.actual, l.target, l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
+      actual = l.result === "no_target" ? two(soms(l.actual)) : two(tr("{p} of plan", { p: fmtReached(l.actual, l.target, l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: soms(l.target) }));
       target = ((l.config || {}).steps || []).map((b) => el("span", { class: "mgr-bandline num", text: tr("from {p}: pays {q}", { p: mgrPct(b.from_pct), q: mgrPct(b.pays_pct) }) }));
       result = l.result === "step" ? tr("Reached {p}: pays {q}", { p: mgrPct(l.step && l.step.from_pct), q: mgrPct(l.step && l.step.pays_pct) }).replace(/ (?=\d)/g, "\u00a0")
         : l.result === "not" ? tr("Under the first bracket") : tr("No store target set");
@@ -5755,10 +5757,10 @@ function mgrCardEl(c, st) {
         line("main mgr-total", tr(over ? "Total" : "Estimate so far"), sum(c.total)),
         line("mgr-max", tr("If every line is met"), mgrMoney(c.max_total, cur)),
         line("mgr-paid", tr("Paid"), mgrMoney(c.paid, cur)),
-        line("mgr-diff", tr("Difference"), num(c.difference) === null ? "—" : cur + " " + signedRaw(Number(c.difference)))))]);
+        line("mgr-diff", tr("Difference"), mgrMoney(c.difference, cur, true))))]);
 }
-const MGR_BLOCKS = [" tr { gap: 10px 12px; }", " td { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; justify-items: start; }", " td::before { align-self: end; }", " td .mgr-cell { align-items: flex-start; text-align: left; }", " .tag { align-self: flex-start; }", " .mgr-cell :is(.num, .small) { white-space: normal; }"].map((x) => ":where(.v4) .tbl.mgr-lines" + x).join("\n")
-  + "\n@container kit-frame (min-width: 640px) { :where(.v4) .tbl.mgr-lines tr { grid-template-columns: 6fr 6fr 6fr 5fr 4fr; gap: 0 12px; } :where(.v4) .tbl.mgr-lines td::before { display: flex; align-items: flex-end; min-height: 2.6em; } }";
+const MGR_BLOCKS = [" tr { gap: 10px 12px; }", " td { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; justify-items: start; }", " td::before { align-self: end; }", " td .mgr-cell { align-items: flex-start; text-align: left; }", " .tag { align-self: flex-start; }", " .mgr-cell :is(.num, .small) { white-space: normal; }"].map((x) => ".tbl.mgr-lines" + x).join("\n")
+  + "\n@container kit-frame (min-width: 640px) { .tbl.mgr-lines tr { grid-template-columns: 6fr 6fr 6fr 5fr 4fr; gap: 0 12px; } .tbl.mgr-lines td::before { display: flex; align-items: flex-end; min-height: 2.6em; } }";
 
 function renderManagers(main) {
   const st = mgrState(), d = st.doc, begun = monthState(st.month) !== "ahead";
@@ -5793,7 +5795,7 @@ Object.assign(RU, {
   "The rule is not removed.": "Правило не удалено.",
   "Whose sale it is": "Чья это продажа",
   "Back to Inputs": "Назад во «Вводные»",
-  "Loading the rules…": "Загружаю правила…",
+  "Loading the rules…": "Загружаем правила…",
   "These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.":
     "Эти правила определяют, как учитывается чек: розничная ли это продажа и кто её сделал. Правило сразу действует на все чеки, старые и новые.",
   "You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.":
@@ -5804,8 +5806,8 @@ Object.assign(RU, {
   "No rule gives a sale to another person.": "Правил, передающих продажу другому человеку, нет.",
   "Sales to client {code} are left out of retail ({why}).": "Продажи клиенту {code} не входят в розницу ({why}).",
   "Sales to client {code} ({name}) are left out of retail ({why}).": "Продажи клиенту {code} ({name}) не входят в розницу ({why}).",
-  "A note containing «{words}» leaves the sale out of retail ({why}).": "Примечание со словами «{words}» исключает продажу из розницы ({why}).",
-  "A note containing «{words}» gives the sale to {person}.": "Примечание со словами «{words}» записывает продажу на: {person}.",
+  "A note containing «{words}» leaves the sale out of retail ({why}).": "Заметка со словами «{words}» исключает продажу из розницы ({why}).",
+  "A note containing «{words}» gives the sale to {person}.": "Заметка со словами «{words}» записывает продажу на: {person}.",
   "It decides {n} in the last 12 months.": "Определяет {n} за последние 12 месяцев.",
   "It decides no ticket in the last 12 months.": "За последние 12 месяцев не определило ни одного чека.",
   "Added by {who}, {when}.": "Добавил(а): {who}, {when}.",
@@ -5826,10 +5828,10 @@ Object.assign(RU, {
   "Add a rule": "Добавить правило",
   "What the rule does": "Что делает правило",
   "Leaves a client's sales out of retail": "Исключает продажи клиенту из розницы",
-  "Leaves a sale out of retail by words in its note": "Исключает продажу из розницы по словам в примечании",
-  "Gives a sale to another person by words in its note": "Записывает продажу на другого по словам в примечании",
-  "Client reference": "Код клиента",
-  "Words in the note": "Слова в примечании",
+  "Leaves a sale out of retail by words in its note": "Исключает продажу из розницы по словам в заметке",
+  "Gives a sale to another person by words in its note": "Записывает продажу на другого по словам в заметке",
+  "Client reference": "Номер клиента",
+  "Words in the note": "Слова в заметке",
   "At least 3 characters. Capital and small letters count as the same.": "Не меньше 3 знаков. Заглавные и строчные буквы не различаются.",
   "Why it is left out": "Почему не входит в розницу",
   "Who sold it": "Кто продал",
@@ -5838,9 +5840,9 @@ Object.assign(RU, {
   "How many tickets it changes is said once it is added.": "Сколько чеков оно меняет, будет сказано после добавления.",
   "Where a payout is already marked as paid the figures change as well; the amounts paid stay as typed.": "Где выплата уже отмечена, цифры тоже изменятся; выплаченные суммы останутся как введены.",
   "It is not certain that the rule is removed.": "Неизвестно, удалено ли правило.",
-  "Adding…": "Добавляю…",
+  "Adding…": "Добавляем…",
   "Choose what the rule does.": "Выберите, что делает правило.",
-  "Type the client's reference.": "Введите код клиента.",
+  "Type the client's reference.": "Введите номер клиента.",
   "The words must be at least 3 characters long.": "Слов должно быть не меньше 3 знаков.",
   "The words cannot contain %, _ or \\.": "В словах не должно быть знаков %, _ и \\.",
   "The words can be at most 80 characters.": "Слов может быть не больше 80 знаков.",

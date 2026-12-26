@@ -1,7 +1,7 @@
 // The sale: lines, prices, discounts and their reasons, photos, Set total, and the guardrails.
 // One of the files qa/test.js runs; alone:  node qa/test.js sale
 const { fs, path, mock, PHOTOS, check, norm, fmtN, setup, scan, addLine, lineText, valOf, toPay, addPay, postEnabled,
-  toReview, post, outcomeText, waitOutcome, noHScroll, smallButtons, chooseLang, shot, tid } = require("./lib");
+  toReview, post, outcomeText, waitOutcome, noHScroll, smallButtons, chooseLang, shot, tid, actionTap, errorSaid } = require("./lib");
 
 module.exports = async (run, browser) => {
   // ---------------------------------------------- wave 4.2a: price, reason, 40%, review
@@ -32,6 +32,37 @@ module.exports = async (run, browser) => {
     return "";
   }); };
   const D1 = "#lines .line:nth-child(1) input.l-disc";
+  // ------------------------------------------------------------ wave 6, slice 6.7: a request that is never answered
+  await run("search without an answer", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const tap = await actionTap(page, "search", (b, n) => (n === 1 ? "hold" : "pass"), 500);
+    await scan(page, "2000000000031");
+    const said = await errorSaid(page);
+    check("search: no answer in the time limit is said", said === "The server did not answer. Try again.", said);
+    await tap.late();
+    await page.waitForTimeout(150);
+    check("search: the late answer adds nothing", (await page.$$("#lines .line")).length === 0);
+    await page.press("#q", "Enter");
+    await page.waitForSelector("#lines .line");
+    check("search: Enter again asks again and adds the piece", (await page.$$("#lines .line")).length === 1 && tap.n === 2);
+    // the page's own limit is 20 seconds, for everything but the posting, which has its 30 seconds and its words
+    const limits = await page.evaluate(async () => {
+      window.__API_TIMEOUT_MS = undefined;
+      const was = { fetch: window.fetch, setTimeout: window.setTimeout }, out = {};
+      for (const a of ["search", "tickets", "ticket", "drafts", "suspend", "void", "cancel_draft", "reference", "set_mode", "post", "post_once", "post_check"]) {
+        const set = [];
+        window.setTimeout = (fn, ms) => { set.push(ms); return 0; };
+        window.fetch = () => Promise.resolve(new Response("{}", { status: 200 }));
+        await api(a, {}).catch(() => {});
+        out[a] = set.join();
+      }
+      Object.assign(window, was);
+      return out;
+    });
+    check("limit: 20 seconds for every request, none of these for the posting", Object.entries(limits).every(([a, ms]) => ms === (/^post/.test(a) ? "" : "20000")), JSON.stringify(limits));
+    check("search without an answer: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   // ------------------------------------------------------------ the sale
   await run("sale", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
@@ -624,16 +655,70 @@ module.exports = async (run, browser) => {
     check("keyboard: no script errors", !errors.length, errors.join());
     await ctx.close();
   });
+  await run("seller of a piece is whole", async () => {      // slice 6.7: "Same as the sa" at every width
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    for (const c of LONG.slice(0, 2)) await addLine(page, c);
+    for (const lang of ["en", "ru"]) {
+      await page.evaluate((l) => setLang(l), lang);
+      const cut = [];
+      for (const w of [360, 390, 600, 768, 899, 900, 1023, 1024, 1180, 1280, 1440, 1850]) {
+        await page.setViewportSize({ width: w, height: 800 });
+        // the text must fit at 16 px too, and beside it the browser keeps up to 22 px for its arrow
+        cut.push(...await page.$$eval(".l-seller-pick", (ns, w) => ns.map((n) => {
+          const cs = getComputedStyle(n), c = document.createElement("canvas").getContext("2d");
+          c.font = `${cs.fontWeight} ${Math.max(16, parseFloat(cs.fontSize))}px ${cs.fontFamily}`;
+          const need = c.measureText(n.selectedOptions[0].textContent).width + 22, room = n.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          return need > room + 0.5 ? `${w}: ${Math.round(need)} in ${Math.round(room)}` : "";
+        }).filter(Boolean), w));
+        const level = await page.$$eval(".l-seller-pick", (ns) => new Set(ns.map((n) => Math.round(n.getBoundingClientRect().width))).size === 1);
+        if (!level && w !== 900) cut.push(w + ": not level from line to line");      // at 900 px a line with a longer price gives a few px
+      }
+      check(`seller of a piece ${lang}: the text is whole at every width, the pickers of all lines as wide`, cut.length === 0, cut.join("; "));
+    }
+    check("seller of a piece: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // slice 6.7, second round: the seller of the sale, and the store's shared list in both pickers
+  await run("seller of the sale is whole", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    for (const c of LONG.slice(0, 2)) await addLine(page, c);
+    // the page hears of a new width with the next frame
+    const wide = async (w) => { await page.setViewportSize({ width: w, height: 800 }); await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))); };
+    for (const lang of ["en", "ru"]) for (const seller of ["", "Shared (store)"]) {
+      await page.evaluate(([l, s]) => { LANG = l; S.sale.seller = s; renderAll(); }, [lang, seller]);
+      const cut = [], words = new Set();
+      for (const w of [360, 390, 600, 768, 899, 900, 1023, 1024, 1180, 1280, 1440, 1850]) {
+        await wide(w);
+        const r = await page.evaluate(() => [...document.querySelectorAll("#seller, .l-seller-pick")].map((n) => {
+          const cs = getComputedStyle(n), c = document.createElement("canvas").getContext("2d"), t = n.selectedOptions[0].textContent;
+          c.font = `${cs.fontWeight} ${Math.max(16, parseFloat(cs.fontSize))}px ${cs.fontFamily}`;
+          return { id: n.id || "line", t, need: c.measureText(t).width + 22, room: n.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h: n.getBoundingClientRect().height };
+        }));
+        words.add(r[0].t);
+        cut.push(...r.filter((x) => x.need > x.room + 0.5 || x.h < 43.5).map((x) => `${w} ${x.id} «${x.t}»: ${Math.round(x.need)} in ${Math.round(x.room)}`));
+      }
+      check(`seller of the sale ${lang} ${seller || "none"}: the text is whole at every width`, cut.length === 0, cut.join("; "));
+      if (!seller) check(`seller of the sale ${lang}: the long words where there is room, the short ones where there is none`, [...words].sort().join("|") === (lang === "ru" ? "Выберите продавца…|Продавец…" : "Choose the seller…|Seller…"), [...words].join("|"));
+    }
+    // an iPad turned: the words follow, what was chosen stays
+    await page.evaluate(() => { LANG = "ru"; S.sale.seller = ""; renderAll(); });
+    await wide(900);
+    await page.selectOption("#seller", "Shared (store)");
+    await wide(1180);
+    check("seller of the sale: turned, the seller chosen stays", await page.evaluate(() => S.sale.seller === "Shared (store)" && document.querySelector("#seller").value === "Shared (store)" && document.querySelector("#seller").selectedOptions[0].textContent === "Общий список (бутик)"));
+    check("seller of the sale: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("sellers of the pieces", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     for (const c of LONG.slice(0, 3)) await addLine(page, c);
     const shows = () => page.$$eval(".l-seller-pick", (ns) => ns.map((n) => n.selectedOptions[0].textContent).join(" | "));
     const held = () => page.evaluate(() => S.sale.lines.map((l) => l.seller || "").join("|"));
-    check("sellers: none chosen for the sale yet, the pieces say so", (await shows()) === "Same as the sale | Same as the sale | Same as the sale", await shows());
+    check("sellers: none chosen for the sale yet, the pieces say so", (await shows()) === "As the sale | As the sale | As the sale", await shows());
     await page.selectOption("#seller", "Zz Rep A.");
     check("sellers: every piece shows the sale's seller, and the data stays empty", (await shows()) === "Zz Rep A. | Zz Rep A. | Zz Rep A." && (await held()) === "||", await shows());
     await page.selectOption("#lines .line:nth-child(2) .l-seller-pick", "Zz Rep B.");
-    check("sellers: one piece differs; its list leads back", (await held()) === "|Zz Rep B.|" && await page.evaluate(() => document.querySelectorAll(".l-seller-pick")[1].options[0].textContent === "Same as the sale: Zz Rep A."));
+    check("sellers: one piece differs; its list leads back", (await held()) === "|Zz Rep B.|" && await page.evaluate(() => document.querySelectorAll(".l-seller-pick")[1].options[0].textContent === "As the sale: Zz Rep A."));
     const other = await page.$$eval("#seller option", (os) => os.map((o) => o.value).find((v) => v && !/Rep [AB]/.test(v)));
     await page.selectOption("#seller", other);
     check("sellers: the sale's seller changed: the others follow, that piece stays", (await shows()) === `${other} | Zz Rep B. | ${other}` && (await held()) === "|Zz Rep B.|", await shows());

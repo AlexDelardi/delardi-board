@@ -78,14 +78,7 @@ async function call(action, payload = {}) {
   // wave 4.2b: a new client is made only by posting the sale (pos_post_sale); the till never adds one through the CRM
   if (action === "client_add") throw new Error(tr("Saved in the CRM only when the sale is posted. Nothing is saved before that."));
   const body = Object.assign({ action }, payload, { token: S.crm.token });
-  let res;
-  try {
-    res = await fetch(CRM_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch (e) {
-    throw new Error(tr("No connection. Check the Wi-Fi and try again."));
-  }
-  let data = {};
-  try { data = await res.json(); } catch (e) { /* empty body */ }
+  const { res, data } = await sendRequest(CRM_API, body, apiLimit());
   if (!res.ok) {
     if (res.status === 401) {
       crmDrop();

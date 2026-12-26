@@ -55,7 +55,7 @@ module.exports = async (run, browser) => {
       && (await vis("#kit-menu [data-part=tools]")) && (await vis("#kit-menu [data-part=sections]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")) && /Demo Director/.test(await page.textContent("#kit-menu [data-part=person]")));
     check("phone: the sections are the tabs, Month marked", (await page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join())) === "Month*,Year,Brands,Incentive,Inputs");
     await page.click('#kit-menu [data-part=switches] [data-cur="usd"]');
-    await page.waitForFunction(() => /\$17 500/.test(document.querySelector("#hl-net .keynum").textContent));
+    await page.waitForFunction(() => /\$17\s500/.test(document.querySelector("#hl-net .keynum").textContent));
     check("phone: choosing the currency applies it; the menu stays open, one panel, dollars pressed", (await page.$$("#kit-menu")).length === 1 && (await page.getAttribute("header.kit-head .kit-burger", "aria-expanded")) === "true"
       && (await page.getAttribute('#kit-menu [data-cur="usd"]', "aria-pressed")) === "true");
     await page.keyboard.press("Escape");

@@ -34,6 +34,8 @@ function loadMock(tool, now) {
 // ---- how each tool starts: what the home page's sign-in leaves behind, and which service answers what ----
 const session = (key, d, fields) => ({ [key]: JSON.stringify(Object.fromEntries(['token', 'name', 'expires_at'].concat(fields || []).map(k => [k, d[k]]))) });
 const go = (hash) => ({ hash });
+// the service fails at one call: what the page says then is what the state shows
+const failing = (action) => (m) => { const h = m.handle; m.handle = (b, ...more) => (b.action === action ? [500, { error: 'Zz the service is resting.' }] : h.call(m, b, ...more)); };
 const click = (sel) => (page) => page.evaluate((s) => { const n = document.querySelector(s); if (!n) throw new Error('no ' + s + ' to click'); n.click(); }, sel);
 const wait = (sel) => (page) => page.waitForSelector(sel);
 const steps = (...fns) => async (page, m) => { for (const f of fns) await f(page, m); };
@@ -48,6 +50,7 @@ const steps = (...fns) => async (page, m) => { for (const f of fns) await f(page
 // several, all of which must be drawn (with the scope, for a panel or the menu) before and after the checks at every size; set: the tool's own
 // assertions this state shows (v4checks.cjs TOOL_SETS, 'set.assertion'), run once the tool is on v4, with the tool's setExp;
 // waits: what is on its way is what the state shows, so it is not waited for;
+// errors: at least so many error panels are drawn (v4checks.cjs, errorPanel);
 // refuses, errs: the service answers 409, or 500, on purpose (any other answer of 400 and over is an error of the page).
 const menu = (over) => Object.assign({ name: 'menu', kind: 'menu', scope: '#kit-menu', act: steps(click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }, over || {});
 // Home: what the seller of its stand-in may not open, both of Home's assertions, invented news, the passcode typed and sent, and what a state's tiles must be.
@@ -154,6 +157,7 @@ const TOOLS = {
       inv('review-same-only', { frames: 0 }),
       { name: 'colibri-page-2', few: true, here: ['#df-rows tr', '#df-pager'], frames: 0, tables: 1, hash: '#/colibri', tab: '#/colibri', prep: manyDiffs,
         act: steps(wait('#df-pager'), click('#df-next'), (page) => page.waitForFunction(() => !S.df.busy && /2/.test((document.querySelector('#df-pager .pg-n') || {}).textContent || ''))) },
+      { name: 'colibri-error', few: true, here: '#df-host .err-panel', frames: 0, errors: 1, errs: true, hash: '#/colibri', tab: '#/colibri', prep: failing('diffs'), act: wait('#df-host .err-panel') },
       inv('piece-reserve'), inv('piece-arrive'), inv('piece-edit-typed'), inv('piece-no-serial'), inv('piece-sold'), inv('piece-colibri'), inv('piece-origin'),
       { name: 'import-guide', few: true, here: '#imp-guide[open] #imp-guide-cols', tables: 1, hash: '#/import', tab: '#/import', act: steps(wait('#imp-guide'), click('#imp-guide > summary'), wait('#imp-guide[open] #imp-guide-cols')) },
       inv('import-new', { tables: 1 }), inv('import-errors', { tables: 1 }), inv('import-refused'), inv('import-waiting', { tables: 1 }),
@@ -177,7 +181,8 @@ const TOOLS = {
       .concat(['list-full', 'list-paged', 'list-pills', 'list-drill', 'list-shortcut', 'list-hidden-amounts', 'list-toast', 'list-offline', 'list-viewer', 'list-rep'].map(n => crm(n, { tables: 1 })))
       .concat([crm('list-empty'), crm('list-filters-open'), crm('list-facet', { kind: 'panel', scope: '#facet-pop' }), crm('list-recent', { kind: 'panel', scope: '.recent-drop' }),
         crm('add'), crm('add-errors'), crm('add-duplicate'), crm('export'),
-        crm('cockpit-rep'), crm('cockpit-manager'), crm('cockpit-pick'), crm('cockpit-none'), crm('cockpit-empty'), crm('insights-full'), crm('insights-numbers')])
+        crm('cockpit-rep'), crm('cockpit-manager'), crm('cockpit-pick'), crm('cockpit-none'), crm('cockpit-empty'), crm('insights-full'), crm('insights-numbers'),
+        crm('list-error', { errors: 1 }), crm('cockpit-error', { frames: 0, errors: 1 }), crm('insights-error', { frames: 0, errors: 1 })])
       // a client's page: what its tabs hold, what the client may be, its forms
       .concat(['client-long-names', 'client-bare', 'client-dnc', 'client-viewer', 'client-set-aside', 'client-deleted', 'client-merged'].map(n => crm(n, CRM.state(n).cardTab === 'overview' ? { set: ['crm.columns'] } : {})))
       .concat(['client-full-record', 'client-long-names-details', 'client-viewer-details', 'client-details-bare', 'client-suggested-chat', 'client-purchases-category', 'client-purchases-none', 'client-history-none'].map(n => crm(n)))
@@ -203,6 +208,7 @@ const TOOLS = {
       onDesign('model-order', x => x.to_order && !x.in_stock && !(x.qty_transit > 0)),
       onDesign('model-transit', x => !x.in_stock && x.qty_transit > 0),
       onDesign('model-out', x => !x.in_stock && !(x.qty_transit > 0) && !x.to_order),
+      { name: 'model-error', few: true, here: 'main .err-panel', frames: 0, errors: 1, errs: true, hash: design(() => true), prep: failing('model'), act: wait('main .err-panel') },
       onDesign('model-held', x => x.model_id === 'HD0002', { prep: (m) => m.setHeld('new') }),
       { name: 'selection', here: 'main .sel-row .nm', hash: '#/selection', act: wait('.sel-row .nm') },
       { name: 'reports', here: 'main .rep', hash: '#/reports', prep: (m) => m.handle({ token: m.signIn('1234').token, action: 'report_create', model_id: m.MODELS[0].model_id, message: 'Zz the size is wrong' }, []), act: wait('.rep, .report, main li, main .row') },
@@ -224,7 +230,7 @@ const TOOLS = {
     ready: () => typeof S !== 'undefined' && (!!S.doc || !!S.err) && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]'),
     states: [
       ...tasks('my team done archive', { few: false }),
-      ...tasks('my-full my-empty my-rep my-undo team-full team-back team-none team-undo team-waiting team-gone done-empty done-full done-reopened archive-empty error'),
+      ...tasks('my-full my-empty my-rep my-undo team-full team-back team-none team-undo team-waiting team-gone done-empty done-full done-reopened archive-empty'), ...tasks('error', { errors: 1 }),
       // a task beside its list, the whole page
       ...beside('my-beside', 'task-full', '#/my', { few: false }), ...beside('team-beside', 'team-task', '#/team', { few: false }), ...beside('undo-beside', 'task-undo', '#/my'), ...beside('edit-beside', 'task-edit-full', '#/my'),
       // the open task alone, read
@@ -235,21 +241,21 @@ const TOOLS = {
       ...tasks('task-edit-full task-edit-date task-edit-archived task-pending', { set: OPEN_TASK, frames: 2 }),
       ...tasks('task-new task-new-error task-new-nolist task-gone task-closed task-closed-typed', { set: OPEN_TASK, frames: 1 }),
       // a window over it
-      ...tasks('ask-person ask-clash ask-archive ask-leave'),
+      ...tasks('ask-person ask-persons ask-clash ask-archive ask-leave'),
       ...tasks('menu', { few: false })] },
   performance: { title: 'Performance', step: 'V4b', kitTabs: true, pass: 'boss', now: '2031-10-20T08:00:00Z',   // the month its invented sales are in
     api: { 'perf-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('perf_session', m.signIn(pass)) }),
     ready: () => typeof S !== 'undefined' && !S.busy && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]') && !document.querySelector('#month-loading'),
-    setExp: (st) => ({ performance: { over: st.name === 'managers-past' } }),
+    setExp: (st) => ({ performance: { over: st.name === 'managers-past', folds: st.name === 'inputs' ? ['inputs'] : st.name.startsWith('managers') ? ['managers'] : [] } }),
     states: [
-      ...perf(10, 7, 'month', { few: false, ...CHARTS }), ...perf(10, 7, 'month-usd month-neg', CHARTS), ...perf(10, 7, 'month-viewer'), ...perf(10, 5, 'month-empty'), ...perf(0, 0, 'month-error'),
+      ...perf(10, 7, 'month', { few: false, ...CHARTS }), ...perf(10, 7, 'month-usd month-neg', CHARTS), ...perf(10, 7, 'month-viewer'), ...perf(10, 5, 'month-empty'), ...perf(0, 0, 'month-error', { errors: 1 }),
       ...perf(0, 0, 'month-ticket month-unsaved'),       // a box over the page: only what is in it is looked at
-      ...perf(6, 4, 'year', { few: false, ...CHARTS }), ...perf(6, 4, 'year-neg year-prev year-usd', CHARTS), ...perf(0, 0, 'year-error'),
-      ...perf(6, 5, 'brands', { few: false, ...CHARTS }), ...perf(6, 5, 'brands-year brands-neg', CHARTS), ...perf(6, 4, 'brands-empty', CHARTS), ...perf(0, 0, 'brands-error'),
+      ...perf(6, 4, 'year', { few: false, ...CHARTS }), ...perf(6, 4, 'year-neg year-prev year-usd', CHARTS), ...perf(0, 0, 'year-error', { errors: 1 }),
+      ...perf(6, 5, 'brands', { few: false, ...CHARTS }), ...perf(6, 5, 'brands-year brands-neg', CHARTS), ...perf(6, 4, 'brands-empty', CHARTS), ...perf(0, 0, 'brands-error', { errors: 1 }),
       ...perf(7, 7, 'incentive', { few: false }), ...perf(7, 7, 'incentive-usd incentive-viewer incentive-err'), ...perf(0, 0, 'incentive-none incentive-confirm'),
-      ...perf(6, 8, 'inputs', { few: false }), ...perf(6, 8, 'inputs-viewer inputs-off inputs-err'), ...perf(5, 3, 'inputs-next'), ...perf(6, 7, 'inputs-undo'), ...perf(6, 5, 'inputs-legacy'), ...perf(0, 0, 'inputs-confirm'),
-      ...perf(3, 1, 'managers', { few: false, set: ['performance.managersEstimate'] }), ...perf(2, 1, 'managers-past', { set: ['performance.managersEstimate'] }), ...perf(1, 0, 'managers-empty'), ...perf(6, 0, 'managers-edit'), ...perf(0, 0, 'managers-delete'),
+      ...perf(6, 8, 'inputs', { few: false, set: ['performance.folds'] }), ...perf(6, 8, 'inputs-viewer inputs-off inputs-err'), ...perf(5, 3, 'inputs-next'), ...perf(6, 7, 'inputs-undo'), ...perf(6, 5, 'inputs-legacy'), ...perf(0, 0, 'inputs-confirm'),
+      ...perf(3, 1, 'managers', { few: false, set: ['performance.managersEstimate', 'performance.folds'] }), ...perf(2, 1, 'managers-past', { set: ['performance.managersEstimate', 'performance.folds'] }), ...perf(1, 0, 'managers-empty'), ...perf(6, 0, 'managers-edit'), ...perf(0, 0, 'managers-delete'),
       ...perf(2, 0, 'my-seller', { few: false }), ...perf(2, 0, 'my-as my-reached my-noelig'), ...perf(1, 0, 'my'),
       ...perf(4, 0, 'rules', { few: false }), ...perf(4, 0, 'rules-form'), ...perf(3, 0, 'rules-viewer'), ...perf(0, 0, 'rules-remove'),
       ...perf(10, 7, 'menu', { few: false }), ...perf(3, 1, 'menu-managers')] },
@@ -274,11 +280,11 @@ const TOOLS = {
       ...acc('rights-ask', ASK),
       // Devices
       ...acc('devices', { few: false, ...DEVICES }), ...acc('devices-many', DEVICES), ...acc('devices-saving', DEVICES),
-      ...acc('devices-rename', { tables: 1, set: ['accessDevices.folds', 'accessDevices.rename'] }), ...acc('devices-forget', ASK), ...acc('devices-empty devices-error'), ...acc('devices-loading', { waits: true }),
+      ...acc('devices-rename', { tables: 1, set: ['accessDevices.folds', 'accessDevices.rename'] }), ...acc('devices-forget', ASK), ...acc('devices-empty'), ...acc('devices-error', { frames: 0, errors: 1 }), ...acc('devices-loading', { waits: true }),
       // Notices
-      ...acc('notices', { few: false, ...UNREAD }), ...acc('notices-many', UNREAD), ...acc('notices-kind notices-empty notices-error'), ...acc('notices-loading', { waits: true }),
+      ...acc('notices', { few: false, ...UNREAD }), ...acc('notices-many', UNREAD), ...acc('notices-kind notices-empty'), ...acc('notices-error', { frames: 0, errors: 1 }), ...acc('notices-loading', { waits: true }),
       // Logins
-      ...acc('logins', { few: false, ...LOGINS }), ...acc('logins-many', { ...LOGINS, set: LOGINS.set.concat('accessLogins.denied') }), ...acc('logins-none', { frames: 2, tables: 1 }), ...acc('logins-error'), ...acc('logins-loading', { waits: true }),
+      ...acc('logins', { few: false, ...LOGINS }), ...acc('logins-many', { ...LOGINS, set: LOGINS.set.concat('accessLogins.denied') }), ...acc('logins-none', { frames: 2, tables: 1 }), ...acc('logins-error', { frames: 0, errors: 1 }), ...acc('logins-loading', { waits: true }),
       menu({ here: '#who-list', hash: '#/people' })] },
   home: { title: 'Home', step: 'V5', kitTabs: false, home: true, pass: 'boss', menuHere: [],
     api: { 'hub-api': (m, b) => m.handle(b) },
@@ -291,8 +297,8 @@ const TOOLS = {
       { name: 'tiles-few-rights', here: ['#tools a.tool', '#tools .tool.off'], frames: 0, pass: 'rep', noRight: HOME_NO, prep: (m) => { m.world.unread = 4; }, act: wait('#tools:not([hidden]) .tool.off'), set: HOME_SET },
       { name: 'tiles-no-notices', here: '#tools a.tool', frames: 0, few: true, act: wait('#tools:not([hidden]) .tool'), set: ['home.accessBadge'] },
       { name: 'tiles-99-more', here: '.tool .badge', frames: 0, few: true, prep: (m) => { m.world.unread = 120; }, act: wait('#tools:not([hidden]) .tool .badge:not([hidden])'), set: ['home.accessBadge'] },
-      // what is said over the tiles, framed: the service failed (the tiles stay), a tool that sent the person back
-      { name: 'tiles-unanswered', here: ['#tools a.tool', '#notice-box #notice', '#notice-box #again'], errs: true, prep: (m) => { m.fails = 'me'; }, act: wait('#notice-box #again:not([hidden])'), set: ['home.tiles'] },
+      // what is said over the tiles: the service failed (an error panel; the tiles stay), a tool that sent the person back (framed)
+      { name: 'tiles-unanswered', here: ['#tools a.tool', '#notice-box #notice', '#notice-box #again'], frames: 0, errors: 1, errs: true, prep: (m) => { m.fails = 'me'; }, act: wait('#notice-box #again:not([hidden])'), set: ['home.tiles'] },
       { name: 'tiles-denied', here: ['#tools .tool.off', '#notice-box #notice', '#notice-box #notice-x'], few: true, pass: 'rep', noRight: HOME_NO, query: 'denied=performance', act: wait('#notice-box #notice-x:not([hidden])'), set: ['home.tiles'] },
       { name: 'tile-why', here: '#say .toast p', kind: 'panel', scope: '#say .toast', few: true, pass: 'rep', noRight: HOME_NO, act: steps(wait('#tools:not([hidden]) .tool.off'), click('.tool[data-tool="inventory"]'), wait('#say .toast p')) },
       { name: 'news', here: '.kit-dlg .kit-news-item', kind: 'panel', scope: '.kit-dlg', few: true, pass: null, prep: (m) => { m.world.news = HOME_NEWS; }, act: steps(signIn('boss'), wait('.kit-dlg .kit-news-item')) },

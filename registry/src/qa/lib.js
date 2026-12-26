@@ -261,6 +261,32 @@ async function postTap(page, how) {
   };
   return tap;
 }
+// The same for one other request (suspend, void, tickets, "crm:clients" …): how, or how(body, n): "pass", "abort", "hold" (kept
+// until tap.late: the stand-in does it only then, and its answer comes too late), or { status, body }. limit: the page's time limit in ms.
+async function actionTap(page, action, how, limit) {
+  const tap = { n: 0, held: [] };
+  if (limit) await page.evaluate((ms) => { window.__API_TIMEOUT_MS = ms; }, limit);
+  await page.route(action.startsWith("crm:") ? CRM_API : API, async (r) => {
+    const req = r.request();
+    let b = {};
+    try { b = JSON.parse(req.postData() || "{}"); } catch (e) { /* not ours */ }
+    if (req.method() !== "POST" || b.action !== action.replace("crm:", "")) return r.fallback();
+    tap.n++;
+    const a = typeof how === "function" ? how(b, tap.n) : how;
+    if (a === "pass") return r.fallback();
+    if (a === "hold") { tap.held.push({ r, b }); return; }
+    if (a === "abort") return r.abort("failed");
+    return r.fulfill({ status: a.status, contentType: "application/json", headers: CORS, body: JSON.stringify(a.body) });
+  });
+  tap.late = async () => {
+    const h = tap.held.shift(), [status, data] = mock.handle(h.b);
+    await h.r.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(data) }).catch(() => {});
+    return data;
+  };
+  return tap;
+}
+// The error the notice shows, once there is one ("" when none comes).
+const errorSaid = (page) => page.waitForSelector("#toast.err.show .toast-text", { timeout: 4000 }).then((n) => n.textContent()).then(norm).catch(() => "");
 const lastTicket = () => mock.state.tickets[mock.state.tickets.length - 1];
 const cloneTicket = (x, patch) => { const c = JSON.parse(JSON.stringify(x)); Object.assign(c.ticket, patch); mock.state.tickets.push(c); return c; };
 const tid = (n) => "10000000-0000-4000-8000-" + String(n).padStart(12, "0");
@@ -286,6 +312,6 @@ module.exports = { fs, path, mock, HTML_FILE, ROOT, PAGE_URL, API, CRM_API, PHOT
   CF, yes, no, cfInfo, rowsAre, recordGates, setup, HUB_API, hubCalls, hubSession, toolSession, login, gates,
   handedOver, scan, addLine, lineText, valOf, toPay, addPay, postEnabled, toReview, post, outcomeText, waitOutcome,
   noHScroll, smallButtons, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, draftOf, openClientPanel,
-  niceDay, openSokolova, holdNew, CORS, postTap, lastTicket, cloneTicket, tid, unknownNow, checkDone, bandText,
+  niceDay, openSokolova, holdNew, CORS, postTap, actionTap, errorSaid, lastTicket, cloneTicket, tid, unknownNow, checkDone, bandText,
   readyToPost, runCheckUI, openCompare, diffKeys,
   counts: () => ({ pass, fail }) };

@@ -2,6 +2,38 @@
 const { mock, yes, no, cfInfo, check, setup, loaded, titles, callsOf, toastText, go, shot, undoText, doubleTap, focusIs, reading, edit } = require("./lib");
 
 module.exports = async (run, browser) => {
+  await run("searches have their magnifier", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/team" }), bad = [];
+    const glass = (id) => page.evaluate((id) => { const i = document.querySelector(id), f = i.getBoundingClientRect(), s = i.parentNode.querySelector("svg"), r = s && s.getBoundingClientRect(), box = i.closest(".filter, .field").getBoundingClientRect();
+      return !r ? "none" : [r.left >= f.left && r.right <= f.left + parseFloat(getComputedStyle(i).paddingLeft), Math.abs(r.top + r.height / 2 - f.top - f.height / 2) < 2, r.width >= 16, f.height >= 44, Math.abs(f.width - box.width) < 2].join(); }, id);
+    await page.waitForSelector("#f-q");
+    for (const w of [390, 820, 1280]) { await page.setViewportSize({ width: w, height: 800 }); const g = await glass("#f-q"); if (g !== "true,true,true,true,true") bad.push(w + " Team " + g); }
+    await page.click("#new-task"); await page.waitForSelector("#t-client-q");
+    for (const w of [390, 820, 1280]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForSelector("#t-client-q"); const g = await glass("#t-client-q"); if (g !== "true,true,true,true,true") bad.push(w + " client " + g); }
+    check("a magnifier stands in the search of Team and of the clients, before what is typed", bad.length === 0, bad);
+    await ctx.close();
+  });
+  // What a filter says when nothing is chosen stands whole in its box, and its name over it too: each box is held against its own twin,
+  // as wide as its words need. On an upright iPad and beside an open task the four stand two and two.
+  await run("the filters say all of their words", async () => {
+    for (const lang of ["ru", "en"]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { pass: "lead", hash: "#/team", lang });
+      await page.waitForSelector("#f-q");
+      const short = () => page.$$eval(".filters :is(select, input)", (ns) => ns.map((n) => {
+        const twin = n.cloneNode(true); twin.removeAttribute("id"); twin.value = n.value; twin.style.cssText = "position:absolute;visibility:hidden;width:auto;field-sizing:content"; n.parentNode.append(twin);
+        const need = twin.getBoundingClientRect().width, has = n.getBoundingClientRect().width, l = n.closest(".filter").querySelector(".lbl"); twin.remove();
+        return has < need - .5 || l.scrollWidth > l.clientWidth ? n.id + " " + Math.round(has) + " of " + Math.round(need) + ", " + l.scrollWidth + " in " + l.clientWidth : ""; }).filter(Boolean).join("; "));
+      const rows = () => page.$$eval(".filters .filter", (ns) => new Set(ns.map((n) => Math.round(n.getBoundingClientRect().bottom))).size), bad = [], two = [];
+      const look = async (list, open) => { for (const w of list) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(60); const s = await short(); if (s) bad.push(w + open + ": " + s); if ([768, 1376].includes(w)) two.push(await rows()); } };
+      await look([360, 390, 430, 480, 600, 680, 768, 820, 901, 1024, 1280, 1376, 1920], "");
+      await page.click("#cols .task-open"); await page.waitForSelector("#task-read");
+      await look([901, 1024, 1101, 1280, 1376, 1440, 1600], " beside a task");
+      check("team filters, " + lang + ": nothing is cut at any width, also beside an open task", bad.length === 0, bad);
+      check("team filters, " + lang + ": two and two at 768 px and beside a task at 1376 px, one row at 1376 px without it", two.join() === "2,1,2", two);
+      check("team filters, " + lang + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
   await run("manager", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "lead" });
     await go(page, "#/team");

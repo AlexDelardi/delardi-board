@@ -63,7 +63,7 @@ not there yet is skipped):
 
 | File | What is in it |
 |---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (gone after 3 seconds; an error stays until it is closed; yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)` (a word without a box; a lock or a truck only before Reserved and In transit), `errorPanel(title, text, retry)`, `setTabCount(name, label, n)`, `closePanels()` (the lock, the Training switch and another screen: whatever is open over the page goes), routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, the start (`start()`: refused with 401 or 403 the home page takes over; any other failure keeps the person signed in, `startPage()`: the bar, the menu and Lock, one framed line with the reason, and "Try again"), and the init block |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (gone after 3 seconds; an error stays until it is closed, and a notice that comes meanwhile stands above it in `#toast-over`; yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney` (a true minus, spaces that do not break; the exports keep the bare number), `figureBox` (a price box: thousands apart while it is typed, `figureBare` is what is sent), `dayWords` (the date in words under a date box), `tryHeld` / `tryBack` (the focus of "Try again" while it asks), `STATE_WORDS` and `stateTag(state)` (a word without a box; a lock or a truck only before Reserved and In transit), `errorPanel(title, text, retry)`, `setTabCount(name, label, n)`, `closePanels()` (the lock, the Training switch and another screen: whatever is open over the page goes), routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, the start (`start()`: refused with 401 or 403 the home page takes over; any other failure keeps the person signed in, `startPage()`: the bar, the menu and Lock, one framed line with the reason, and "Try again"), and the init block |
 | `list.js` | `#/pieces`: the row with the search and the filters, the pieces by state and the Totals window, the rows, the pager (`renderList(main)`) |
 | `listx.js` | the list's filters and sort: the More filters panel, the headings that sort, the checklist of a column (▾), the chips |
 | `piece.js` | the piece page and state changes: defines `renderPiecePage(main, id)` (the `#/piece/<id>` route), `showPiece(id)`, `pieceBack()` (its Back) and `closePiece()`, called on lock and when the page is left |
@@ -105,10 +105,10 @@ did not answer. Try again."; the busy form is released.
 
 - **One row above the list:** the search (debounced 300 ms), Brand, Category and **More filters**. It scrolls away with the
   page. More filters is a panel from the right: State and Brand (several of each), Category, Store in Training, Price from /
-  to in whole so'm, Sort by. What is chosen there holds at once; its button says how many pieces that shows and closes it.
+  to in whole so'm (`figureBox`), Sort by. What is chosen there holds at once; its button says how many pieces that shows and closes it.
 - Filters live in `S.filters` and `S.page` and nowhere else: not in the URL, not in storage. A change goes back to page 1.
-- **Chips** under the row: one a filter (and the sort), each with a button that takes it off, then "Clear all" and the number
-  found, "4 of 60 pieces". While the answer to a new filter is on its way the number reads "…", never the old one.
+- **Chips** under the row: one a filter (and the sort), each with a button that takes it off, then "Clear filters" and the
+  number found, "4 of 60 pieces". With nothing found "Clear filters" stands once, in the empty list, and there is no pager. While the answer to a new filter is on its way the number reads "…", never the old one.
 - **The pieces by state** stand in one line without money (in stock, reserved, marketing, in transit, damaged, not received,
   sold, and "N without price"). Each is a button that shows that state only; pressed again, all. **Totals** opens the values
   in so'm, in a window that goes with the lock, the Training switch and another screen.
@@ -156,7 +156,7 @@ in Tashkent time; money is `31 500 000 so'm` / `сум`.
 - The lock and the idle lock empty the page and keep the address, so signing in again comes back to the same piece.
   Switching Training on or off, or resetting the training data, goes to the list.
 
-### Confirms (Tools Design Guideline v3, slice 3.3)
+### Confirms (guideline v4, section 7)
 
 - **Status.** Both ways to change a status ask first with the kit's `kitConfirm`: the action buttons (Reserve, Marketing,
   Damaged, Back in stock, Arrived) as before, and the Editor's Status block: "Change the status of <serial>?" /
@@ -212,7 +212,7 @@ The Colibri template (columns A–AK) with our columns from AL. A row's **Ста
 ## Review and Colibri differences
 
 - **Review.** One question a row: kind, piece, state, raised, and (manage right) its answers. An answer opens a form in the
-  same tinted block; Confirm sends it. A typed note belongs to its question: an answer tapped in another row does not lose
+  same tinted block; "Close the review" / «Закрыть проверку» asks once more and sends it. A typed note belongs to its question: an answer tapped in another row does not lose
   it. The table folds to 1099 px; on paper it is a table without the answers. Why the
   question was raised is a sentence the load or the till wrote in English; `reviewNote` (`piece.js`) says it in the page's
   language. A new sentence in `db/functions` needs its line there; one it does not know is shown as written.
@@ -226,6 +226,8 @@ The Colibri template (columns A–AK) with our columns from AL. A row's **Ста
   field that are chosen. "All N" collects the lines page by page and sends their ids, 2 000 at most (more: choose a brand or a
   field), so a line that a load brings meanwhile is never decided unseen. While an answer is on its way nothing can be decided;
   ticks stay when a page or a filter does not load.
+- **Without a connection.** A tab that was read before and cannot be read again keeps its old lines and says "Could not load the
+  differences." (Review: "the reviews") with the reason. Try again clears the old error, shows "Loading…" and keeps the focus.
 
 ## On paper
 

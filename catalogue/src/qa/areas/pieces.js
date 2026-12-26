@@ -112,7 +112,7 @@ module.exports = async (browser) => {
     const form = await page.innerText(".piece-form");
     ok(!/[A-Za-z]{4,}/.test(form), "the form in Russian", form.match(/[A-Za-z]{4,}/g));
     await page.fill("#pc-client", "XX"); await page.click(".piece-form footer .btn.primary"); await page.waitForSelector(".piece-form .err-panel");
-    ok(/Клиента с таким кодом нет/.test(await page.textContent(".err-panel")), "a refusal in Russian");
+    ok(/Клиента с таким номером нет/.test(await page.textContent(".err-panel")), "a refusal in Russian");
     // a lock closes the form and asks nothing
     await page.evaluate(() => lockDown()); await settle(page);
     ok(await count(page, ".piece-form") === 0 && await page.evaluate(() => S.piece === null), "a lock takes the form and what was typed");

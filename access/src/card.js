@@ -4,21 +4,20 @@
    card's own nodes only, so the card is drawn again by renderPanel() alone, never by a reading (redraw.js). */
 Object.assign(RU, {
   "{name} was added, but the answer was lost, so nobody has seen the passcode. Issue a new one.": "{name}: добавлен, но ответ потерян, и код доступа никто не видел. Выдайте новый код.",
-  "It is not known whether {name} was added.": "Неизвестно, добавлен ли человек: {name}.",
+  "It is not known whether {name} was added.": "Неизвестно, добавлен ли сотрудник: {name}.",
   "What you typed in the card is not saved and will be dropped.": "То, что вы ввели в карточке, не сохранено и пропадёт.",
   "Nothing was switched: what you saved just before did not go through, or it is not known. Look at the card first.": "Ничего не переключено: предыдущее сохранение не прошло, или о нём ничего не известно. Сначала проверьте карточку.",
   "Switching on {name}": "Включение: {name}", "Switching off {name}": "Отключение: {name}", "Open tasks of {name}": "Открытые задачи: {name}", "Details of {name}": "Данные: {name}",
   "Details": "Данные", "Rights: {n} of {m}": "Права: {n} из {m}", "Give rights": "Выдать права", "No right yet: every tool is closed to them.": "Прав пока нет: все инструменты закрыты.",
-  "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
+  "They are signed out at once and cannot sign in. Their rights are kept, nothing is deleted.": "Сотрудник сразу выйдет из системы и не сможет войти. Права сохраняются, ничего не удаляется.",
   "Issue a passcode first: without one they cannot sign in.": "Сначала выдайте код: без него войти нельзя.",
   "{who} added them.": "Кто добавил: {who}.",
-  "There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.": "Человек с таким именем теперь есть. Неизвестно, добавили его вы или кто-то другой. Посмотрите карточку.",
+  "There is a person with that name now. It is not known whether you added them or somebody else did. Look at their card.": "Сотрудник с таким именем теперь есть. Неизвестно, добавили его вы или кто-то другой. Посмотрите карточку.",
   "Somebody else has changed the same thing meanwhile. Choose what is to stand.": "Тем временем кто-то другой изменил то же самое. Выберите, что оставить.",
   "On file now": "Сейчас записано", "You typed": "Вы ввели", "Keep what I typed": "Оставить моё", "Take what is on file": "Взять записанное",
 });
 const personKey = (id) => "person|" + id;
 const formFor = (p) => (p ? { role: p.role || "", rep: p.rep || "", sells: !!p.sells } : { name: "", role: "", rep: "", sells: false });
-function openPerson(id) { goWho(id || "new", "people"); }
 // A question about the person on the card. It is about them alone: when their card goes (Back, another person, an answer that closes
 // it), the question goes as Cancel, so that its yes can never fall on somebody else, nor on nothing.
 let askedOf = null;

@@ -11,11 +11,12 @@ const S = require('./v4sweep.cjs');
 
 // state: what the state is about is still drawn, before and after the checks. signedOut: runSignedOut below.
 const SHELL = ['state', 'signedOut', 'pageErrors', 'pageScroll', 'bar', 'menu', 'currency', 'keyboard', 'tabs', 'phoneTabs', 'pinning'];
-// contrast and rowHeight describe the v4 look (frames, filled heads, tinted 48 px rows), which no tool has before its
+// contrast and rowHeight describe the look of guideline v4 (frames, filled heads, tinted 48 px rows), which no tool has before its
 // step: listing them now would only list every table there is. They run on a tool once its step is on, and must be clean.
 const CONTENT = ['boxScroll', 'spill', 'mixedFrame', 'targets', 'textSize'];
+// errorPanel, fieldSize: one look for what could not be loaded or done; 16 px in a field on phones and tablets (V4.PAGE_CHECKS).
 // toolSet: the tool's own assertions (V4.TOOL_SETS), in the states that name them (v4tools.cjs `set`).
-const LOOK = ['contrast', 'rowHeight', 'toolSet'];
+const LOOK = ['contrast', 'rowHeight', 'errorPanel', 'fieldSize', 'toolSet'];
 const SETS = { registry: ['cashRegistry'], inventory: ['inventory'], crm: ['crm'], catalogue: ['catalogue'], tasks: ['tasks'], performance: ['performance'], home: ['home'],
   access: ['accessPeople', 'accessDevices', 'accessNotices', 'accessLogins'] };
 // The assertions of a tool that is on v4 and that no state of it runs: each is a failure, so a step cannot pass half-checked.
@@ -139,7 +140,8 @@ function expFor(tool, st, lang, w, ctx) {
     ...(st.ownTabs || {}),      // the page has a row of tabs of its own in place of the tool's (the CRM's client page)
     currency: { mode: money ? 'menu-only' : 'none' },
     lengthen: st.ownTabs ? st.ownTabs.main : 'main', spillOuter: true,
-    expect: on ? { frames: st.frames !== undefined ? st.frames : st.kind === 'page' ? 1 : 0, tables: st.tables || 0 } : { frames: 0, tables: 0 }
+    frames: '.frame:not(.err-box)',      // an error panel is no frame, though Access gives its box that name too: errorPanel looks at it
+    expect: on ? { errors: st.errors || 0, frames: st.frames !== undefined ? st.frames : st.kind === 'page' ? 1 : 0, tables: st.tables || 0 } : { frames: 0, tables: 0 }
   };
 }
 
@@ -174,7 +176,7 @@ async function checkView(o, w, h, lang, ctx) {
   for (const name of planFor(tool, st, w, h, ctx)) {
     if (ctx.only && ctx.only.length && !ctx.only.includes(name)) continue;
     let list;
-    try { list = name === 'toolSet' ? await toolSets(o, exp) : await V4.CHECKS[name](o.page, exp); } catch (e) { list = [{ check: name, selector: '-', detail: 'did not run to the end: ' + e.message.split('\n')[0], broken: true }]; }
+    try { list = name === 'toolSet' ? await toolSets(o, exp) : await (V4.CHECKS[name] || V4.PAGE_CHECKS[name])(o.page, exp); } catch (e) { list = [{ check: name, selector: '-', detail: 'did not run to the end: ' + e.message.split('\n')[0], broken: true }]; }
     out[name] = out[name] || [];
     for (const f of list) {
       if (SHELL.includes(name) || f.broken) { add(name, f); continue; }

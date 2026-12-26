@@ -42,6 +42,9 @@
 @container kit-frame (max-width: 540px) { .mgr-grid > .mgr-kind { grid-column: 1 / -1; } }      /* the Russian names of the rules need the whole line */
 @container kit-frame (min-width: 760px) { .mgr-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .mgr-grid .mgr-wide { grid-column: 1 / -1; }
+.mgr-under > * { display: block; }
+.mgr-day { color: var(--navy-deep); }
+.mgr-day:empty { display: none; }
 .mgr-num { text-align: right; font-variant-numeric: tabular-nums; }
 .mgr-how { margin-bottom: 0; }
 .mgr-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; align-items: end; margin-top: 12px; }
@@ -55,9 +58,9 @@
 .mgr-tick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; }
 .mgr-tick input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--navy); }
 .mgr-total-line { margin: 0 0 12px; color: var(--navy); }
-.mgr-total-line.off { color: var(--ink); font-weight: 700; }
+.mgr-total-line.off { color: var(--navy-deep); font-weight: 700; }
 .mgr-end > .mgr-acts:last-child { margin-bottom: 0; }
-#mgr-save-why { color: var(--ink); font-weight: 700; }
+#mgr-save-why { color: var(--navy-deep); font-weight: 700; }
 @media (min-width: 1024px) { .mgr-small { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-small > :only-child { grid-column: 1 / -1; } }
 @media (min-width: 1240px) { .mgr-lineset { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mgr-lineset > :only-child { grid-column: 1 / -1; } }
 @media (max-width: 899px) { .mgr-cards, .mgr-small, .mgr-form, .mgr-lineset { gap: 16px; } }

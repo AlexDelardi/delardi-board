@@ -249,7 +249,7 @@ function renderClientPanel() {
       el("h3", { id: "cp-title", text: tr("Client for this sale") }),
       el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
     el("div", { class: "cp-body" },
-      el("div", { class: "cp-search" }, q),
+      el("div", { class: "cp-search" }, searchBox(q)),
       results ? el("div", { id: "client-results", class: "cl-list" }, results) : el("div", { id: "client-results", class: "cl-list" }),
       body),
     el("div", { class: "cp-foot" },

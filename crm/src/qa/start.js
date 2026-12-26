@@ -6,7 +6,7 @@ const { mock, check, setup, gates, handedOver, settled, noHScroll, barParts, ope
 
 const SAYS = {
   en: { line: "No connection. Check the Wi-Fi or mobile data and try again.", slow: "The server did not answer. Try again.", fault: "Something went wrong on the server.", n: "Request failed (503)", again: "Try again" },
-  ru: { line: "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.", slow: "Сервер не ответил. Попробуйте ещё раз.", fault: "Ошибка на сервере.", n: "Ошибка запроса (503)", again: "Повторить" },
+  ru: { line: "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.", slow: "Сервер не ответил. Попробуйте ещё раз.", fault: "Ошибка на сервере.", n: "Запрос не выполнен (503)", again: "Повторить" },
 };
 const CORS = { "Access-Control-Allow-Origin": "*" }, FAULT = { status: 500, body: { error: SAYS.en.fault } };
 const FIRST = ["reference", "stats", "clients"];             // what the start asks, all at once
@@ -37,7 +37,7 @@ const opened = (page) => page.waitForFunction(() => !S.locked, null, { timeout: 
 const seen = (page) => page.evaluate(() => {
   const box = document.querySelector("#start-err"), cs = box && getComputedStyle(box), app = document.querySelector("#app"), net = document.querySelector("#net");
   return { words: box ? box.querySelector("p").textContent : null, again: box ? box.querySelector("button").textContent : null, role: box && box.getAttribute("role"),
-    frame: !!cs && ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs["border" + s + "Width"]) >= 1), title: document.querySelectorAll("main h1").length,
+    frame: !!cs && cs.borderLeftWidth + cs.borderLeftColor === "2pxrgb(140, 47, 47)" && ["Top", "Right", "Bottom"].every((s) => parseFloat(cs["border" + s + "Width"]) === 0), title: document.querySelectorAll("main h1").length,
     drawn: document.querySelectorAll(".kit-tab, #toolbar, #scoreboard, #list-host, #quick-host, #ins-host, #cockpit-host, .discreet, table").length,
     shut: app.classList.contains("gated") || app.inert || app.getAttribute("aria-hidden") === "true", band: !!net && !net.hidden,
     data: !!(S.ref || S.stats), kept: !!JSON.parse(localStorage.getItem("crm_session") || "null"), token: !!S.session };

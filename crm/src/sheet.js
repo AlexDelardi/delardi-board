@@ -3,7 +3,7 @@
    merge and "Merge with another record" take the whole screen. The panel stands above the keyboard.
    ========================================================================= */
 Object.assign(RU, {
-  "{field} — {action}": "{field} — {action}",
+  "{field}, {action}": "{field}, {action}",
   "decide": "решить",
   "confirm": "подтвердить",
   "add": "добавить",
@@ -21,7 +21,7 @@ function sheetTitle(c) {
   if (e.kind === "field") {
     const flag = c[e.field + "_flag"] || "none";
     const action = flag === "conflict" ? "decide" : flag === "gap" ? "confirm" : flag === "none" ? "add" : "change";
-    return tr("{field} — {action}", { field: tr(FIELD_LABEL[e.field]), action: tr(action) });
+    return tr("{field}, {action}", { field: tr(FIELD_LABEL[e.field]), action: tr(action) });
   }
   if (e.kind === "park") return tr("Set {id} aside", { id: c.client_id });
   if (e.kind === "delete") return tr("Delete {id}?", { id: c.client_id });
@@ -52,7 +52,7 @@ function sheetWrap(on) {
 function sheetOff() {
   const l = sheetLayer;
   sheetLayer = null;
-  document.documentElement.classList.remove("sheet-on");
+  document.documentElement.classList.remove("sheet-on", "sheet-full");
   if (l) l.close(false);
 }
 function fillSheet(wrap, data) {
@@ -78,6 +78,7 @@ function fillSheet(wrap, data) {
   ]);
   if (old) old.replaceWith(sheet); else wrap.append(sheet);
   document.documentElement.classList.add("sheet-on");
+  document.documentElement.classList.toggle("sheet-full", full);
   if (sheetLayer) kitLayerCover();                  // what was drawn beside it is shut too
   else sheetLayer = kitLayer(wrap, { focus: ".sheet", scrim: wrap.firstChild, remove: false, canClose: () => { if (!S.busy) closeEditAsk(); return false; }, onClose: () => { sheetLayer = null; } });
 }

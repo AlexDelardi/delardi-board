@@ -2,6 +2,21 @@
 const { mock, CF, yes, no, cfInfo, rowsAre, check, setup, login, names, callsOf, toastText, go, shot, person, openCard } = require("./lib");
 
 module.exports = async (run, browser) => {
+  await run("the search has its magnifier", async () => {
+    for (const hash of ["#/people", "#/rights"]) {
+      const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hash }), bad = [];
+      for (const w of [720, 899, 1280]) {
+        await page.setViewportSize({ width: w, height: 800 });
+        const g = await page.evaluate(() => { const i = document.querySelector("#who-q"), f = i.getBoundingClientRect(), s = document.querySelector("#who-list .find svg"), r = s && s.getBoundingClientRect(), c = getComputedStyle(i), l = document.querySelector("#who-list .who-frame"), lc = getComputedStyle(l);
+          return !r ? "none" : [r.left >= f.left && r.right <= f.left + parseFloat(c.paddingLeft), Math.abs(r.top + r.height / 2 - f.top - f.height / 2) < 2, r.width >= 16, f.height >= 44, Math.abs(f.width - (l.clientWidth - parseFloat(lc.paddingLeft) - parseFloat(lc.paddingRight))) < 2].join(); });
+        if (g !== "true,true,true,true,true") bad.push(w + " " + g);
+      }
+      check(hash + ": a magnifier stands in the search field, before what is typed, and the field is as wide as its frame", bad.length === 0, bad);
+      await page.mouse.click(...(await page.evaluate(() => { const r = document.querySelector("#who-q").getBoundingClientRect(); return [r.left + 16, r.top + 20]; })));
+      check(hash + ": a tap on it is a tap on the field", (await page.evaluate(() => document.activeElement.id)) === "who-q");
+      await ctx.close();
+    }
+  });
   await run("people", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     const row = (n) => page.textContent(`.person:has(.person-name:text-is("${n}"))`);
@@ -171,7 +186,7 @@ module.exports = async (run, browser) => {
       await openCard(page, "Zz Gone Gary");
       const st = await page.textContent("#pass-state");
       check(lang + " no passcode: the panel says one is issued before switching on, offers New passcode, no Show",
-        st === (ru ? "У этого человека нет кода. Выдайте код, прежде чем включать его." : "This person has no passcode. Issue one before switching them on.") && !!(await page.$("#pass-new")) && !(await page.$("#pass-show")), st);
+        st === (ru ? "У этого сотрудника нет кода. Выдайте код, прежде чем включать его." : "This person has no passcode. Issue one before switching them on.") && !!(await page.$("#pass-new")) && !(await page.$("#pass-show")), st);
       // no question that ends in a refusal (A18): Switch on waits, a line says what comes first, and the service refuses all the same
       check(lang + " no passcode: Switch on waits and says that a passcode comes first; nothing is asked or sent", await page.isDisabled("#panel-switch") && (await page.textContent("#switch-first")) === (ru ? "Сначала выдайте код: без него войти нельзя." : "Issue a passcode first: without one they cannot sign in.") && !(await page.$(CF)) && callsOf("save_person").length === 0, await page.textContent(".switch-box"));
       check(lang + " no passcode: the service refuses it too", mock.handle({ action: "save_person", token: mock.signIn("demo").token, person: { person_id: gary.person_id, active: true } })[0] === 409 && !gary.active);

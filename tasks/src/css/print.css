@@ -8,7 +8,7 @@
   #task-panel .frame + .frame { margin-top: 16px; }
   .panel-head { position: static; min-height: 0; margin: 0 0 8px; padding: 0; border: 0; }
   .frame { padding: 12px; }
-  .season-mark, #refresh, #drag-hint, .add-row, #t-client-q, .check:not(:has(:checked)), .history:not([open]) { display: none !important; }
+  .season-mark, #refresh, #drag-hint, .add-row, .find, .check:not(:has(:checked)), .history:not([open]) { display: none !important; }
   /* of a few side by side, the chosen one is what is read */
   .seg .btn[aria-pressed="true"] { display: block !important; flex: none; min-height: 0; margin: 0; padding: 0; background: none; border: 0; color: var(--navy-deep); font-weight: 400; line-height: 1.5; }
   .page-tools .seg .btn[aria-pressed="true"] { color: var(--slate); }

@@ -21,6 +21,7 @@ Object.assign(RU, {
   "No notes yet.": "Заметок пока нет.",
   "A prospect: filled in the questionnaire, no purchase in Colibri yet.": "Потенциальный клиент: заполнил анкету, покупок в Colibri пока нет.",
   "Merge…": "Объединить…",
+  "This page could not be read again. It may be out of date.": "Страницу не удалось обновить. Данные могут быть устаревшими.",
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
@@ -123,6 +124,7 @@ function mappedValue(field, raw) {
 }
 const recordClosed = (c) => c.record_state === "merged" || c.record_state === "deleted" || c.record_state === "to_delete";
 const editable = (c) => canEdit() && !recordClosed(c);
+const mergedInto = (c) => (c.record_state === "merged" ? c.merged_into || null : null);
 // While a client is open the page is theirs, full width on every size (the iPad's list-beside-card view went with the
 // side sheet, 12 Dec 2026): the list under the bar is hidden, not taken away, so its filters and its place stay.
 function syncCardPage() {
@@ -212,8 +214,8 @@ function nextBirthday(iso) {
   if (!iso) return null;
   const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
   if (!m || !d) return null;
-  const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  let yr = now.getFullYear();
+  const now = todayIso(), today = Date.parse(now + "T00:00:00Z");
+  let yr = Number(now.slice(0, 4));
   const at = (yy) => { const leap = (yy % 4 === 0 && yy % 100 !== 0) || yy % 400 === 0; return Date.UTC(yy, m - 1, m === 2 && d === 29 && !leap ? 28 : d); };
   let t = at(yr);
   if (t < today) t = at(++yr);
@@ -234,7 +236,7 @@ function sectionReview(data) {
   if (c.record_state === "deleted" || c.record_state === "to_delete") {
     kids.push(el("div", { class: "banner deleted" }, [
       el("b", { text: tr("Deleted by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
-      c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
+      c.state_reason ? el("span", { text: ". " + c.state_reason }) : null,
     ]));
     if (canEdit()) kids.push(el("div", { class: "actions" }, [
       el("button", { class: "btn", type: "button", disabled: S.busy ? true : null,
@@ -250,7 +252,7 @@ function sectionReview(data) {
   if (c.record_state === "parked") {
     kids.push(el("div", { class: "banner" }, [
       el("b", { text: tr("Set aside by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
-      c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
+      c.state_reason ? el("span", { text: ". " + c.state_reason }) : null,
     ]));
   }
   if (!canEdit()) {
@@ -415,7 +417,7 @@ function mergeForm(c, other) {
     oninput: (ev) => { e.reason = ev.target.value; } });
   const pick = (v) => { e.keep = v; renderDrawer(); };
   // A merge cannot be undone from the page: the kit's confirm names what stays, what closes and where the purchases go
-  // (Guideline v3, section 7). Its verb button is the muted red, as for anything that cannot be taken back.
+  // (guideline v4, section 7). Its verb button is the muted red, as for anything that cannot be taken back.
   const ask = async () => {
     if (S.busy || e.asking) return;
     e.asking = true;
@@ -498,8 +500,8 @@ function kv(label, value, extra) {
 }
 function reasonText(r) {
   const s = String(r || "").replace(/^rule:\s*/, "").replace(/^manual:?\s*/, "");
-  const known = { "balanced by spend": "Balanced by spend", "lapsed or dormant — shared win-back list": "Lapsed or dormant — shared win-back list",
-    "continuity — this rep has served the client before": "Continuity — this rep has served the client before" };
+  const known = { "balanced by spend": "Balanced by spend", "lapsed or dormant — shared win-back list": "Lapsed or dormant, shared win-back list",
+    "continuity — this rep has served the client before": "Continuity. This rep has served the client before" };
   if (known[s.toLowerCase()]) return tr(known[s.toLowerCase()]);
   if (/^manual/.test(String(r || ""))) return tr("Manual") + (s ? ": " + s : "");
   return sentence(s);
@@ -558,7 +560,7 @@ function sectionCommercial(c) {
       how ? kv(tr("How assigned"), how) : null,
       previous ? kv(tr("Previous owner"), previous) : null,
       c.record_type === "prospect" ? null : kv(tr("Sales people seen"), c.advisors_seen),
-      kv(tr("Related party"), c.related_party ? tr("Yes — kept out of retail figures") : tr("No")),
+      kv(tr("Related party"), c.related_party ? tr("Yes, kept out of retail figures") : tr("No")),
     ]),
     editingOwner && !sheetMode() ? ownerEditor(c) : null,
   ]);
@@ -641,7 +643,7 @@ function sectionQuestionnaire(c) {
       mappedKV(tr("How they heard of us"), "awareness_source_raw"),
       mappedKV(tr("Would buy online"), "online_interest_raw"),
       mappedKV(tr("Brand preference"), "brand_preference_raw"),
-      kv(tr("Duplicate form"), c.form_duplicate ? tr("Yes — submitted more than once") : tr("No")),
+      kv(tr("Duplicate form"), c.form_duplicate ? tr("Yes, submitted more than once") : tr("No")),
     ]),
   ]);
 }
@@ -722,22 +724,33 @@ function sectionEvents(data) {
   const ev = (data.events || []).filter((x) => x.client_id);
   const by = (x) => (x.actor === "system" ? tr(x.action === "class_changed" ? "automatic recalculation" : TG_SYSTEM_ACTIONS.includes(x.action) ? "from the Telegram chats" : "flagged at load") : who(x.actor));
   return cardBlock("history", tr("Notes and history"), null, [
-    e && !sheetMode() && canNoteOn(c) ? noteForm(e) : null,
+    e && !sheetMode() && (canNoteOn(c) || e.merged) ? noteForm(e) : null,
     ev.length ? el("ul", { class: "events" }, ev.map((x) => el("li", {}, [
       el("div", { class: "when" }, [el("span", { text: fmtDateTime(x.at) }), el("span", { text: by(x) })]), el("div", { class: "what" }, eventText(x).filter(Boolean))])))
       : e ? null : el("p", { class: "muted", text: tr("No notes yet.") }),
   ]);
 }
+// e.merged: the record was merged into this one while the form was open (takeFresh, app.js). Nothing can be saved here any
+// more; what was typed stays, to be taken along.
 function noteForm(e) {
   return el("form", { class: "editor", onsubmit: (x) => { x.preventDefault(); act("add_note", { note: e.note }, tr("Saved.")); } }, [
     el("label", { for: "note-text", class: "lbl", text: tr("Add a note") }),
     el("textarea", { id: "note-text", rows: "4", maxlength: "1000", placeholder: tr("E.g. called, will visit on Saturday"), value: e.note || "",
       oninput: (x) => { e.note = x.target.value; } }, []),
-    formError(), formButtons(tr("Add note")),
+    formError(),
+    e.merged ? el("div", { class: "form-under", role: "status" }, [el("p", {}, [tr(MERGED_NOTE, { id: e.merged }) + " ", el("a", { class: "form-way", href: "#" + e.merged, text: tr("Open {id}", { id: e.merged }) })])]) : null,
+    formButtons(tr("Add note"), !!e.merged),
   ]);
 }
 
 /* --------------------------------------------------------- drawing the page */
+// The client could not be read again (S.cardOld, app.js): what stands here is from before. While there is no line the band
+// says it, and this is hidden (list.css).
+function cardOldLine() {
+  if (!S.cardOld) return null;
+  return el("div", { class: "figures-old card-old" }, [el("span", { role: "status", text: tr("This page could not be read again. It may be out of date.") }), " ",
+    el("button", { type: "button", class: "btn sm", onclick: (e) => { const b = e.currentTarget; if (b.getAttribute("aria-disabled")) return; b.setAttribute("aria-disabled", "true"); b.textContent = tr("Loading…"); refreshCard(); }, text: tr("Try again") })]);
+}
 function renderDrawer() {
   const d = $("#drawer");
   if (!S.cardId) return;
@@ -770,7 +783,7 @@ function renderDrawer() {
   else if (!data) body.append(frame(null, null, [stateBox("loading", tr("Loading the record…"))]));
   else {
     const t = S.cardTab, band = dncBand(c);
-    if (band) body.append(band);                    // on every tab, whatever else the record is
+    body.append(...[cardOldLine(), band].filter(Boolean));      // on every tab, whatever else the record is
     if (t === "overview") body.append(...sectionOverview(data));        // overview.js
     else if (t === "purchases") body.append(...sectionPurchasesFloor(data), ...[sectionMissed(data)].filter(Boolean));
     else if (t === "cleanup") {

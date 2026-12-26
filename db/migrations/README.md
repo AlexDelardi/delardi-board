@@ -1,7 +1,7 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. `20270109_tsk_w6_01_sensitive_owner.sql` (the last section)
+and the ones gone live since the baseline was last refreshed. `20270121_tsk_w6_02_helper_crm_requests.sql` (the last section)
 waits for its go-live. The sections before it describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
@@ -583,9 +583,9 @@ Undo: `db/rollback/perf_w6_01_figures_rollback.sql`. Test: `db/tests/perf_t8_fig
 
 Order: this migration, the drift check and its record, then the merge. The page and the service from before work with it, and the
 service needs no deploy: it passes both answers on as they are.
-Undo: `db/rollback/tsk_w6_01_sensitive_owner_rollback.sql`. Tests: `db/tests/tsk_t5_sensitive_owner.sql`,
-`db/tests/tsk_t6_same_answers.sql` (the functions of before beside today's); `tsk_t2_archive.sql` undoes this step first and applies it
-again.
+Undo: `db/rollback/tsk_w6_01_sensitive_owner_rollback.sql`. Test: `db/tests/tsk_t5_sensitive_owner.sql` (`tsk_t6_same_answers.sql`,
+the functions of before beside today's, went when slice 6.7 changed `tsk_save` again); `tsk_t2_archive.sql` undoes this step first and
+applies it again.
 
 ## Access: two administrators, no copied rights, notices with values (slice 6.6b)
 
@@ -633,3 +633,32 @@ Inventory's rights.
 
 Order: this migration, the merge, then catalogue-api v25. The page and the service from before work with it.
 Undo: `db/rollback/cat_state_01_labels_rollback.sql`. Test: `db/tests/cat_t12_piece_states.sql`.
+
+## Tasks and the CRM: "With" on a sensitive task, "do not contact" beside a request, no note on a merged record (slice 6.7)
+
+`20270121_tsk_w6_02_helper_crm_requests.sql`. Three functions, `tsk_save`, `crm_cockpit` and `crm_add_note`, and Inventory's description
+in the tool table, in both languages. No table changes, no row of a client or a task, no right.
+
+- **"With" follows the rule of the owner** (the owner, 25 Dec 2026). `tsk_save` refuses a sensitive task with somebody under "With" who
+  cannot see sensitive tasks: "The person under "With" cannot see sensitive tasks. Choose another person." It asks when the save changes
+  "With" or the mark, of the row as it is under the lock. The owner is asked about first, with the sentence of before; a save that changes
+  only one of the two is asked about that one.
+- "With" is text and no link. Whom it means is asked as `acc_switch_off` asks it: the name without spaces at its ends, capitals or not. A name
+  that is nobody here (a workshop, two names in one box) cannot see the task either and is refused. On a plain task any name is fine.
+- A task that stands that way already stays as it is and can be changed in every other field, as with the owner. So does one that
+  `tsk_carry_over` brings from the Weekly Board, or one that comes back from the Archive.
+- **`crm_cockpit`**: each request in `missed` ("What clients asked for") has the key `do_not_contact`, as each date has. The request stays in
+  the list. `to_contact` and `follow_ups` leave such clients out, as before.
+- **`crm_add_note` refuses a merged record**: "This record was merged into {id}. Write the note there." `{id}` is the record that was kept, at
+  the end of a chain of merges. Before, a note written while somebody else merged the client was stored on the merged record and was missing
+  on the one kept. The function takes a lock on the client's row, so a note sent while the merge is still running waits for its end. A deleted
+  record takes a note, as before, and the refusals about the text come first, as before.
+- **The tool table**: Inventory's description says "with marketing" where it said "out", and in Russian «в маркетинге» where it said «выдано»: the
+  word of `20270120_cat_state_01_labels.sql`. `ui/registry.json` has the same two sentences (`qa/registry-parity.sh`).
+
+Order: this migration, the drift check and its record, then the merge. The pages from before work with it (an older Tasks or CRM page shows the
+refusal's sentence, in English), and the pages of this slice work with the database from before. No service to deploy: both pass the answers
+on as they are.
+Undo: `db/rollback/tsk_w6_02_helper_crm_requests_rollback.sql`. Tests: `db/tests/tsk_t7_sensitive_helper.sql`, `db/tests/crm_t1_cockpit.sql`,
+`db/tests/crm_t6_note_merged.sql`, `db/tests/tool_t1_registry.sql`, `db/tests/tsk_t8_same_answers.sql` (the functions of before beside
+today's); `ops_t5_freeze_copy.sql` undoes this step first and applies it again.

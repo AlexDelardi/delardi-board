@@ -91,6 +91,12 @@ begin
      and not exists (select 1 from board_users u where u.id = t.owner_id and u.active and u.can_view_sensitive and u.can_use_backoffice_tasks) then
     raise exception 'That person cannot see sensitive tasks. Choose another person.';
   end if;
+  -- the same for the person under "With" (wave 6, slice 6.7), asked when this save changes that name or the mark. The name is text with
+  -- no link: whom it means is asked as acc_switch_off does, and a name that is nobody here cannot see the task either.
+  if t.sensitive and t.helper is not null and v_changed && array['helper', 'sensitive']
+     and not exists (select 1 from board_users u where lower(btrim(u.name)) = lower(btrim(t.helper)) and u.active and u.can_view_sensitive and u.can_use_backoffice_tasks) then
+    raise exception 'The person under "With" cannot see sensitive tasks. Choose another person.';
+  end if;
 
   update tsk_tasks set scope_id = t.scope_id, title = t.title, notes = t.notes, owner = t.owner, owner_id = t.owner_id, helper = t.helper, due_on = t.due_on, priority = t.priority,
          status = t.status, done_at = t.done_at, sensitive = t.sensitive, piece_ref = t.piece_ref, updated_at = now() where task_id = t.task_id;

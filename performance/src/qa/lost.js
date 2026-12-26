@@ -124,11 +124,11 @@ module.exports = async (run, browser) => {
     // typed by both: listed, with the name and the time
     n = sends(page); other({ visits: 88 }); await page.fill("#in-visits", "16"); await page.click("#in-save"); await page.waitForSelector(".kit-confirm", { timeout: 2000 }).catch(() => {});
     let q = (await asks(page)) ? await confirmInfo(page) : { title: "" }, s = await since(page);
-    check("month: a figure both have changed is asked about: theirs, mine, who and when", q.title === "Save the inputs for October 2031?" && /Zz Other, 17 Oct 2031 12:45/.test(s.text) && /Another value was saved for this\. If you save, yours replaces it:$/.test(s.text) && s.rows.join() === "Visits to the boutique: 88→16" && (await own(page)).length === 0 && (await kept(page)) === "" && sends(page) === n, JSON.stringify([q.title, s]));
+    check("month: a figure both have changed is asked about: theirs, mine, who and when", q.title === "Save the inputs for October 2031?" && /Zz Other, 17 Oct 2031, 12:45/.test(s.text) && /Another value was saved for this\. If you save, yours replaces it:$/.test(s.text) && s.rows.join() === "Visits to the boutique: 88→16" && (await own(page)).length === 0 && (await kept(page)) === "" && sends(page) === n, JSON.stringify([q.title, s]));
     if (await asks(page)) await confirmCancel(page);
     check("month: Cancel sends nothing, the typing stays, and the page says who saved last", sends(page) === n && (await page.inputValue("#in-visits")) === "16" && /Zz Other/.test(await text(page, "#inputs-saved")) && (await page.isEnabled("#in-save")) && (await focusOn(page)) === "#in-save", await focusOn(page));
     await page.evaluate(() => setLang("ru")); await page.click("#in-save"); await page.waitForSelector(".kit-confirm", { timeout: 2000 }).catch(() => {}); s = await since(page);
-    check("month, RU: Save again still says so, in Russian", /Zz Other, 17 окт 2031 12:45\. Для этой строки сохранили другое значение\. Если сохранить, ваше его заменит:$/.test(s.text) && !/[A-Za-z]{4}/.test(s.text.replace("Zz Other", "")) && !/—/.test(s.text) && s.rows.join() === "Визиты в бутик: 88→16", JSON.stringify(s));
+    check("month, RU: Save again still says so, in Russian", /Zz Other, 17 окт 2031, 12:45\. Для этой строки сохранили другое значение\. Если сохранить, ваше его заменит:$/.test(s.text) && !/[A-Za-z]{4}/.test(s.text.replace("Zz Other", "")) && !/—/.test(s.text) && s.rows.join() === "Визиты в бутик: 88→16", JSON.stringify(s));
     if (await asks(page)) await confirmOk(page); await page.waitForFunction(() => /Сохранено/.test(document.querySelector("#in-saved-note").textContent), null, { timeout: 3000 }).catch(() => {}); await page.evaluate(() => setLang("en"));
     check("month: Save puts mine in place, and leaves the rest of theirs", mine().visits === 16 && mine().visits_appointment === 9 && mine().note === "Zz mine");
     // all kinds of figures in one question; the target stands in it once, with its currency
@@ -195,7 +195,7 @@ module.exports = async (run, browser) => {
     let { page, ctx, ok } = await open(browser, "#/inputs/2031-10", "#in-split");
     await page.fill(R(1) + ".in-p-target", "140000000"); await page.fill(R(2) + ".in-p-target", "60000000"); await page.press(R(2) + ".in-p-target", "Tab"); other({ plan_uzs: 300000000 }); let q = await ask(page);
     check("personal targets: the changed shares are listed with their sums, before and after", q.own.join(" | ") === "Target split: Zz Ann: 75%, 225 000 000 so'm→70%, 210 000 000 so'm | Target split: Zz Bee: 25%, 75 000 000 so'm→30%, 90 000 000 so'm", q.own.join(" | "));
-    check("personal targets: the store target was taken from the file: said, with who and when", /Zz Other, 17 Oct 2031 12:45\. The store target is now 300 000 000 so'm, not 200 000 000 so'm\. That changes these personal targets:$/.test(q.all) && !/both changed/.test(q.all), q.all);
+    check("personal targets: the store target was taken from the file: said, with who and when", /Zz Other, 17 Oct 2031, 12:45\. The store target is now 300 000 000 so'm, not 200 000 000 so'm\. That changes these personal targets:$/.test(q.all) && !/both changed/.test(q.all), q.all);
     check("personal targets: each person's, on the screen and as it will be saved", q.s.rows.join(" | ") === "Zz Ann: on your screen 140 000 000 so'm→will be saved 210 000 000 so'm | Zz Bee: on your screen 60 000 000 so'm→will be saved 90 000 000 so'm", JSON.stringify(q.s.rows));
     await confirmCancel(page); await page.evaluate(() => setLang("ru")); mine().plan_uzs = 250000000; spread(); q = await ask(page);
     check("personal targets, RU: the same in Russian, from what the screen shows by then", /План магазина теперь 250 000 000 сум, а не 300 000 000 сум\. От этого меняются личные планы:$/.test(q.all) && q.s.rows.join(" | ") === "Zz Ann: на вашем экране 210 000 000 сум→будет сохранено 175 000 000 сум | Zz Bee: на вашем экране 90 000 000 сум→будет сохранено 75 000 000 сум" && !/[A-Za-z]{4}/.test(q.all.replace("Zz Other", "")) && !/—/.test(q.all), JSON.stringify([q.all, q.s.rows]));
@@ -395,16 +395,16 @@ module.exports = async (run, browser) => {
     const n = callsOf("managers").length; await page.click("#mgr-save"); let q = await confirmInfo(page);
     const was = await page.$$eval(".kit-confirm .mgr-since .kit-change", (r) => r.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
     check("card: the month is read again before the question", callsOf("managers").length === n + 1 && callsOf("save_manager_card").length === 0);
-    check("card: what a colleague has changed meanwhile is said and listed", /changed since you opened it/.test(await text(page, ".kit-confirm")) && was.length === 2 && /USD 300→USD 410$/.test(was.join("|")) && /6\.5%.*→.*7%/.test(was[0]), was.join(" | "));
+    check("card: what a colleague has changed meanwhile is said and listed", /changed since you opened it/.test(await text(page, ".kit-confirm")) && was.length === 2 && /\$300→\$410$/.test(was.join("|")) && /6\.5%.*→.*7%/.test(was[0]), was.join(" | "));
     check("card: the question lists the one thing Save changes on the card as it is now", q.rows.filter((r) => /^Note/.test(r)).length === 1 && (await page.$$eval(".kit-confirm .kit-change", (r) => r.filter((x) => !x.closest(".mgr-since")).length)) === 1, JSON.stringify(q.rows));
     await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
     check("card: saved, and the colleague's figures stay", card().paid === 410 && card().note === "Zz mine" && card().lines[1].config.max_pct === 7, JSON.stringify([card().paid, card().note]));
     // both have typed the same field: the question names the colleague's figure
     await edit(page); await page.fill("#mgr-f-paid", "500"); card().paid = 450; await page.click("#mgr-save"); q = await confirmInfo(page);
-    check("card: the same field typed by both: the question goes from the colleague's figure to mine", q.rows.includes("Paid: USD 450 → USD 500"), JSON.stringify(q.rows)); await confirmCancel(page);
+    check("card: the same field typed by both: the question goes from the colleague's figure to mine", q.rows.includes("Paid: $450 → $500"), JSON.stringify(q.rows)); await confirmCancel(page);
     check("card: Cancel leaves the form as typed", (await page.inputValue("#mgr-f-paid")) === "500" && callsOf("save_manager_card").length === 1 && (await page.isEnabled("#mgr-save")));
     await page.click("#mgr-save"); q = await confirmInfo(page);
-    check("card: asked again, nothing new has happened: only what Save changes", !(await page.$(".mgr-since")) && q.rows.join() === "Paid: USD 450 → USD 500", JSON.stringify(q.rows)); await confirmCancel(page);
+    check("card: asked again, nothing new has happened: only what Save changes", !(await page.$(".mgr-since")) && q.rows.join() === "Paid: $450 → $500", JSON.stringify(q.rows)); await confirmCancel(page);
     // the month cannot be read: nothing is asked and nothing is sent
     net.managers = ["abort"]; await page.click("#mgr-save"); await errOn(page, "#mgr-err");
     check("card: the month cannot be read: the reason, the typing, no question", /No connection/.test(await text(page, "#mgr-err")) && (await asks(page)) === 0 && (await page.inputValue("#mgr-f-paid")) === "500" && callsOf("save_manager_card").length === 1 && (await focusOn(page)) === "#mgr-err", await text(page, "#mgr-err") + await focusOn(page));
@@ -428,7 +428,7 @@ module.exports = async (run, browser) => {
     if (await asks(page)) { await confirmCancel(page); await page.click("#mgr-cancel"); await confirmOk(page); }
     // opened in English, saved in Russian: "6.5" and "6,5" are one figure, so an untouched line follows the file
     await page.evaluate(() => setLang("en")); await page.click("#mgr-edit-31"); await page.fill("#mgr-f-note", "Zz mine"); await page.evaluate(() => setLang("ru")); card().lines[1].config.max_pct = 7; await page.click("#mgr-save"); await page.waitForSelector(".kit-confirm");
-    check("card: the language changed under the form: the colleague's line is not put back", (await page.$$eval(".kit-confirm .kit-change", (r) => r.filter((x) => !x.closest(".mgr-since")).map((x) => x.querySelector("dt").textContent).join())) === "Примечание", await page.$$eval(".kit-confirm .kit-change", (r) => r.filter((x) => !x.closest(".mgr-since")).map((x) => x.textContent).join(" | ")));
+    check("card: the language changed under the form: the colleague's line is not put back", (await page.$$eval(".kit-confirm .kit-change", (r) => r.filter((x) => !x.closest(".mgr-since")).map((x) => x.querySelector("dt").textContent).join())) === "Заметка", await page.$$eval(".kit-confirm .kit-change", (r) => r.filter((x) => !x.closest(".mgr-since")).map((x) => x.textContent).join(" | ")));
     await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" }); check("card: and it is saved so", card().lines[1].config.max_pct === 7 && card().note === "Zz mine", JSON.stringify(card().lines[1]));
     // the same figure written another way is no change
     await page.click("#mgr-edit-31"); await page.fill("#mgr-l1-max", "7.0"); await page.fill("#mgr-l0-weight", "40,0"); check("card: 7.0 for 7 is nothing typed", await page.evaluate(() => !mgrDirty())); await page.fill("#mgr-l1-max", "7,5"); check("card: 7,5 is", await page.evaluate(() => mgrDirty()));
@@ -438,7 +438,7 @@ module.exports = async (run, browser) => {
     // deleted and added again as it was: nothing of anybody's is lost, so it is saved on the card that is there, with no refusal
     const { page, ctx, ok } = await open(browser, "#/managers", "#mgr-edit-31", { pass: "boss" });
     await page.click("#mgr-edit-31"); await page.fill("#mgr-f-paid", "500"); mock.mgrCards.find((c) => c.card_id === 31).card_id = 35; await page.click("#mgr-save"); const q = await confirmInfo(page); await confirmOk(page); await page.waitForSelector("#mgr-form", { state: "detached" });
-    check("card: it has another number by now: saved on the one that is there", q.rows.join() === "Paid: USD 300 → USD 500" && callsOf("save_manager_card").length === 1 && callsOf("save_manager_card")[0].card.card_id === 35 && mock.mgrCards.find((c) => c.card_id === 35).paid === 500, JSON.stringify(q.rows));
+    check("card: it has another number by now: saved on the one that is there", q.rows.join() === "Paid: $300 → $500" && callsOf("save_manager_card").length === 1 && callsOf("save_manager_card")[0].card.card_id === 35 && mock.mgrCards.find((c) => c.card_id === 35).paid === 500, JSON.stringify(q.rows));
     ok("a card under another number"); await ctx.close();
   });
 
@@ -446,7 +446,7 @@ module.exports = async (run, browser) => {
     const { page, net, ctx, ok } = await open(browser, "#/managers", "#mgr-edit-31", { pass: "boss" }), n = () => callsOf("managers").length, seen = async () => { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await drawn(page); };
     const at = (min) => page.clock.setFixedTime(new Date(Date.UTC(2031, 9, 17, 8, min)));
     let k = n(); await at(9); await seen(); check("managers: back in sight after nine minutes: nothing is asked", n() === k, String(n() - k));
-    await at(11); mock.mgrCards.find((c) => c.card_id === 31).paid = 410; await seen(); check("managers: back in sight after eleven: the cards are read again", n() === k + 1 && /Paid ?USD 410/.test(await text(page, "#mgr-card-31")), String(n() - k));
+    await at(11); mock.mgrCards.find((c) => c.card_id === 31).paid = 410; await seen(); check("managers: back in sight after eleven: the cards are read again", n() === k + 1 && /Paid ?\$410/.test(await text(page, "#mgr-card-31")), String(n() - k));
     await at(25); await page.click("#mgr-edit-31"); await page.fill("#mgr-f-note", "Zz typed"); k = n(); await seen();
     check("managers: not while a card is being typed", n() === k && (await page.inputValue("#mgr-f-note")) === "Zz typed"); await page.click("#mgr-cancel"); await confirmOk(page);
     net.managers = ["abort"]; await seen();

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="v4" translate="no">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -21,10 +21,6 @@
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --sans: "Evolventa", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --tap: 44px; --radius: 0;
-  --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7;
-  --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
-  --line: #D3DCE9; --grid: #D3DCE9; --border: #D3DCE9;
-  --focus: #082966; --critical: #8C2F2F;
 }
 * { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -68,6 +64,7 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 }
 @media (max-width: 389px) { .kit-tabs { column-gap: 12px; } }
 
+:where(button) { font-family: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 700 15px/1.2 var(--sans); cursor: pointer; text-decoration: none; }
 .btn:hover { background: var(--card); }
 .btn.primary { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -78,6 +75,12 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .btn.danger:hover { background: var(--alert); color: var(--white); }
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--card); color: var(--slate); border-color: var(--mist); cursor: not-allowed; text-decoration: none; }
+.btn.subtle { background: transparent; border-color: transparent; color: var(--navy); font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.btn.subtle:is(.close, [class$="-x"]):hover { text-decoration: none; }
+.btn.subtle:is(:disabled, [aria-disabled="true"]) { color: var(--slate); }
+.btn:is(:disabled, [aria-disabled="true"]):hover { background: var(--card); color: var(--slate); border-color: var(--mist); }
+.btn.subtle:is(:disabled, [aria-disabled="true"]):hover { background: transparent; color: var(--slate); border-color: transparent; text-decoration: none; }
 
 input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--slate); font: 15px/1.5 var(--sans); }
 textarea { min-height: 96px; resize: vertical; }
@@ -92,13 +95,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .item { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
 .keynum { font: normal 32px/1.1 var(--serif); color: var(--navy-deep); font-variant-numeric: tabular-nums; }
 .small { font: 13px/1.45 var(--sans); color: var(--slate); }
-
-.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-.tbl thead th { padding: 12px; background: var(--card); color: var(--slate); text-align: left; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--mist); }
-.tbl tbody tr { height: 48px; }
-.tbl td { padding: 12px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
-.tbl th.r, .tbl td.r, .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-.tbl tbody tr:hover { background: var(--card); }
 
 .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .tag.act { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -138,7 +134,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
 .kit-bar .kit-staff { flex: 0 1 auto; }
 .kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
-.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -147,7 +142,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
-  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-rule, .kit-bar .kit-lock { display: none; }
   .kit-bar .kit-tool-full { display: none; }
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
@@ -172,8 +167,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
 .kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
 .kit-p-lang { display: flex; }
 .kit-p-lang .kit-hbtn { flex: 1 1 0; }
 .kit-p-rows { padding: 4px 16px; }
@@ -198,12 +191,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-.kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
-.kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
-.kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
-.kit-confirm .kit-dlg-actions .btn.primary:hover { background: #001A4A; border-color: #001A4A; }
-.kit-confirm .kit-dlg-actions .btn.danger { background: #FFFFFF; color: #8C2F2F; border-color: #8C2F2F; }
-.kit-confirm .kit-dlg-actions .btn.danger:hover { background: #8C2F2F; color: #FFFFFF; }
 @media (max-width: 720px) {
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
@@ -212,7 +199,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
 .kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
-.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
@@ -233,43 +219,52 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-secs { flex: none; color: #8FA8CC; font: 13px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kit-undo-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 16px; background: transparent; color: #FFFFFF; border: 1px solid #8FA8CC; font: 700 15px/1 var(--sans); cursor: pointer; }
 .kit-undo-btn:hover { background: #082966; }
-.kit-undo-btn:disabled { color: #8FA8CC; cursor: default; }
+.kit-undo-btn:disabled, .kit-undo-btn:disabled:hover { background: transparent; color: #8FA8CC; cursor: default; }
 .kit-undo :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
-
-:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
-:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
-:where(.v4) .frame .phead .h2 { margin: 0; }
-@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
-:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-:where(.v4) .tbl tbody tr { height: 48px; }
-:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
-:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
-:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
-:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
-:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
-:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
-:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
-:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
-:where(.v4) .tbl td.nr .w { display: none; }
-:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
-:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
-:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
-:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
-:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
-:where(.v4) .sums > div:last-child { border-bottom: 0; }
-:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
-:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+.frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+.frame > .h2:first-child, .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+.frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { .frame { padding: 12px; } }
+.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+.tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.tbl tbody tr { height: 48px; }
+.tbl tbody th[scope="row"], .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+.tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+.tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+.tbl tbody tr:hover { background: #D3DCE9; }
+.tbl tfoot th, .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+.tbl th.r, .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+.tbl-matrix tr > :first-child { border-left: 0; }
+.tbl td.nr, .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+.tbl td.nr .w { display: none; }
+.tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+.sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+.sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+.sums > div:last-child { border-bottom: 0; }
+.sums dt, .sums dd { margin: 0; }
+.sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+.sums > .main { color: #001A4A; font-weight: 700; }
 @media print {
-  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
-  :where(.v4) .kit-top { position: static; }
-  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
-  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+  :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  .kit-top { position: static; }
+  :is(.tbl tr, .sums) { break-inside: avoid; }
+  :is(.title, .h2, .phead) { break-after: avoid; }
+}
+
+.err-panel, .err-box, .start-err { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); color: var(--slate); border: 0; border-left: 2px solid var(--alert); font: 15px/1.5 var(--sans); text-align: left; }
+:is(.err-panel, .err-box, .start-err) :is(p, .h2) { max-width: 640px; margin: 0; overflow-wrap: anywhere; }
+:is(.err-panel, .err-box, .start-err) > :is(p, .h2):first-child, .start-err > div > p:first-child { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
+:is(.err-panel, .err-box, .start-err) > .btn { margin-top: 4px; }
+
+@media (max-width: 1376px) {
+  input, select, textarea, .kit-choice-sel { font-size: 16px; }
+  select, .kit-choice-sel { padding-left: 8px; }
 }
 
 html { -webkit-tap-highlight-color: transparent; }
@@ -292,9 +287,6 @@ main { padding: 16px 24px 64px; }
 
 .btn { white-space: nowrap; }
 .btn.sm { padding: 0 12px; font-size: 13px; }
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
-.btn.subtle:hover { background: var(--card); }
-.btn.subtle:disabled { color: var(--slate); border-color: transparent; background: transparent; }
 .icon-btn { min-width: var(--tap); padding: 0 8px; text-decoration: none; }
 .linkish { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); padding: 0 4px; margin: 0; background: none; border: 0; font: inherit; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
@@ -342,11 +334,8 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 .fold > summary::after { content: "▾"; font-size: 12px; }
 .fold[open] > summary::after { content: "▴"; }
 
-.empty, .loading, .err-box { padding: 40px 20px; text-align: center; color: var(--slate); }
-.err-box { color: var(--alert); }
-.empty p, .err-box p { margin: 0 0 12px; }
-.start-err { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: var(--white); border-color: var(--alert); color: var(--alert); }
-.start-err p { margin: 0; overflow-wrap: anywhere; }
+.empty, .loading { padding: 40px 20px; text-align: center; color: var(--slate); }
+.empty p { margin: 0 0 12px; }
 
 .banner { margin-bottom: 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--mist); border-left: 3px solid var(--navy); color: var(--navy-deep); }
 .banner a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--navy); font-weight: 700; }
@@ -363,6 +352,8 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 #app > main > .scoreboard { margin-bottom: 8px; }
+.figures-old { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.45; color: var(--slate); }
+:is(.figures-old, .clear-all)[hidden], body.offline .card-old { display: none; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -24px; padding: 8px 24px; background: var(--white); }
 .toolbar .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -421,11 +412,9 @@ button.stat[aria-pressed="true"] { border-color: var(--navy); border-top-width: 
 .list-frame { padding: 0; }
 #list-host:focus { outline: none; }
 .loading-list { opacity: .45; transition: opacity .12s; }
-.list-frame :is(.empty, .err-box, .loading) { padding: 40px 20px; }
+.list-frame :is(.empty, .loading) { padding: 40px 20px; }
 .list-frame .empty p { font: 400 21px/1.3 var(--serif); color: var(--navy-deep); }
-.list-frame .err-box { margin: 20px; padding: 12px 20px; border-left: 2px solid var(--alert); text-align: left; }
-.list-frame .err-box .h2 { margin: 0 0 4px; }
-.list-frame .err-box p { color: var(--slate); }
+.list-frame .err-box { margin: 20px; }
 table.clients tbody tr { cursor: pointer; }
 table.clients tbody tr.sel { background: var(--mist); }
 table.clients tbody tr:focus-visible { outline-offset: -2px; }
@@ -803,7 +792,7 @@ q { color: var(--navy-deep); font-style: italic; }
 .editor h4 { margin: 0; font: 400 19px/1.3 var(--serif); color: var(--navy-deep); }
 .editor .hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
 .editor .muted { color: var(--slate); }
-.editor :is(input:not([type=radio], [type=checkbox]), select, textarea) { width: 100%; font-size: 16px; }
+.editor :is(input:not([type=radio], [type=checkbox]), select, textarea) { width: 100%; }
 .editor textarea { min-height: 88px; }
 .editor .opt { display: flex; align-items: center; gap: 12px; min-height: var(--tap); padding: 8px 12px; background: var(--white); border: 1px solid var(--sky); line-height: 1.35; overflow-wrap: anywhere; cursor: pointer; }
 .editor .opt:hover { border-color: var(--navy); }
@@ -828,6 +817,7 @@ q { color: var(--navy-deep); font-style: italic; }
 .editor fieldset[aria-invalid="true"] { outline: 1px solid var(--alert); outline-offset: 4px; }
 .form-under { padding: 8px 12px; background: var(--white); border: 1px solid var(--mist); border-left: 3px solid var(--navy); }
 .form-under p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.form-under .form-way { display: inline-flex; align-items: center; min-height: 44px; margin-left: 8px; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 
 .sheet-wrap { position: fixed; inset: 0; z-index: 100; }
@@ -840,6 +830,7 @@ q { color: var(--navy-deep); font-style: italic; }
 .sheet:focus { outline: none; }
 .sheet.still { animation: none; }
 .sheet.full { top: 0; max-height: none; animation: none; }
+.sheet-full.kit-dlg-on .kit-top { z-index: 0; }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--mist); }
 .sheet.full .sheet-head { padding-top: max(8px, env(safe-area-inset-top, 0px)); }
@@ -1073,7 +1064,7 @@ button.hbar:hover { background: var(--card); }
   "No record with that reference.": "Записи с таким номером нет.",
   "That is not a valid client reference.": "Это не номер клиента.",
   "This record was merged into another one and cannot be changed.": "Эта запись объединена с другой, изменить её нельзя.",
-  "This record is deleted. Restore it before changing it.": "Запись удалена. Сначала восстановите её.",
+  "This record is deleted. Restore it before changing it.": "Запись удалена. Сначала верните её.",
   "Say how the value was confirmed.": "Укажите, как подтверждено значение.",
   "Choose where the value comes from.": "Выберите, откуда взять значение.",
   "There is no value to confirm.": "Нечего подтверждать.",
@@ -1099,7 +1090,7 @@ button.hbar:hover { background: var(--card); }
     "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью или отложите.",
   "This client has purchases, so the record cannot be deleted. Merge it into the right record.":
     "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
   "Needs a decision": "Нужно решение",
   "Needs confirming": "Нужно подтвердить",
   "Set aside": "Отложено",
@@ -1112,7 +1103,7 @@ button.hbar:hover { background: var(--card); }
   "Shared (store)": "Общий список (бутик)",
   "{spend} · lapsed and dormant": "{spend} · ушедшие и спящие",
   "{spend} of retail spend": "{spend} розничных продаж",
-  "Retail clients on the shared win-back list, worked by the whole team": "Розничные клиенты в общем списке на возврат — с ними работает вся команда",
+  "Retail clients on the shared win-back list, worked by the whole team": "Розничные клиенты в общем списке на возврат, с ними работает вся команда",
   "Retail clients whose owner is no longer an assignable sales rep": "Розничные клиенты, чей ответственный больше не работает",
   "Click to filter the list": "Нажмите, чтобы отфильтровать список",
   "Click to clear this filter": "Нажмите, чтобы снять фильтр",
@@ -1131,27 +1122,25 @@ button.hbar:hover { background: var(--card); }
   "Prospects": "Потенциальные клиенты",
   "Related parties": "Связанные лица", "Record": "Запись", "Details": "Данные клиента", "Edit": "Изменить", "Merge": "Объединить",
   "Enter a value.": "Введите значение.", "Which number is the main one?": "Какой номер основной?",
-  "A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.": "Лид из Telegram. Если этот человек уже есть в базе — объедините записи; если это не клиент — удалите запись.", "kept out of the retail figures": "не входят в розничные показатели",
+  "A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.": "Обращение из Telegram. Если этот человек уже есть в базе, объедините записи; если это не клиент, удалите запись.", "kept out of the retail figures": "не входят в розничные показатели",
   "ABC": "ABC",
   "Lifecycle": "Жизненный цикл",
   "Sort": "Сортировка",
   "Highest spend": "Больше всего покупок",
   "Lowest spend": "Меньше всего покупок",
-  "Most recent purchase": "Последняя покупка — недавно",
-  "Longest since purchase": "Последняя покупка — давно",
+  "Most recent purchase": "Последняя покупка недавно",
+  "Longest since purchase": "Последняя покупка давно",
   "Reference": "Номер",
   "Recently changed": "Недавно изменённые",
-  "Reset": "Сбросить",
   "Client": "Клиент",
   "Segment": "Сегмент",
   "Last purchase": "Последняя покупка",
   "Lifetime spend": "Покупки за всё время",
-  "Loading…": "Загрузка…",
+  "Loading…": "Загружаем…",
   "Showing": "Показано",
   "of": "из",
   "No records match these filters.": "Нет записей по этим фильтрам.",
   "Clear filters": "Сбросить фильтры",
-  "Clear all": "Сбросить всё",
   "Filters in force": "Включённые фильтры",
   "Try again": "Повторить",
   "← Previous": "← Назад",
@@ -1174,13 +1163,13 @@ button.hbar:hover { background: var(--card); }
   "Related party": "Связанное лицо",
   "Set aside…": "Отложить…",
   "Delete…": "Удалить…",
-  "Reopen": "Вернуть в работу",
-  "Restore": "Восстановить",
+  "Reopen": "Открыть снова",
+  "Restore": "Вернуть",
   "Set aside by {by}, {d}": "Отложено: {by}, {d}",
   "Deleted by {by}, {d}": "Удалено: {by}, {d}",
   "Reason": "Причина",
   "Deleted records drop out of every list and figure. They can be restored.":
-    "Удалённые записи пропадают из списков и цифр. Их можно восстановить.",
+    "Удалённые записи пропадают из списков и цифр. Их можно вернуть.",
   "Cancel": "Отмена",
   "Save": "Сохранить",
   "Saving…": "Сохраняем…",
@@ -1193,13 +1182,18 @@ button.hbar:hover { background: var(--card); }
   "Your earlier version was saved too.": "Ваш прежний вариант тоже сохранён.",
   "The same note is there already. Save yours too?": "Такая заметка уже есть. Сохранить и вашу?",
   "The same contact is there already. Save yours too?": "Такой контакт уже отмечен. Сохранить и ваш?",
+  "The same date is there already. Save yours too?": "Такая дата уже есть. Сохранить и вашу?",
   "Save both": "Сохранить оба", "Keep one": "Оставить один", "Nothing was added.": "Ничего не добавлено.",
   "Not saved yet: the record has changed meanwhile. Check it and save again.": "Ещё не сохранено: запись тем временем изменилась. Проверьте и сохраните ещё раз.",
   "Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Текст на месте, сохраните ещё раз чуть позже.",
+  "Not saved yet: the earlier save has not answered. Try again in a moment.": "Ещё не сохранено: предыдущее сохранение пока без ответа. Попробуйте ещё раз чуть позже.",
+  "the earlier save has not answered yet. Try again in a moment.": "предыдущее сохранение пока без ответа. Попробуйте ещё раз чуть позже.",
+  "Earlier changes saved. Save again for the latest edits.": "Предыдущие изменения сохранены. Сохраните новые правки ещё раз.",
   "{what}: changed meanwhile, now “{value}”.": "{what}: тем временем изменено, сейчас «{value}».",
   "Yours replaces it when you save.": "При сохранении останется ваше.",
   "No answer for {id}: it may or may not be saved. Check the client's page.": "Нет ответа по {id}: возможно, сохранено, возможно, нет. Проверьте страницу клиента.",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
+  "This record was merged into {id}. Write the note there.": "Эта запись объединена с {id}. Заметку напишите там.",
   "Questionnaire": "Анкета",
   "Name": "Имя",
   "Phone": "Телефон",
@@ -1248,7 +1242,7 @@ button.hbar:hover { background: var(--card); }
   "How assigned": "Как назначен",
   "Previous owner": "Прежний ответственный",
   "Sales people seen": "Продавцов у клиента",
-  "Yes — kept out of retail figures": "Да — не входит в розничные цифры",
+  "Yes, kept out of retail figures": "Да, не входит в розничные цифры",
   "No": "Нет",
   "Yes": "Да",
   "Assigned": "Назначен",
@@ -1256,8 +1250,8 @@ button.hbar:hover { background: var(--card); }
   "New owner": "Новый ответственный",
   "Why? (optional)": "Почему? (необязательно)",
   "Balanced by spend": "Распределено по сумме покупок",
-  "Lapsed or dormant — shared win-back list": "Ушедший или спящий — общий список на возврат",
-  "Continuity — this rep has served the client before": "Преемственность — продавец уже работал с клиентом",
+  "Lapsed or dormant, shared win-back list": "Ушедший или спящий, общий список на возврат",
+  "Continuity. This rep has served the client before": "Преемственность. Продавец уже работал с клиентом",
   "Manual": "Вручную",
   "Contact": "Контакт",
   "Contact note": "Заметка о контакте",
@@ -1276,7 +1270,7 @@ button.hbar:hover { background: var(--card); }
   "Would buy online": "Купил бы онлайн",
   "Brand preference": "Любимые бренды",
   "Duplicate form": "Повторная анкета",
-  "Yes — submitted more than once": "Да — заполнена больше одного раза",
+  "Yes, submitted more than once": "Да, заполнена больше одного раза",
   "Not stated": "Не указано",
   "Brand": "Бренд",
   "Lines": "Строки",
@@ -1298,8 +1292,8 @@ button.hbar:hover { background: var(--card); }
   "Marked as checked.": "Отмечено как проверенная.",
   "Set aside.": "Отложено.",
   "Deleted.": "Удалено.",
-  "Reopened.": "Возвращено в работу.",
-  "Restored.": "Восстановлено.",
+  "Reopened.": "Открыто снова.",
+  "Restored.": "Возвращено.",
   "Do not contact: on": "Не беспокоить: включено",
   "Do not contact: off": "Не беспокоить: выключено",
   "Contact note changed": "Изменена заметка о контакте",
@@ -1487,35 +1481,42 @@ function store(key, val) {
 }
 
 const API_COCKPIT = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-cockpit";
-async function call(action, payload = {}) {
-  const body = { action, ...payload };
-  if (S.session) body.token = S.session.token;
+function apiLimit(base = 20000) {
+  const ms = Number(window.__API_TIMEOUT_MS);
+  return ms > 0 && ms < base ? ms : base;
+}
+const noAnswer = () => Object.assign(new Error(tr("The server did not answer. Try again.")), { status: 0, slow: true });
+async function call(action, payload = {}, limit, times = 1) {
+  const body = { action, ...payload }, session = S.session;
+  if (session) body.token = session.token;
   const asked = S.locked ? startSeq : 0, late = () => asked !== 0 && asked !== startSeq;
-  let res;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit(limit) * times), began = performance.now();
+  let res, data = {};
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal,
     });
+    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
   } catch (e) {
-    if (!late()) netDown();
-    const err = new Error(tr("No connection. Check the Wi-Fi or mobile data and try again."));
-    err.status = 0;
-    throw err;
-  }
+    if (ctl.signal.aborted) throw noAnswer();
+    if (!late() && performance.now() - began <= apiLimit(limit)) netDown();
+    throw Object.assign(new Error(tr("No connection. Check the Wi-Fi or mobile data and try again.")), { status: 0, slow: false });
+  } finally { clearTimeout(timer); }
   if (!late()) netUp();
-  let data = {};
-  try { data = await res.json(); } catch (e) { }
   if (!res.ok && !data) data = {};
   if (!res.ok) {
     const sessionGone = res.status === 401 || (res.status === 403 && READ_ACTIONS.includes(action));
-    if (sessionGone) lockDown();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
+    if (sessionGone && S.session === session) lockDown();
+    const err = new Error(data.error ? serverWords(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error;
     throw err;
   }
   return data;
 }
+const MERGED_NOTE = "This record was merged into {id}. Write the note there.";
+const mergedNote = (raw) => /^This record was merged into (\S+)\. Write the note there\.$/.exec(raw || "");
+const serverWords = (raw) => { const m = mergedNote(raw); return m ? tr(MERGED_NOTE, { id: m[1] }) : tr(raw); };
 const isList = (d) => !!d && Array.isArray(d.rows);
 async function loadAll(live) {
   const [ref, stats, list] = await Promise.all([
@@ -1529,19 +1530,22 @@ async function loadAll(live) {
   if (!isList(rows)) throw START_SLOW;
   S.rows = rows.rows; S.total = rows.total || 0; S.error = null;
 }
+Object.assign(S, { figuresOld: 0 });
+async function readFigures() {
+  const session = S.session;
+  const [ref, stats] = await Promise.allSettled([call("reference"), call("stats")]);
+  if (S.locked || S.session !== session) return;
+  if (ref.value && stats.value) { S.ref = ref.value; S.stats = stats.value; S.figuresOld = 0; } else S.figuresOld++;
+  renderScoreboard();
+}
 async function refreshBehind() {
   const session = S.session;
   if (S.locked) return;
-  try {
-    const [ref, stats] = await Promise.all([call("reference"), call("stats")]);
-    if (S.locked || S.session !== session) return;
-    S.ref = ref; S.stats = stats;
-    renderScoreboard();
-  } catch (e) { }
+  await readFigures();
   if (S.locked || S.session !== session) return;
   const view = S.view === "insights" ? loadInsights() : S.view === "cockpit" ? loadCockpit() : null;
   if (S.view !== "insights") S.ins = null;
-  if (S.view !== "cockpit") S.ck = null;
+  if (S.view !== "cockpit") { S.ck = null; cockpitTab(); }
   await Promise.all([view, loadList()]);
 }
 
@@ -1551,7 +1555,7 @@ function renderHeader() {
   const on = !!(S.session && !S.locked);
   return kitHeader({ tool: TOOL_ID, lang: LANG, person: on || startPage() ? S.session.name : null,
     personNote: on ? tr(canEdit() ? "can edit" : "view only") : null,
-    sections: on ? viewList().map(({ view, href, label }) => ({ href, label, get current() { return S.view === view && !S.cardId; } })) : [],
+    sections: on ? viewList().map(({ view, href, label }) => ({ href, get label() { return view === "cockpit" ? tr(cockpitWord()) : label; }, get current() { return S.view === view && !S.cardId; } })) : [],
     menuSwitches: () => (on ? [{ label: tr("With a client"), nodes: [discreetBtn()] }] : []),
     onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: viewInPlace });
 }
@@ -1577,21 +1581,29 @@ window.addEventListener("resize", () => {
 });
 
 
-Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, unsure: {} });
-function newVisit() { S.busy = false; S.cardStale = false; S.unsure = {}; return ++S.visit; }
+Object.assign(S, { visit: 0, cardSeq: 0, cardStale: false, cardOld: false, unsure: {} });
+function newVisit() { S.busy = false; S.cardStale = false; S.cardOld = false; S.unsure = { ...adding.get(S.cardId) }; return ++S.visit; }
 let cardAsk = 0;
 async function readCard() {
   const id = S.cardId, visit = S.visit, n = ++cardAsk;
   const data = whole(await call("client", { id }));
   if (S.locked || S.visit !== visit || S.cardId !== id || n < S.cardSeq) return false;
   if (S.busy && !(S.edit && S.edit.waits)) { S.cardStale = true; return false; }
-  S.cardSeq = n; S.card = data; S.cardError = null;
-  if (!S.edit) for (const [k, u] of Object.entries(S.unsure)) if (n > u.seq && u.sent.some((p) => blank(p.note))) delete S.unsure[k];
+  S.cardSeq = n; S.card = data; S.cardError = null; S.cardOld = false;
+  if (!S.edit && !underWay.has(id)) for (const [k, u] of Object.entries(S.unsure)) {
+    if (n > Math.max(u.seq, outrunOf(id)) && u.sent.some((p) => !SAVED_ALREADY[k].words(p))) delete S.unsure[k];
+  }
   return takeFresh(data);
 }
 async function refreshCard() {
   if (S.busy) { S.cardStale = true; return; }
-  try { const seq = S.cardSeq, moved = await readCard(); if (moved || (!S.edit && S.cardSeq > seq)) renderDrawer(); } catch (e) { }
+  const visit = S.visit, seq = S.cardSeq, old = S.cardOld;
+  try { const moved = await readCard(); if (moved || (!S.edit && S.cardSeq > seq) || old !== S.cardOld) renderDrawer(); }
+  catch (e) {
+    if (S.locked || S.visit !== visit || !S.card || S.cardSeq > seq) return;
+    S.cardOld = true;
+    if (!S.busy) renderDrawer();
+  }
 }
 const readFirst = async (id) => whole(await inTime(call("client", { id }), 15000));
 function whole(data, part = "client") {
@@ -1602,17 +1614,27 @@ function whole(data, part = "client") {
 const FORMLESS = ["contact_remove", "date_remove", "missed_status", "telegram_reject", "telegram_link"];
 const lostAnswer = (e) => !e.status || e.status >= 500;
 const notSaved = (id, e) => (lostAnswer(e) && !e.unsent ? tr("No answer for {id}: it may or may not be saved. Check the client's page.", { id })
-  : tr("Not saved for {id}: {why}", { id, why: e.message }));
-const unsent = (msg) => Object.assign(new Error(msg), { unsent: true });
-const underWay = new Map(), outrun = new Map();
-function sendWrite(id, action, payload) {
-  const done = call(action, { id, ...payload }).then((data) => { outrun.set(id, cardAsk); return whole(data); })
+  : tr("Not saved for {id}: {why}", { id, why: e.why || e.message }));
+const unsent = (msg, why) => Object.assign(new Error(msg), { unsent: true, why });
+const underWay = new Map(), outrun = new Map(), adding = new Map();
+const outrunOf = (id) => (outrun.has(id) ? outrun.get(id) : -1);
+const WRITE_TIMES = 6;
+function sendWrite(id, action, payload, late) {
+  const done = call(action, id ? { id, ...payload } : payload, undefined, WRITE_TIMES).then((data) => { outrun.set(id, cardAsk); return whole(data); })
     .catch((e) => { if (lostAnswer(e)) outrun.set(id, cardAsk); throw e; });
   const all = Promise.allSettled([underWay.get(id), done]).then(() => { if (underWay.get(id) === all) underWay.delete(id); });
   underWay.set(id, all);
-  return done;
+  return new Promise((ok, no) => {
+    let cut = false;
+    const timer = setTimeout(() => { cut = true; no(Object.assign(noAnswer(), { cut: true })); }, apiLimit());
+    done.then((data) => { clearTimeout(timer); if (cut) late(data, null); else ok(data); }, (e) => { clearTimeout(timer); if (cut) late(null, e); else no(e); });
+  });
 }
 const inTime = (p, ms) => Promise.race([p, new Promise((done) => setTimeout(done, ms))]);
+const earlierEnds = (id) => inTime(underWay.get(id), apiLimit() * 0.75);
+const notYet = (form) => unsent(tr(form ? "Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment."
+  : "Not saved yet: the earlier save has not answered. Try again in a moment."), tr("the earlier save has not answered yet. Try again in a moment."));
+const formHolds = (e) => (EDIT_KEY[e.kind] ? EDIT_KEY[e.kind](e) : JSON.stringify([e.note, e.reason, e.text, e.channel, e.by, e.keep].map(typedText)));
 async function act(action, payload, okMsg) {
   if (S.busy || !S.cardId) return;
   const id = S.cardId, visit = S.visit, session = S.session;
@@ -1621,113 +1643,195 @@ async function act(action, payload, okMsg) {
   const gone = () => S.locked || S.session !== session;
   const left = () => unsent(tr(S.visit === visit ? "the form was closed first." : "the client's page was closed first."));
   const twice = SAVED_ALREADY[action], again = twice && S.unsure[action];
-  const had = again || (twice && { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] });
-  let data = null, err = null, msg = okMsg || tr("Saved."), sent = false, earlier = false;
+  const had = again || (twice && ((edit && edit.look) || { ids: new Set(twice.list(S.card).map((x) => x.id)), sure: !!edit && S.cardSeq > edit.asked, sent: [] }));
+  if (twice && edit && !again && underWay.has(id)) edit.look = { ...had, any: true };
+  const w = { id, visit, action, payload, edit, open, gone, okMsg: okMsg || tr("Saved.") };
+  let data = null, err = null, msg = w.okMsg, sent = false, earlier = false;
   S.busy = true;
   if (edit) { edit.saving = true; edit.caret = caretNow(); }
   if (edit || !S.edit) S.formError = null;
   const beside = edit ? null : caretNow() || caretNow(kitUnsavedState.field);
   renderDrawer();
   if (beside) putCaret(beside);
+  const settle = async (hit, now) => {
+    if (hit && hit.sure) { data = now; msg = tr("It was already saved."); return; }
+    if (!open()) throw left();
+    if (!hit) return;
+    const both = await askBoth(edit, action, hit.entry);
+    if (gone()) return;
+    if (!open()) throw left();
+    if (both) had.ids.add(hit.entry.id); else { data = now; msg = tr("Nothing was added."); }
+  };
   try {
+    const ends = underWay.has(id) ? earlierEnds(id) : null;
     if (again) {
-      const now = await readFirst(id);
+      let now = await readFirst(id);
       if (gone()) return;
-      const hit = savedAlready(action, now, payload, had);
-      if (hit && hit.sure) { data = now; msg = tr("It was already saved."); }
-      else {
+      let hit = savedAlready(action, now, payload, had);
+      if (!(hit && hit.sure) && ends) {
+        await ends;
+        if (gone()) return;
         if (!open()) throw left();
-        if (hit) {
-          const both = await askBoth(edit, action, hit.entry);
-          if (gone()) return;
-          if (!open()) throw left();
-          if (both) had.ids.add(hit.entry.id); else { data = now; msg = tr("Nothing was added."); }
-        }
-        earlier = !data && had.sent.some((p) => { const x = savedAlready(action, now, p, had); return x && x.sure; });
+        if (underWay.has(id)) throw notYet(true);
+        now = await readFirst(id);
+        if (gone()) return;
+        hit = savedAlready(action, now, payload, had);
       }
+      await settle(hit, now);
+      if (gone()) return;
+      earlier = !data && !had.said && had.sent.some((p) => { const x = savedAlready(action, now, p, had); return x && x.sure; });
     } else if (edit && edit.opened) {
       Object.assign(edit, { waits: true, clash: false });
-      await Promise.all([inTime(edit.reading, 5000), inTime(underWay.get(id), 15000)]);
+      const read = async () => { const n = ++cardAsk, now = await readFirst(id); if (!gone() && open()) { Object.assign(S, { card: now, cardSeq: n, cardOld: false }); takeFresh(now); } return now; };
+      await inTime(edit.reading, 5000);
+      const landed = edit.lost && underWay.has(id) && !gone() && open() && isLanded(edit, await read());
+      if (landed) { if (edit.cut) edit.cut.over = true; } else await ends;
       edit.waits = false;
       if (gone()) return;
       if (!open()) throw left();
-      if (!edit.clash && underWay.has(id)) throw unsent(tr("Not saved yet: the earlier save has not answered. Your text is still here, save again in a moment."));
-      if (!edit.clash && S.cardSeq <= (outrun.has(id) ? outrun.get(id) : -1)) {
-        const n = ++cardAsk, now = await readFirst(id);
+      if (!edit.clash && !landed && underWay.has(id)) throw notYet(true);
+      if (!edit.clash && S.cardSeq <= outrunOf(id)) {
+        await read();
         if (gone()) return;
         if (!open()) throw left();
-        S.card = now; S.cardSeq = n; takeFresh(now);
       }
       if (!edit.clash && edit.lost && isStored(edit)) { data = S.card; msg = tr("It was already saved."); }
       if (edit.clash) throw unsent(tr("Not saved yet: the record has changed meanwhile. Check it and save again."));
+    } else if (ends || (edit && edit.look)) {
+      if (ends) await ends;
+      if (gone()) return;
+      if (edit ? !open() : S.visit !== visit) throw left();
+      if (underWay.has(id)) throw notYet(!!edit);
+      if (edit && edit.look) {
+        const now = await readFirst(id);
+        if (gone()) return;
+        await settle(savedAlready(action, now, payload, edit.look), now);
+        if (gone()) return;
+        edit.look = null;
+      }
     }
     if (!data) {
-      if (edit && edit.opened) edit.sent = Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))]));
-      sent = true;
-      data = await sendWrite(id, action, payload);
+      if (edit) { edit.sentKey = formHolds(edit); edit.cut = w; }
+      if (edit && edit.opened) Object.assign(edit, { before: { ...edit.opened }, sent: Object.fromEntries(Object.keys(edit.opened).map((k) => [k, copyOf(held(edit, k))])) });
+      if (twice) {
+        w.unsure = { ...had, sent: had.sent.concat(payload), seq: cardAsk, save: w, said: false, any: false };
+        adding.set(id, { ...adding.get(id), [action]: w.unsure });
+      }
+      sent = true; w.seq = cardAsk;
+      data = await sendWrite(id, action, payload, (d, e) => lateAnswer(w, d, e));
     }
   } catch (e) { err = e; }
+  const lost = !!err && lostAnswer(err) && !err.unsent;
+  if (sent && !(err && err.cut)) forgetAdding(w);
   if (edit) edit.saving = false;
   if (edit && sent) edit.lost = !!err && lostAnswer(err);
   if (gone()) return;
-  const lost = !!err && lostAnswer(err) && !err.unsent;
   const early = earlier && !err ? tr("Your earlier version was saved too.") : "";
   if (S.visit !== visit) {
-    if (err) toastStay(notSaved(id, err));
-    else { toast(action === "merge" ? msg : tr("Saved: {id}.", { id })); refreshBehind(); }
+    saidElsewhere(w, err, msg);
     if (early) toastStay(id + ": " + early);
-    if (S.cardId && [id, payload.keep, payload.drop].includes(S.cardId)) refreshCard();
     return;
   }
   S.busy = false;
   const asking = edit && S.edit === edit ? kitUnsavedAsking() : null;
   if (err) {
-    if (twice && lost && sent) S.unsure[action] = { ...had, sent: had.sent.concat(payload), seq: cardAsk };
+    if (twice && lost && sent) S.unsure[action] = Object.assign(w.unsure, { seq: cardAsk });
     if (open() || (action === "set_state" && !S.edit && S.cardTab === "cleanup")) Object.assign(S, { formError: err.message, formAt: refusedAt(edit, err), formNew: true, formStill: null });
-    else toastStay(notSaved(id, err));
+    else w.line = toastStay(notSaved(id, err));
   } else {
-    S.card = data; S.cardSeq = ++cardAsk;
-    if (twice) delete S.unsure[action];
-    const newId = data.client.client_id !== id ? data.client.client_id : null;
-    if (newId) S.cardId = newId;
-    const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { } } };
-    if (open()) { if (asking) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else { fixUrl(); takeFresh(data); }
-    toast(msg);
+    if (again && again.save) { again.save.over = true; forgetAdding(again.save); }
+    savedHere(w, data, msg);
     if (early) toastStay(early);
-    refreshBehind();
   }
   renderDrawer();
   if (err && open()) {
-    if (asking || !$("#drawer form.editor")) S.formLine = { edit, line: toastStay(notSaved(id, err)) };
+    alsoInLine(w, err);
     if (asking) asking.then((go) => {
       if (go || !open() || !$("#drawer form.editor")) return;
       if (!S.formAt) edit.caret = null;
       renderDrawer();
     });
   }
+  if (err && isMerged(edit, err)) S.cardStale = true;
   if (S.cardStale) { S.cardStale = false; const reading = refreshCard(); if (S.edit) S.edit.reading = reading; }
+}
+function isMerged(e, err) { const m = mergedNote(err.raw); if (m && e) e.end = m[1]; return !!m; }
+function alsoInLine(w, err) { if (kitUnsavedAsking() || !$("#drawer form.editor")) S.formLine = { edit: w.edit, line: toastStay(notSaved(w.id, err)) }; }
+function savedHere(w, data, msg) {
+  Object.assign(S, { card: data, cardSeq: ++cardAsk, cardOld: false });
+  delete S.unsure[w.action];
+  const newId = data.client.client_id !== w.id ? data.client.client_id : null;
+  if (newId) S.cardId = newId;
+  const fixUrl = () => { if (newId) { try { history.replaceState(history.state, "", baseUrl() + "#" + newId); } catch (e) { } } };
+  if (w.open()) { if (kitUnsavedAsking()) kitConfirmCancel(); popOverlay("edit", fixUrl); S.edit = null; } else { fixUrl(); takeFresh(data); }
+  toast(msg);
+  refreshBehind();
+}
+function saidElsewhere(w, err, msg) {
+  if (err) w.line = toastStay(notSaved(w.id, err));
+  else { toast(w.action === "merge" ? msg : tr("Saved: {id}.", { id: w.id })); if (w.unsure) w.unsure.said = true; refreshBehind(); }
+  if (S.cardId && [w.id, w.payload.keep, w.payload.drop].includes(S.cardId)) refreshCard();
+}
+function forgetAdding(w) {
+  const all = adding.get(w.id);
+  if (w.unsure && all && all[w.action] === w.unsure) delete all[w.action];
+}
+function lateAnswer(w, data, err) {
+  forgetAdding(w);
+  if (w.gone() || w.over || (err && lostAnswer(err))) return;
+  if (w.line) toastStayOff(w.line);
+  if (!err && w.unsure) w.unsure.sure = true;
+  if (S.visit !== w.visit) { saidElsewhere(w, err, w.okMsg); return; }
+  const here = w.open(), kept = S.unsure[w.action] === w.unsure && w.unsure;
+  if (err && kept) delete S.unsure[w.action];
+  if (S.busy) { if (!here) { S.cardStale = true; if (err) toastStay(notSaved(w.id, err)); } return; }
+  if (S.formLine && here) { toastStayOff(S.formLine.line); S.formLine = null; }
+  if (here || !S.edit) S.formError = null;
+  if (err) {
+    if (here) {
+      w.edit.lost = false; w.edit.caret = caretNow();
+      Object.assign(S, { formError: err.message, formAt: refusedAt(w.edit, err), formNew: !w.edit.caret, formStill: null });
+      renderDrawer(); alsoInLine(w, err);
+    } else { toastStay(notSaved(w.id, err)); renderDrawer(); }
+    if (isMerged(w.edit, err)) refreshCard();
+    return;
+  }
+  const newest = cardAsk === w.seq;
+  if (here && formHolds(w.edit) === w.edit.sentKey) savedHere(w, data, w.okMsg);
+  else {
+    if (newest) savedHere({ ...w, open: () => false }, data, w.okMsg); else { toast(w.okMsg); refreshBehind(); }
+    if (kept && S.edit) S.unsure[w.action] = kept; else delete S.unsure[w.action];
+    if (here) toast(tr("Earlier changes saved. Save again for the latest edits."));
+  }
+  renderDrawer();
+  if (!newest) refreshCard();
 }
 const savedText = (v, max) => String(v || "").trim().slice(0, max);
 const isMe = (name) => !blank(name) && [S.session && S.session.name, S.ref && S.ref.my_rep].includes(name);
 const isColleague = (name) => !isMe(name) && ((S.ref && S.ref.sales_reps) || []).some((r) => r.label === name && r.active);
 const SAVED_ALREADY = {
-  add_note: { list: (d) => ((d && d.events) || []).filter((e) => e.action === "note"), by: (x) => x.actor,
+  add_note: { list: (d) => ((d && d.events) || []).filter((e) => e.action === "note"), by: (x) => x.actor, words: (p) => !blank(p.note),
     same: (x, p) => savedText(x.note) === savedText(p.note, 1000) },
-  contact_add: { list: (d) => (d && d.contacts) || [], by: (x) => x.logged_by,
+  contact_add: { list: (d) => (d && d.contacts) || [], by: (x) => x.logged_by, words: (p) => !blank(p.note),
     same: (x, p) => String(x.contacted_on).slice(0, 10) === p.on && x.channel === p.channel
       && (p.by === "me" ? isMe(x.by) || x.by === x.logged_by : x.by === p.by) && savedText(x.note) === savedText(p.note, 500) },
+  date_add: { list: (d) => (d && d.important_dates) || [], by: () => "", words: () => true,
+    same: (x, p) => x.kind === p.kind && x.day === p.day && x.month === p.month && (x.year || null) === (p.year || null) && savedText(x.label) === savedText(p.label, 80) },
+};
+const ASK_BOTH = {
+  add_note: ["The same note is there already. Save yours too?", (x) => tr("{by}, {d}", { by: who(x.actor) || "—", d: fmtDateTime(x.at) })],
+  contact_add: ["The same contact is there already. Save yours too?", (x) => tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.logged_by) || "—" })],
+  date_add: ["The same date is there already. Save yours too?", (x) => [dateWhat(x), dateText(x), who(x.added_by)].filter(Boolean).join(" · ")],
 };
 function savedAlready(action, d, p, u) {
   const how = SAVED_ALREADY[action];
   const found = how.list(d).filter((x) => !u.ids.has(x.id) && how.same(x, p) && !isColleague(how.by(x)));
-  const mine = found.find((x) => u.sure && (!blank(p.note) || isMe(how.by(x))));
+  const mine = found.find((x) => u.sure && ((how.words(p) && !u.any) || isMe(how.by(x))));
   return mine ? { sure: true, entry: mine } : found.length ? { sure: false, entry: found[0] } : null;
 }
 async function askBoth(edit, action, x) {
   edit.asks = true;
-  const yes = await kitConfirm({ title: tr(action === "add_note" ? "The same note is there already. Save yours too?" : "The same contact is there already. Save yours too?"),
-    body: action === "add_note" ? tr("{by}, {d}", { by: who(x.actor) || "—", d: fmtDateTime(x.at) })
-      : tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.logged_by) || "—" }),
+  const yes = await kitConfirm({ title: tr(ASK_BOTH[action][0]), body: ASK_BOTH[action][1](x),
     ok: tr("Save both"), cancel: tr("Keep one"), lang: LANG });
   edit.asks = false;
   return yes;
@@ -1747,10 +1851,13 @@ const sameValue = (k, a, b) => {
 };
 const isStored = (e) => (e.kind === "field" ? EDIT_KEY.field(e) === e.orig
   : Object.keys(e.sent).every((k) => sameValue(k, held(e, k), e.sent[k]) && sameValue(k, held(e, k), e.opened[k])));
+const isLanded = (e, d) => { const now = LOADED[e.kind](e, d), keys = Object.keys(e.sent || {}); return keys.some((k) => !sameValue(k, e.before[k], e.sent[k])) && keys.every((k) => sameValue(k, now[k], e.sent[k])); };
 const copyOf = (v) => (Array.isArray(v) ? v.slice() : v);
 function takeFresh(d) {
   const e = S.edit;
   if (e && recordClosed(d.client) && ["park", "delete", "lookup", "merge"].includes(e.kind) && S.ov[S.ov.length - 1] === "edit") { kitConfirmCancel(); cancelEdit(); return false; }
+  const into = mergedInto(d.client) && ((e && e.end) || mergedInto(d.client));
+  if (e && e.kind === "note" && into !== (e.merged || null)) { e.merged = into; if (into) S.formError = null; return true; }
   if (!e || !e.opened) return false;
   const now = LOADED[e.kind](e, d), moved = Object.keys(now).filter((k) => !sameValue(k, e.opened[k], now[k]));
   if (!moved.length) return false;
@@ -1844,7 +1951,7 @@ const REFUSED_AT = {
   contact: [[/contact note/, "contact-note"], [/referred by/, "referred-by"]],
 };
 function refusedAt(e, err) {
-  if (!e || !err.raw || lostAnswer(err)) return null;
+  if (!e || !err.raw || lostAnswer(err) || mergedNote(err.raw)) return null;
   const hit = (REFUSED_AT[e.kind] || []).find(([re]) => re.test(err.raw));
   return hit ? (typeof hit[1] === "function" ? hit[1](e) : hit[1]) : null;
 }
@@ -1877,11 +1984,11 @@ function placeError(d) {
   const hidden = (x) => { const r = x.getBoundingClientRect(), t = document.elementFromPoint(r.left + 8, r.top + r.height / 2); return !t || !(x.contains(t) || t.contains(x)); };
   if (form.closest(".sheet") || hidden(p) || hidden(to)) p.scrollIntoView({ block: "center" });
 }
-function formButtons(saveLabel) {
+function formButtons(saveLabel, off) {
   const out = document.createDocumentFragment(), under = underNote(S.edit);
   if (under) out.append(under);
   out.append(el("div", { class: "form-actions" }, [
-    el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
+    el("button", { class: "btn primary", type: "submit", disabled: S.busy || off ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
     el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]));
@@ -1918,8 +2025,9 @@ document.addEventListener("keydown", (e) => {
 
 function renderGate() { if (S.locked && !startPage()) kitHubGate(TOOL_ID); }
 function lockDown() {
-  ++listSeq; S.loading = false;
+  ++listSeq; S.loading = false; S.figuresOld = 0;
   ++insSeq; S.insLoading = false;
+  adding.clear();
   const stay = $("#toast-stay");
   if (stay) { stay.remove(); toastPlace(); }
   if (S.add) closeAddClient(true);
@@ -1947,9 +2055,8 @@ function lockNow() {
 const startPage = () => S.locked && !!S.session && (!!S.startErr || S.startBusy);
 const START_SLOW = { status: 0, slow: true };
 function startInTime(asked) {
-  const ms = Number(window.__API_TIMEOUT_MS);
   let t = 0;
-  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), ms > 0 && ms < 20000 ? ms : 20000); })]).finally(() => clearTimeout(t));
+  return Promise.race([asked, new Promise((ok, no) => { t = setTimeout(() => no(START_SLOW), apiLimit()); })]).finally(() => clearTimeout(t));
 }
 const startWords = (e) => (e.raw ? tr(e.raw) : e.status ? tr("Request failed ({n})", { n: e.status })
   : tr(e.slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi or mobile data and try again."));
@@ -2208,7 +2315,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, with marketing or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
@@ -3285,13 +3392,6 @@ function kitHeader(opts) {
     return head;
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const box = kitShellEl('span', 'kit-sw');
-    sw.forEach(n => { if (n) box.appendChild(n); });
-    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-    part(box, 'switches');
-  }
   if (o.person) {
     const who = kitShellEl('span', 'kit-staff', o.person);
     who.title = o.person;
@@ -3472,17 +3572,6 @@ function kitShellFill() {
     s.appendChild(list);
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const s = sec('switches', null);
-    s.classList.add('kit-p-sw');
-    sw.forEach(n => { if (n) s.appendChild(n); });
-    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
-      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
-    });
-    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-  }
-
   const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
   (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
     const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
@@ -3587,7 +3676,7 @@ function kitShellNews(lang) {
 function kitFoldCss(cls, px, extra) {
   if (typeof cls !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(cls)) throw new Error('kitFold: a class name is required');
   if (typeof px !== 'number' || !(px > 0)) throw new Error('kitFold: the limit in px is required (' + cls + ')');
-  const t = ':where(.v4) .tbl.' + cls, f = t + '.fields';
+  const t = '.tbl.' + cls, f = t + '.fields';
   return '@container kit-frame (max-width: ' + px + 'px) {\n' + [
     t + ' thead { display: none; }',
     t + ', ' + t + ' tbody, ' + t + ' tfoot { display: block; }',
@@ -3599,7 +3688,6 @@ function kitFoldCss(cls, px, extra) {
     t + ' td::before { content: attr(data-label); color: #5B6478; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }',
     t + ' td:empty { display: none; }',
     t + ' tfoot tr { background: #EEF1F7; border-bottom: 0; border-top: 2px solid #082966; }',
-    t + ' tfoot th[scope="row"] { font-weight: 700; }',
     t + ' td.nr { padding: 4px 8px; }',
     t + ' td.nr .w { display: inline; font-size: 13px; }',
     t + ' td.act { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; }',
@@ -3681,21 +3769,20 @@ function fmtShort(n) {
   return fmtSum(x, false);
 }
 const dayText = (d, m, y) => d + " " + KIT_MONTHS[LANG][m - 1] + (y ? " " + y : "");
+const inTashkent = (at) => new Date(new Date(at).getTime() + 5 * 3600e3);
+const boutiqueDay = (iso) => { const s = String(iso), d = inTashkent(s); return s.length === 10 || isNaN(d) ? s : d.toISOString().slice(0, 10); };
 function fmtDate(iso) {
   if (!iso) return "—";
-  const d = new Date(String(iso).length === 10 ? iso + "T00:00:00Z" : iso);
-  return isNaN(d) ? String(iso) : dayText(d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear());
+  const [y, m, d] = boutiqueDay(iso).split("-").map(Number);
+  return y && m && d ? dayText(d, m, y) : String(iso);
 }
+const WEEKDAYS = { en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], ru: ["вс", "пн", "вт", "ср", "чт", "пт", "сб"] };
 function fmtNear(iso) {
   const d = new Date(String(iso).slice(0, 10) + "T00:00:00Z");
-  return d.toLocaleDateString(LOC(), { weekday: "short", timeZone: "UTC" }) + (LANG === "ru" ? ", " : " ") + dayText(d.getUTCDate(), d.getUTCMonth() + 1);
+  return WEEKDAYS[LANG][d.getUTCDay()] + (LANG === "ru" ? ", " : " ") + dayText(d.getUTCDate(), d.getUTCMonth() + 1);
 }
-function fmtDateTime(iso) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return isNaN(d) ? String(iso) : dayText(d.getDate(), d.getMonth() + 1, d.getFullYear()) + ", " +
-    d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
-}
+const fmtTime = (iso) => inTashkent(iso).toISOString().slice(11, 16);
+const fmtDateTime = (iso) => (!iso ? "—" : isNaN(new Date(iso)) ? String(iso) : fmtDate(iso) + ", " + fmtTime(iso));
 
 const ICONS = {
   search: ["M8.5 3a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12.5 12.5L17 17"],
@@ -3761,6 +3848,7 @@ Object.assign(RU, {
   "Never contacted": "Контакта не было",
   "Bought {d}": "Покупка {d}",
   "The list could not be loaded.": "Список не загрузился.",
+  "The figures above the list could not be read again.": "Цифры над списком не удалось обновить.",
 });
 
 const SORTS = [
@@ -3797,7 +3885,7 @@ function listParams() {
 let listSeq = 0;
 async function loadList() {
   const seq = ++listSeq, session = S.session;
-  S.loading = true; renderListHost();
+  S.loading = true; S.error = null; renderListHost();
   try {
     const list = await call("clients", listParams());
     if (seq !== listSeq || S.locked || S.session !== session) return;
@@ -3805,10 +3893,12 @@ async function loadList() {
   } catch (e) {
     if (seq !== listSeq || S.locked || S.session !== session) return;
     S.error = e.message;
+    if (S.figuresOld) S.figuresOld++;
   }
   S.loading = false;
   renderListHost();
   renderScoreboard();
+  if (S.figuresOld && !S.error) await readFigures();
 }
 function setFilter(patch) {
   patch = multiPatch(patch);
@@ -3852,7 +3942,15 @@ function ownerTile(st, f, locked) {
     subTitle: locked ? "" : tr("Retail clients on the shared win-back list, worked by the whole team"),
     pressed, onclick });
 }
+function renderFiguresOld() {
+  const host = $("#figures-old");
+  if (!host) return;
+  host.hidden = S.locked || S.figuresOld < 2;
+  host.replaceChildren(...(host.hidden ? [] : [el("span", { role: "status", text: tr("The figures above the list could not be read again.") }), " ",
+    el("button", { type: "button", class: "btn sm", onclick: (e) => { const b = e.currentTarget; if (b.getAttribute("aria-disabled")) return; b.setAttribute("aria-disabled", "true"); b.textContent = tr("Loading…"); readFigures(); }, text: tr("Try again") })]));
+}
 function renderScoreboard() {
+  renderFiguresOld();
   const host = $("#scoreboard");
   if (!host) return;
   host.innerHTML = "";
@@ -3919,7 +4017,7 @@ function renderToolbar() {
           selectField(tr("Sort"), "sort", sortOptions()),
         ]),
         el("div", { class: "fl-foot" }, [
-          el("div", { class: "field reset" }, [el("button", { class: "btn subtle", type: "button", onclick: resetFilters, text: tr("Reset") })]),
+          el("div", { class: "field reset" }, [el("button", { class: "btn subtle", type: "button", onclick: resetFilters, text: tr("Clear filters") })]),
           el("button", { class: "btn primary fl-show", type: "button", onclick: () => closeFilters(), text: showLabel() }),
         ]),
       ])]),
@@ -3985,9 +4083,7 @@ function renderPills() {
         onclick: p.clear, text: "×" }),
     ]));
   }
-  if (host.children.length > 1) {
-    host.appendChild(el("button", { type: "button", class: "linkish clear-all", onclick: resetFilters, text: tr("Clear all") }));
-  }
+  if (host.children.length > 1) host.appendChild(el("button", { type: "button", class: "linkish clear-all", hidden: noneMatch() ? true : null, onclick: resetFilters, text: tr("Clear filters") }));
 }
 function renderToolbarValues() {
   refreshSelects();
@@ -4055,6 +4151,7 @@ function renderRow(r) {
     el("td", { class: "col-spend num" + none(r.lifetime_spend_uzs) }, blank(r.lifetime_spend_uzs) ? "—" : [fmtSum(r.lifetime_spend_uzs, false), el("span", { class: "unit", text: "\u00a0" + SUM_UNIT() })]),
   ]);
 }
+const noneMatch = () => !S.locked && !S.loading && !S.error && !S.rows.length;
 function renderListHost() {
   const host = $("#list-host");
   if (!host) return;
@@ -4062,9 +4159,10 @@ function renderListHost() {
   host.innerHTML = "";
   host.setAttribute("aria-busy", S.loading ? "true" : "false");
 
-  const from = S.total ? S.f.offset + 1 : 0, to = Math.min(S.f.offset + PAGE, S.total);
+  const from = S.f.offset + 1, to = Math.min(S.f.offset + PAGE, S.total), clear = $("#fpills .clear-all");
+  if (clear) clear.hidden = noneMatch();
   $("#list-count").replaceChildren(...(S.locked ? [] : [S.loading ? el("span", { class: "sr-only", text: tr("Loading…") + " " }) : "",
-    el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
+    noneMatch() ? el("span", { class: "sr-only", text: tr("No records match these filters.") }) : !S.total || S.error ? "" : el("span", {}, [tr("Showing") + " ", el("b", { text: from + "–" + to }), " " + tr("of") + " ", el("b", { text: String(S.total) })])]));
 
   const panel = el("div", { class: "frame list-frame" });
   if (S.error && !S.locked) {
@@ -4072,7 +4170,7 @@ function renderListHost() {
     panel.querySelector(".err-box").prepend(el("h2", { class: "h2", text: tr("The list could not be loaded.") }));
   } else if (S.loading && !S.rows.length) {
     panel.append(stateBox("loading", tr("Loading…")));
-  } else if (!S.rows.length && !S.locked) {
+  } else if (noneMatch()) {
     panel.append(stateBox("empty", tr("No records match these filters."), { label: tr("Clear filters"), run: resetFilters }));
   } else {
     const table = el("table", { class: "tbl clients" + (S.loading ? " loading-list" : "") }, [
@@ -4128,6 +4226,7 @@ Object.assign(RU, {
   "No notes yet.": "Заметок пока нет.",
   "A prospect: filled in the questionnaire, no purchase in Colibri yet.": "Потенциальный клиент: заполнил анкету, покупок в Colibri пока нет.",
   "Merge…": "Объединить…",
+  "This page could not be read again. It may be out of date.": "Страницу не удалось обновить. Данные могут быть устаревшими.",
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
@@ -4212,6 +4311,7 @@ function mappedValue(field, raw) {
 }
 const recordClosed = (c) => c.record_state === "merged" || c.record_state === "deleted" || c.record_state === "to_delete";
 const editable = (c) => canEdit() && !recordClosed(c);
+const mergedInto = (c) => (c.record_state === "merged" ? c.merged_into || null : null);
 function syncCardPage() {
   document.body.classList.toggle("card-open", !!S.cardId);
   syncSticky();
@@ -4290,8 +4390,8 @@ function nextBirthday(iso) {
   if (!iso) return null;
   const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
   if (!m || !d) return null;
-  const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  let yr = now.getFullYear();
+  const now = todayIso(), today = Date.parse(now + "T00:00:00Z");
+  let yr = Number(now.slice(0, 4));
   const at = (yy) => { const leap = (yy % 4 === 0 && yy % 100 !== 0) || yy % 400 === 0; return Date.UTC(yy, m - 1, m === 2 && d === 29 && !leap ? 28 : d); };
   let t = at(yr);
   if (t < today) t = at(++yr);
@@ -4311,7 +4411,7 @@ function sectionReview(data) {
   if (c.record_state === "deleted" || c.record_state === "to_delete") {
     kids.push(el("div", { class: "banner deleted" }, [
       el("b", { text: tr("Deleted by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
-      c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
+      c.state_reason ? el("span", { text: ". " + c.state_reason }) : null,
     ]));
     if (canEdit()) kids.push(el("div", { class: "actions" }, [
       el("button", { class: "btn", type: "button", disabled: S.busy ? true : null,
@@ -4324,7 +4424,7 @@ function sectionReview(data) {
   if (c.record_state === "parked") {
     kids.push(el("div", { class: "banner" }, [
       el("b", { text: tr("Set aside by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
-      c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
+      c.state_reason ? el("span", { text: ". " + c.state_reason }) : null,
     ]));
   }
   if (!canEdit()) {
@@ -4552,8 +4652,8 @@ function kv(label, value, extra) {
 }
 function reasonText(r) {
   const s = String(r || "").replace(/^rule:\s*/, "").replace(/^manual:?\s*/, "");
-  const known = { "balanced by spend": "Balanced by spend", "lapsed or dormant — shared win-back list": "Lapsed or dormant — shared win-back list",
-    "continuity — this rep has served the client before": "Continuity — this rep has served the client before" };
+  const known = { "balanced by spend": "Balanced by spend", "lapsed or dormant — shared win-back list": "Lapsed or dormant, shared win-back list",
+    "continuity — this rep has served the client before": "Continuity. This rep has served the client before" };
   if (known[s.toLowerCase()]) return tr(known[s.toLowerCase()]);
   if (/^manual/.test(String(r || ""))) return tr("Manual") + (s ? ": " + s : "");
   return sentence(s);
@@ -4612,7 +4712,7 @@ function sectionCommercial(c) {
       how ? kv(tr("How assigned"), how) : null,
       previous ? kv(tr("Previous owner"), previous) : null,
       c.record_type === "prospect" ? null : kv(tr("Sales people seen"), c.advisors_seen),
-      kv(tr("Related party"), c.related_party ? tr("Yes — kept out of retail figures") : tr("No")),
+      kv(tr("Related party"), c.related_party ? tr("Yes, kept out of retail figures") : tr("No")),
     ]),
     editingOwner && !sheetMode() ? ownerEditor(c) : null,
   ]);
@@ -4692,7 +4792,7 @@ function sectionQuestionnaire(c) {
       mappedKV(tr("How they heard of us"), "awareness_source_raw"),
       mappedKV(tr("Would buy online"), "online_interest_raw"),
       mappedKV(tr("Brand preference"), "brand_preference_raw"),
-      kv(tr("Duplicate form"), c.form_duplicate ? tr("Yes — submitted more than once") : tr("No")),
+      kv(tr("Duplicate form"), c.form_duplicate ? tr("Yes, submitted more than once") : tr("No")),
     ]),
   ]);
 }
@@ -4770,7 +4870,7 @@ function sectionEvents(data) {
   const ev = (data.events || []).filter((x) => x.client_id);
   const by = (x) => (x.actor === "system" ? tr(x.action === "class_changed" ? "automatic recalculation" : TG_SYSTEM_ACTIONS.includes(x.action) ? "from the Telegram chats" : "flagged at load") : who(x.actor));
   return cardBlock("history", tr("Notes and history"), null, [
-    e && !sheetMode() && canNoteOn(c) ? noteForm(e) : null,
+    e && !sheetMode() && (canNoteOn(c) || e.merged) ? noteForm(e) : null,
     ev.length ? el("ul", { class: "events" }, ev.map((x) => el("li", {}, [
       el("div", { class: "when" }, [el("span", { text: fmtDateTime(x.at) }), el("span", { text: by(x) })]), el("div", { class: "what" }, eventText(x).filter(Boolean))])))
       : e ? null : el("p", { class: "muted", text: tr("No notes yet.") }),
@@ -4781,10 +4881,17 @@ function noteForm(e) {
     el("label", { for: "note-text", class: "lbl", text: tr("Add a note") }),
     el("textarea", { id: "note-text", rows: "4", maxlength: "1000", placeholder: tr("E.g. called, will visit on Saturday"), value: e.note || "",
       oninput: (x) => { e.note = x.target.value; } }, []),
-    formError(), formButtons(tr("Add note")),
+    formError(),
+    e.merged ? el("div", { class: "form-under", role: "status" }, [el("p", {}, [tr(MERGED_NOTE, { id: e.merged }) + " ", el("a", { class: "form-way", href: "#" + e.merged, text: tr("Open {id}", { id: e.merged }) })])]) : null,
+    formButtons(tr("Add note"), !!e.merged),
   ]);
 }
 
+function cardOldLine() {
+  if (!S.cardOld) return null;
+  return el("div", { class: "figures-old card-old" }, [el("span", { role: "status", text: tr("This page could not be read again. It may be out of date.") }), " ",
+    el("button", { type: "button", class: "btn sm", onclick: (e) => { const b = e.currentTarget; if (b.getAttribute("aria-disabled")) return; b.setAttribute("aria-disabled", "true"); b.textContent = tr("Loading…"); refreshCard(); }, text: tr("Try again") })]);
+}
 function renderDrawer() {
   const d = $("#drawer");
   if (!S.cardId) return;
@@ -4814,7 +4921,7 @@ function renderDrawer() {
   else if (!data) body.append(frame(null, null, [stateBox("loading", tr("Loading the record…"))]));
   else {
     const t = S.cardTab, band = dncBand(c);
-    if (band) body.append(band);
+    body.append(...[cardOldLine(), band].filter(Boolean));
     if (t === "overview") body.append(...sectionOverview(data));
     else if (t === "purchases") body.append(...sectionPurchasesFloor(data), ...[sectionMissed(data)].filter(Boolean));
     else if (t === "cleanup") {
@@ -4923,7 +5030,7 @@ Object.assign(RU, {
   "Returning clients": "Вернувшиеся клиенты",
   "New clients": "Новые клиенты",
   "One purchase or more": "Одна покупка или больше",
-  "{n} clients ({pct}) bought once, holding {spend}. The second purchase is the biggest lever in the book.": "{n} клиентов ({pct}) купили один раз — это {spend}. Вторая покупка — самый сильный рычаг в базе.",
+  "{n} clients ({pct}) bought once, holding {spend}. The second purchase is the biggest lever in the book.": "{n} клиентов ({pct}) купили один раз, это {spend}. Вторая покупка — самый сильный рычаг в базе.",
   "Share of clients": "Доля клиентов",
   "Share of lifetime spend": "Доля суммы покупок",
   "{a} of clients · {b} of spend": "{a} клиентов · {b} суммы",
@@ -4977,7 +5084,7 @@ Object.assign(RU, {
   "Birthday in {m}": "День рождения: {m}",
   "Month": "Месяц",
   "every date on file · do-not-contact left out": "все даты в базе · «не беспокоить» не учитываются",
-  "{a} dates on file — {b} of them still to confirm · {c} with no date at all": "{a} дат в базе — из них {b} ещё подтвердить · {c} без даты вовсе",
+  "{a} dates on file, {b} of them still to confirm · {c} with no date at all": "{a} дат в базе, из них {b} ещё подтвердить · {c} без даты вовсе",
   "{n} marked do-not-contact are left out.": "{n} с отметкой «не беспокоить» не учитываются.",
   "When": "Когда",
   "From insights": "Из аналитики",
@@ -5049,7 +5156,15 @@ function setView(v) {
 const viewHref = (v) => "./" + (v === "clients" ? "" : "?view=" + v);
 function viewList() {
   return VIEWS.map((v) => ({ view: v, href: viewHref(v), current: S.view === v,
-    label: tr(v === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[v]) }));
+    label: tr(v === "cockpit" ? cockpitWord() : VIEW_TITLES[v]) }));
+}
+function cockpitWord() {
+  const mine = S.ref && S.ref.my_rep, shown = S.ck && S.ck.rep;
+  return mine && (!shown || shown === mine) ? "My clients" : VIEW_TITLES.cockpit;
+}
+function cockpitTab() {
+  const tab = $('.kit-tab[data-view="cockpit"]');
+  if (tab) tab.textContent = tr(cockpitWord());
 }
 function viewOf(href) {
   if (!href) return null;
@@ -5319,7 +5434,7 @@ function ownersCard(d) {
 function yearsCards(d) {
   const years = (d.years || []).slice().sort((a, b) => a.year - b.year);
   if (!years.length) return [];
-  const thisYear = Number(String(d.as_of || "").slice(0, 4)) || new Date().getFullYear();
+  const thisYear = Number(String(d.as_of || todayIso()).slice(0, 4));
   const yl = (y) => y === thisYear ? tr("{y} to date", { y }) : String(y);
   const peak = years.reduce((a, b) => (num(b.new_clients) > num(a.new_clients) ? b : a), years[0]);
   const lastFull = years.filter((y) => y.year < thisYear).slice(-1)[0];
@@ -5391,7 +5506,7 @@ function brandCards(d) {
     tip: fmtShort(unk.revenue), tipLabel: tr("Brand not identified"), aria: tr("Brand not identified") + ": " + fmtShort(unk.revenue),
     onclick: () => drill({ brand: UNASSIGNED }, tr("Bought {b}", { b: tr("Brand not identified") })) });
 
-  const thisYear = Number(String(d.as_of || "").slice(0, 4)) || new Date().getFullYear();
+  const thisYear = Number(String(d.as_of || todayIso()).slice(0, 4));
   const yrs = [...new Set((d.brand_years || []).map((r) => r.year))].sort();
   const top5 = named.slice(0, 5).map((b) => b.brand);
   const cell = (brandSet, y) => (d.brand_years || []).filter((r) => r.year === y && brandSet(r.brand)).reduce((a, r) => a + num(r.revenue), 0);
@@ -5448,7 +5563,7 @@ const nearCell = (day, rel, near) => el("div", {}, [el("div", { class: "bd" + (n
 function birthdayCards(d) {
   const b = d.birthdays || {};
   const up = b.upcoming || [];
-  const nowMonth = Number(String(d.as_of || "").slice(5, 7)) || (new Date().getMonth() + 1);
+  const nowMonth = Number(String(d.as_of || todayIso()).slice(5, 7));
   const list = up.length ? kitTable("bdays", 700, [tr("Client"), tr("When"), tr("Owner"), "ABC", tr("Segment")].map((label) => ({ label })), up.map((u) => {
     const name = blank(u.display_name) ? tr("Unnamed record") : u.display_name;
     return { id: u.client_id, open: () => openCard(u.client_id), name: tr("Open {id}", { id: u.client_id }) + " — " + name, cells: [
@@ -5469,7 +5584,7 @@ function birthdayCards(d) {
     card(tr("Coming up in the next 30 days"), null, [list], "far"),
     card(tr("Birthdays by month"), tr("Every date we hold; the ones nobody has confirmed are marked. Clients marked do-not-contact are left out."), [
       columnChart(months),
-      el("p", { class: "note", text: tr("{a} dates on file — {b} of them still to confirm · {c} with no date at all",
+      el("p", { class: "note", text: tr("{a} dates on file, {b} of them still to confirm · {c} with no date at all",
         { a: num(b.on_file), b: num(b.to_confirm), c: num(b.missing) }) + (num(b.do_not_contact) ? " · " + tr("{n} marked do-not-contact are left out.", { n: num(b.do_not_contact) }) : "") }),
       birthdayDownload(b, nowMonth),
       numbers([tr("Month"), tr("Clients"), tr("To confirm"), tr("Lifetime spend")],
@@ -5613,6 +5728,7 @@ function ckTable(id, px, title, heads, rows, cells, right) {
   return t;
 }
 const ckWho = (r, extra) => whoCell(ckName(r), r.client_id, extra);
+const ckDnc = (r) => (r.do_not_contact ? " · " + tr("do not contact") : null);
 const ckDay = (iso) => el("span", { class: "day", text: fmtDate(iso) });
 const ckCount = (n, unit) => pl(n, unit).replace(" ", "\u00a0");
 const ckNone = (id, text) => el("p", { class: "empty-line", id, text });
@@ -5625,7 +5741,7 @@ function ckDates(d) {
   const rows = d.dates || [];
   return card(tr("Dates coming up"), tr("From a week back to 30 days ahead. A client whose date has just passed can still be congratulated. Do not contact those marked so."), [
     rows.length ? ckTable("ck-dates", 420, tr("Dates coming up"), [tr("When"), tr("What")], rows, (r) => [
-      ckWho(r, [r.do_not_contact ? " · " + tr("do not contact") : null, r.confirmed === false ? " · " + tr("date to confirm") : null]),
+      ckWho(r, [ckDnc(r), r.confirmed === false ? " · " + tr("date to confirm") : null]),
       nearCell(fmtNear(r.on), ckRel(r.in_days), r.in_days <= 7), what(r)], 9)
       : ckNone("ck-dates", tr("No dates in the next 30 days.")),
   ], "ck-card");
@@ -5655,7 +5771,7 @@ function ckMissed(d) {
   if (!rows.length) return null;
   return card(tr("What clients asked for"), tr("Open requests from the chats: asked for something that was not there."), [
     ckTable("ck-missed", 520, tr("What clients asked for"), [tr("Asked"), tr("Request")], rows, (r) => [
-      ckWho(r), ckDay(r.asked_at), el("div", {}, [blank(r.brand) ? null : el("div", { text: r.brand }), el("div", { class: blank(r.brand) ? null : "small", text: blank(r.excerpt) ? "—" : r.excerpt })])], 9),
+      ckWho(r, [ckDnc(r)]), ckDay(r.asked_at), el("div", {}, [blank(r.brand) ? null : el("div", { text: r.brand }), el("div", { class: blank(r.brand) ? null : "small", text: blank(r.excerpt) ? "—" : r.excerpt })])], 9),
   ], "ck-card");
 }
 function ckClients(d, own) {
@@ -5663,7 +5779,7 @@ function ckClients(d, own) {
   const all = () => drill({ owner: d.rep }, "", "client");
   return card(tr(own ? "My clients by value" : "Clients by value"), m.rows.length ? tr("The first {n}, highest lifetime spend first.", { n: m.rows.length }) : null, [
     m.rows.length ? ckTable("ck-clients", 560, tr("Clients by value"), [tr("Last purchase"), tr("Last contact"), tr("Lifetime spend")], m.rows, (r) => [
-      ckWho(r), r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—", r.last_contact_on ? fmtDate(r.last_contact_on) : "—",
+      ckWho(r, [ckDnc(r)]), r.last_purchase_at ? fmtDate(r.last_purchase_at) : "—", r.last_contact_on ? fmtDate(r.last_contact_on) : "—",
       el("span", { title: fmtSum(r.lifetime_spend_uzs), text: fmtShort(r.lifetime_spend_uzs) })], 3)
       : ckNone("ck-clients", tr("No clients are attached yet.")),
     el("button", { class: "btn card-act", type: "button", id: "ck-clients-all", onclick: all, text: tr("Open all {n} in the list", { n: num(m.total) }) }),
@@ -5692,6 +5808,7 @@ function renderCockpit() {
   const host = $("#cockpit-host");
   if (!host) return;
   host.innerHTML = "";
+  cockpitTab();
   const k = S.ck || {}, d = k.doc;
   const pick = d ? (d.can_pick !== undefined ? !!d.can_pick : !d.own) : false;
   const own = !!(d && d.rep && d.own && d.rep === d.own);
@@ -6127,7 +6244,7 @@ function sectionPurchasesFloor(data) {
 }
 
 Object.assign(RU, {
-  "{field} — {action}": "{field} — {action}",
+  "{field}, {action}": "{field}, {action}",
   "decide": "решить",
   "confirm": "подтвердить",
   "add": "добавить",
@@ -6144,7 +6261,7 @@ function sheetTitle(c) {
   if (e.kind === "field") {
     const flag = c[e.field + "_flag"] || "none";
     const action = flag === "conflict" ? "decide" : flag === "gap" ? "confirm" : flag === "none" ? "add" : "change";
-    return tr("{field} — {action}", { field: tr(FIELD_LABEL[e.field]), action: tr(action) });
+    return tr("{field}, {action}", { field: tr(FIELD_LABEL[e.field]), action: tr(action) });
   }
   if (e.kind === "park") return tr("Set {id} aside", { id: c.client_id });
   if (e.kind === "delete") return tr("Delete {id}?", { id: c.client_id });
@@ -6171,7 +6288,7 @@ function sheetWrap(on) {
 function sheetOff() {
   const l = sheetLayer;
   sheetLayer = null;
-  document.documentElement.classList.remove("sheet-on");
+  document.documentElement.classList.remove("sheet-on", "sheet-full");
   if (l) l.close(false);
 }
 function fillSheet(wrap, data) {
@@ -6197,6 +6314,7 @@ function fillSheet(wrap, data) {
   ]);
   if (old) old.replaceWith(sheet); else wrap.append(sheet);
   document.documentElement.classList.add("sheet-on");
+  document.documentElement.classList.toggle("sheet-full", full);
   if (sheetLayer) kitLayerCover();
   else sheetLayer = kitLayer(wrap, { focus: ".sheet", scrim: wrap.firstChild, remove: false, canClose: () => { if (!S.busy) closeEditAsk(); return false; }, onClose: () => { sheetLayer = null; } });
 }
@@ -6212,7 +6330,7 @@ function fillSheet(wrap, data) {
 })();
 
 Object.assign(RU, {
-  "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
+  "No connection. What you see may be out of date.": "Нет связи. Данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Connection is back.": "Связь восстановлена.",
@@ -6265,7 +6383,7 @@ function renderNet() {
   if (!n) { n = el("div", { id: "net", class: "band net-band", role: "status", "aria-live": "polite" }); top.append(n); }
   const on = S.offline && !startPage();
   n.hidden = !on;
-  n.textContent = on ? tr("No connection — what you see may be out of date.") : "";
+  n.textContent = on ? tr("No connection. What you see may be out of date.") : "";
   document.body.classList.toggle("offline", on);
 }
 function netDown() { if (!S.offline) { S.offline = true; renderNet(); } }
@@ -6282,9 +6400,9 @@ window.addEventListener("online", () => { if (startPage() && S.startErr && S.off
 if (navigator.onLine === false) S.offline = true;
 
 Object.assign(RU, {
-  "Telegram lead": "Лид из Telegram",
-  "Telegram leads": "Лиды из Telegram",
-  "telegram leads": "лиды из Telegram",
+  "Telegram lead": "Обращение из Telegram",
+  "Telegram leads": "Обращения из Telegram",
+  "telegram leads": "обращения из Telegram",
   "Missed requests": "Упущенные запросы",
   "missed requests": "упущенные запросы",
   "Telegram only": "Только Telegram",
@@ -6293,7 +6411,7 @@ Object.assign(RU, {
   "Client last wrote {d}": "Клиент писал {d}",
   "{n} open": "открытых: {n}",
   "Show": "Показать",
-  "A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.": "Лид из Telegram бутика: пока нет ни в Colibri, ни в анкете.",
+  "A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.": "Обращение из Telegram бутика: пока нет ни в Colibri, ни в анкете.",
   "The chat suggests they have bought before, but no purchase matches in Colibri.": "По переписке клиент уже покупал, но в Colibri покупка не найдена.",
   "summary of {d}": "сводка на {d}",
   "Segment in the chat summary": "Сегмент по переписке",
@@ -6333,10 +6451,10 @@ Object.assign(RU, {
   "Service issue": "Вопрос по сервису",
   "Unanswered": "Без ответа",
   "Telegram chat to confirm": "Чат Telegram на подтверждение",
-  "A Telegram lead: no purchase on record in Colibri.": "Лид из Telegram: покупок в Colibri нет.",
+  "A Telegram lead: no purchase on record in Colibri.": "Обращение из Telegram: покупок в Colibri нет.",
   "Not in the questionnaire.": "Нет в анкете.",
   "Brand we don't carry": "Бренда нет в ассортименте",
-  "Each lead is counted once: those who bought first, the rest by when they last wrote.": "Каждый лид учтён один раз: сначала покупавшие, остальные — по дате последнего сообщения.",
+  "Each lead is counted once: those who bought first, the rest by when they last wrote.": "Каждое обращение учтено один раз: сначала покупавшие, остальные — по дате последнего сообщения.",
   "The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.": "В Telegram бутика есть чат, который может принадлежать этому клиенту. Связывайте, только если уверены: данные чата и запросы перейдут в эту запись.",
   "Same phone number as this record.": "Тот же номер телефона, что у этой записи.",
   "Same phone number as this record and as {ids}.": "Тот же номер телефона, что у этой записи и у {ids}.",
@@ -6344,14 +6462,14 @@ Object.assign(RU, {
   "A similar name in Telegram.": "Похожее имя в Telegram.",
   "Till: {n} items, last {d}": "Касса: изделий {n}, последняя покупка {d}",
   "{n} would move to this record.": "В эту запись перейдут: {n}.",
-  "Same client — link": "Тот же клиент — связать",
+  "Same client: link them": "Это тот же клиент: связать",
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
   "Link chat": "Связать чат",
   "Telegram chat linked.": "Чат Telegram связан.",
   "Marked as not this client.": "Отмечено: не этот клиент.",
   "Unnamed chat": "Чат без имени",
-  "What the client asked for that the boutique could not offer at the time, in the client's own words. From the Telegram summary of {d}.": "Что клиент просил, а бутик не смог предложить в тот момент, — словами клиента. По сводке Telegram на {d}.",
+  "What the client asked for that the boutique could not offer at the time, in the client's own words. From the Telegram summary of {d}.": "Что клиент просил, а бутик не смог предложить в тот момент, словами клиента. По сводке Telegram на {d}.",
   "Asked for a brand we don't carry": "Бренд, которого у нас нет",
   "Not in stock": "Нет в наличии",
   "Waiting for a delivery": "Ждёт поступления",
@@ -6371,7 +6489,7 @@ Object.assign(RU, {
   "Suggested Telegram chat: not this client.": "Предложенный чат Telegram: не этот клиент.",
   "Created from the Telegram chats": "Создан из чатов Telegram",
   "the chat suggests a purchase": "по переписке была покупка",
-  "a lead": "лид",
+  "a lead": "обращение",
   "Client last wrote {d}.": "Клиент писал {d}.",
   "Missed request: {a} → {b}": "Упущенный запрос: {a} → {b}",
   "from the Telegram chats": "из чатов Telegram",
@@ -6503,7 +6621,7 @@ function sectionTgSuggest(data) {
       !editable(c) ? null
         : el("div", { class: "actions" }, [
             el("button", { class: "btn", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
-              onclick: () => tgLinkAsk(c, s), text: tr("Same client — link") }),
+              onclick: () => tgLinkAsk(c, s), text: tr("Same client: link them") }),
             el("button", { class: "btn quiet", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),
@@ -6550,7 +6668,7 @@ function tgEventText(e) {
       return [el("b", { text: tr("Linked to a Telegram chat by phone number.") })];
     case "telegram_rejected": return [el("b", { text: tr("Suggested Telegram chat: not this client.") })];
     case "created_from_telegram":
-      return [el("b", { text: tr("Created from the Telegram chats") + " — " + tr(e.new_value === "chat_buyer" ? "the chat suggests a purchase" : "a lead") + ". " }),
+      return [el("b", { text: tr("Created from the Telegram chats") + ", " + tr(e.new_value === "chat_buyer" ? "the chat suggests a purchase" : "a lead") + ". " }),
         /^\d{4}-\d\d-\d\d$/.test(String(e.note || "")) ? tr("Client last wrote {d}.", { d: fmtDate(e.note) }) : ""];
     case "missed_demand_set": {
       const [kind, brand] = String(e.note || "").split(":");
@@ -6564,22 +6682,22 @@ function tgEventText(e) {
 const TG_SYSTEM_ACTIONS = ["telegram_linked", "created_from_telegram"];
 
 Object.assign(RU, {
-  "Telegram: leads and missed demand": "Telegram: лиды и упущенный спрос",
+  "Telegram: leads and missed demand": "Telegram: обращения и упущенный спрос",
   "Chats in the summary": "Чатов в сводке",
   "{n} linked to a record": "связано с записями: {n}",
   "Chats to confirm": "Чаты на подтверждение",
   "may be a client in the file": "возможно, клиент из базы",
   "Open missed requests": "Открытые упущенные запросы",
   "{n} people · {f} in the file": "людей: {n} · в базе: {f}",
-  "Leads from Telegram": "Лиды из Telegram",
+  "Leads from Telegram": "Обращения из Telegram",
   "{total} people wrote to the boutique on Telegram but are in neither Colibri nor the questionnaire. By the chat, {buyers} of them have bought before.": "{total} человек писали бутику в Telegram, но их нет ни в Colibri, ни в анкете. По переписке {buyers} из них уже покупали.",
   "Bought before, by the chat": "Уже покупали, по переписке",
   "Wrote in the last 30 days": "Писали за последние 30 дней",
   "Wrote 31–180 days ago": "Писали 31–180 дней назад",
   "Wrote more than 180 days ago": "Писали более 180 дней назад",
-  "Open the {n} leads": "Открыть лиды ({n})",
+  "Open the {n} leads": "Открыть обращения ({n})",
   "What clients asked for and did not get": "Что клиенты просили и не получили",
-  "{total} times between {a} and {b} a client asked for something the boutique could not offer, or waited more than a day for a reply: {clients} people, {in_file} of them in the client file.": "{total} раз с {a} по {b} клиент просил то, чего бутик не мог предложить, или ждал ответа больше суток: {clients} человек, из них в базе — {in_file}.",
+  "{total} times between {a} and {b} a client asked for something the boutique could not offer, or waited more than a day for a reply: {clients} people, {in_file} of them in the client file.": "{total} раз с {a} по {b} клиент просил то, чего бутик не мог предложить, или ждал ответа больше суток: {clients} человек, из них в базе {in_file}.",
   "{n} · {c} people": "{n} · людей: {c}",
   "Click a bar to open the records in the file.": "Нажмите на полосу, чтобы открыть записи из базы.",
   "Brands asked for that we don't carry": "Бренды, которых у нас нет, но их спрашивали",
@@ -6725,7 +6843,7 @@ Object.assign(RU, {
   "Modern": "Современный",
   "Statement": "Яркий, заметный",
   "Use the questionnaire's answer": "Взять ответ из анкеты",
-  "Ring size — tap every size that fits": "Размер кольца — отметьте все подходящие",
+  "Ring size. Tap every size that fits": "Размер кольца. Отметьте все подходящие",
   "Other sizes": "Другие размеры",
   "E.g. 12.5 or 23": "Например, 12,5 или 23",
   "Wrist, cm": "Запястье, см",
@@ -6754,7 +6872,7 @@ Object.assign(RU, {
   "Choose up to six ring sizes.": "Не больше шести размеров кольца.",
   "Ring sizes run from 12 to 25, in halves.": "Размеры колец — от 12 до 25, с шагом 0,5.",
   "A wrist is 12 to 25 cm.": "Запястье — от 12 до 25 см.",
-  "Personal data — {group} updated": "Личные данные — изменено: {group}",
+  "Personal data, {group} updated": "Личные данные, изменено: {group}",
   "sizes": "размеры",
   "preferences": "предпочтения",
   "address": "адрес",
@@ -6872,7 +6990,7 @@ function phoneTypedError(e) {
 const pair = (a, b, cls) => el("div", { class: "two pair" + (cls ? " " + cls : "") }, [el("div", {}, a), el("div", {}, b)]);
 const CONTACT_CHANNELS = [["visit", "Visit"], ["call", "Phone call"], ["telegram", "Telegram"], ["whatsapp", "WhatsApp"], ["email", "Email"], ["other", "Other"]];
 const channelLabel = (ch) => tr((CONTACT_CHANNELS.find((x) => x[0] === ch) || ["", ch || "—"])[1]);
-const todayIso = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+const todayIso = () => inTashkent(Date.now()).toISOString().slice(0, 10);
 const isoMinusDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") - n * 86400e3).toISOString().slice(0, 10);
 const cardContacts = (data) => (data && data.contacts) || [];
 Object.assign(S, { ctAll: false });
@@ -7013,7 +7131,7 @@ function sizesForm(e) {
     act("personal_set", { group: "sizes", values: { ring_sizes: rings, wrist_cm: wrist, necklace_cm: blank(e.neck) ? null : Number(e.neck), note: e.note } }, tr("Saved."));
   };
   return el("form", { class: "editor p-form", "data-form": "sizes", onsubmit: submit }, [
-    el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size — tap every size that fits") }),
+    el("fieldset", { id: "ps-rings" }, [el("legend", { text: tr("Ring size. Tap every size that fits") }),
       el("div", { class: "ring-chips" }, chips.map((r) => el("button", { type: "button", class: "qchip ring", "aria-pressed": e.rings.includes(r) ? "true" : "false",
         onclick: (ev) => { toggleIn(e.rings, r, !e.rings.includes(r)); ev.currentTarget.setAttribute("aria-pressed", e.rings.includes(r) ? "true" : "false"); },
         text: numText(r) })))]),
@@ -7129,7 +7247,7 @@ function personalEventText(e) {
       return [el("b", { text: tr("Contact removed: {how}, {d}.", { how: channelLabel(e.new_value), d: fmtDate(e.note) }) })];
     case "personal_set": {
       const keys = String(e.note || "").split(",").filter((k) => PERSONAL_KEY[k]).map((k) => tr(PERSONAL_KEY[k]));
-      return [el("b", { text: tr("Personal data — {group} updated", { group: tr(GROUP_WORD[e.field] || e.field || "") }) + (keys.length ? ": " : ".") }),
+      return [el("b", { text: tr("Personal data, {group} updated", { group: tr(GROUP_WORD[e.field] || e.field || "") }) + (keys.length ? ": " : ".") }),
         keys.length ? [...new Set(keys)].join(", ") + "." : ""];
     }
     case "date_added":
@@ -7265,7 +7383,7 @@ function ovClient(data) {
     c.added_by_hand && !blank(c.how_met) ? ovRow(tr("How we met"), [tr(c.how_met)]) : null,
     ...telegramRows(data),
     mayReachOut(c) ? row("Preferred contact", c.channel_raw) : null,
-    c.related_party ? ovRow(tr("Related party"), [tr("Yes — kept out of retail figures")]) : null,
+    c.related_party ? ovRow(tr("Related party"), [tr("Yes, kept out of retail figures")]) : null,
   ];
   const shown = rows.filter(Boolean), wide = (n) => !n || n.classList.contains("wide");
   for (let i = 0; i < shown.length; i++) {
@@ -7380,7 +7498,7 @@ function ovPurchases(data) {
 const OV_TIMELINE = 5;
 function timelineItems(data) {
   const notes = (data.events || []).filter((e) => e.client_id && e.action === "note" && !blank(e.note))
-    .map((e) => ({ kind: "note", on: String(e.at).slice(0, 10), at: e.at, text: e.note, by: who(e.actor) }));
+    .map((e) => ({ kind: "note", on: boutiqueDay(e.at), at: e.at, text: e.note, by: who(e.actor) }));
   const contacts = cardContacts(data).map((x) => ({ kind: "contact", on: x.contacted_on, at: x.contacted_on, text: x.note, by: who(x.by) || "—", x }));
   return notes.concat(contacts).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : a.kind === b.kind ? (a.at < b.at ? 1 : -1) : a.kind === "note" ? -1 : 1));
 }
@@ -7482,7 +7600,7 @@ Object.assign(RU, {
   "Apply": "Применить",
   "Clear filter": "Сбросить фильтр",
   "Search the values": "Поиск по значениям",
-  "Loading the values…": "Загружаю значения…",
+  "Loading the values…": "Загружаем значения…",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
   "{n} chosen": "выбрано: {n}",
@@ -7907,7 +8025,7 @@ Object.assign(RU, {
   "Already on file": "Уже есть в базе",
   "Checking…": "Проверяем…",
   "Open {id}": "Открыть {id}",
-  "This is a different person — add anyway": "Это другой человек — всё равно добавить",
+  "This is a different person, add anyway": "Это другой человек, всё равно добавить",
   "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное заполните в его записи.",
   "A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.":
     "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в его записи.",
@@ -8046,7 +8164,7 @@ async function addSubmit(force) {
     S.addBusy = false;
     S.add.onFile = refs && refs.length ? refs : null;
     const about = refs ? null : addServerBad(x.raw);
-    addShowBad(about, about ? null : why);
+    addShowBad(about, about ? null : x.slow ? tr(NO_ANSWER) : why);
   }
 }
 function renderAddClient() {
@@ -8113,7 +8231,7 @@ function renderAddClient() {
         ...e.onFile.map((id) => el("button", { type: "button", class: "btn sm subtle", "data-open": id,
           onclick: () => closeAddAsk(() => openCard(id)), text: tr("Open {id}", { id }) })),
         el("button", { type: "button", class: "btn sm", "data-act": "add-force", disabled: S.addBusy ? true : null,
-          onclick: () => addSubmit(true), text: tr("This is a different person — add anyway") }),
+          onclick: () => addSubmit(true), text: tr("This is a different person, add anyway") }),
       ]) : null,
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,
@@ -8157,6 +8275,45 @@ closeAddClient = function (fromHistory, then) {
   dropAddClient(fromHistory, then);
   if (host) toastPlace();
 };
+
+const NEW = "";
+let addSent = null;
+const addHolds = (e) => e && JSON.stringify([e.name, e.phone, e.gender, e.dobText, e.owner, e.how, e.note].map(typedText));
+const callPlain = call;
+call = (action, payload, limit, times) => (action === "client_add" && !times ? sendNew(payload) : callPlain(action, payload, limit, times));
+async function sendNew(payload) {
+  const e = S.add, session = S.session, holds = addHolds(e);
+  const was = addSent && addSent.form === e ? addSent : null;
+  if (was && !was.over) {
+    await inTime(was.ends, apiLimit() * 0.75);
+    if (S.locked || S.session !== session || S.add !== e) throw unsent(tr("the form was closed first."));
+    if (!was.over) throw notYet(true);
+  }
+  if (was && was.holds === holds && was.err) { addSent = null; throw was.err; }
+  if (was && was.id && !payload.force) {
+    if (was.holds === holds) return was.data;
+    throw Object.assign(new Error(tr("Already on file") + ": " + was.id), { status: 409 });
+  }
+  const now = addSent = { form: e, session, holds, over: false };
+  now.ends = new Promise((done) => { now.end = () => { now.over = true; done(); }; });
+  try { const r = await sendWrite(NEW, "client_add", payload, (data, err) => { now.end(); lateNew(now, data, err); }); now.end(); return r; }
+  catch (x) { if (!x.cut) now.end(); throw x.status === undefined ? new Error(tr(NO_ANSWER)) : x; }
+}
+function lateNew(w, data, err) {
+  if (S.locked || S.session !== w.session || (err && lostAnswer(err))) return;
+  Object.assign(w, { data, err, id: data && data.client.client_id });
+  if (!S.add || S.add !== w.form) {
+    for (const n of document.querySelectorAll("#toast-stay > div")) if ([NO_ANSWER, RU[NO_ANSWER]].includes(n.firstChild.textContent)) toastStayOff(n);
+    if (err) toastStay(tr("Add a client") + ": " + err.message);
+    else { toast(tr("Saved: {id}.", { id: w.id })); refreshBehind(); }
+    return;
+  }
+  if (S.addBusy) return;
+  if (addHolds(w.form) === w.holds) { addSubmit(false); return; }
+  S.addErr = err ? null : tr("Already on file") + ": " + w.id;
+  S.add.onFile = err ? null : [w.id];
+  renderAddClient();
+}
 
 Object.assign(RU, {
   "Download .xlsx": "Скачать .xlsx",
@@ -8452,7 +8609,7 @@ function openExport(opts) {
     params: o.params || null,
     title: o.title || null,
     name: o.name || null,
-    count: typeof o.count === "number" ? o.count : (o.params ? null : S.total),
+    count: typeof o.count === "number" ? o.count : (o.params || S.error || S.loading ? null : S.total),
     phones: false, busy: false, err: null,
   };
   const back = opener();
@@ -8473,23 +8630,21 @@ function closeExport(fromHistory, then) {
   if (!fromHistory) popOverlay("export", then); else if (then) then();
 }
 function exportFilename(meta) {
-  const today = (meta && meta.exported_at ? new Date(meta.exported_at) : new Date());
-  const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0")].join("-");
+  const day = meta && meta.exported_at ? boutiqueDay(meta.exported_at) : todayIso();
   const slug = String(S.exp && S.exp.name ? S.exp.name : describeFilters().replace(/^·\s*/, ""))
     .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   const base = S.exp && S.exp.kind === "birthdays" ? "Delardi_birthdays" : "Delardi_clients";
   return [base, slug, day].filter(Boolean).join("_") + ".xlsx";
 }
 function aboutSheet(meta, scope) {
-  const when = meta.exported_at ? new Date(meta.exported_at) : new Date();
+  const when = meta.exported_at || new Date().toISOString();
   const rows = [
     [tr("Filters"), scope || tr("Everything on file")],
     [tr("Sort"), S.exp.kind === "birthdays" ? tr("Birthday") : tr((SORTS.find((s) => s[0] === S.f.sort) || ["", ""])[1])],
     [trSheet("Records"), String(meta.total)],
     [tr("Phone numbers"), meta.with_phones ? tr("Included") : tr("Left out")],
     [tr("Exported by"), meta.exported_by || ""],
-    [tr("Exported at"), when.toLocaleString(LOC())],
+    [tr("Exported at"), isoToDmy(boutiqueDay(when)) + ", " + fmtTime(when)],
     ["", ""],
     [tr("Delardi client data — internal. Do not forward outside the company."), ""],
   ];
@@ -8502,7 +8657,7 @@ async function runExport() {
   try {
     const base = S.exp.params ? { ...S.exp.params } : listParams();
     delete base.limit; delete base.offset;
-    const data = await call("export", { ...base, kind: S.exp.kind, phones: S.exp.phones });
+    const data = await call("export", { ...base, kind: S.exp.kind, phones: S.exp.phones }, 60000);
     if (!S.exp) return;
     const cols = EXPORT_COLS().filter((c) => (S.exp.phones ? true : !c.phone));
     const rows = (data.rows || []).map((r) => cols.map((c) => c.get(r)));
@@ -8585,7 +8740,7 @@ function renderAll() {
   const host = (id, cls) => el("div", { id, class: cls });
   app.append(el("div", { class: "kit-top" }, [renderHeader(), renderViews()]), el("main", {},
     view === "insights" ? [host("ins-host", "ins")] : view === "cockpit" ? [host("cockpit-host", "ins ck")]
-      : [el("h1", { class: "screen-title", text: tr("All clients") }), host("scoreboard", "scoreboard"), renderToolbar(), el("div", { class: "list-line" }, [host("quick-host", "quick"), el("div", { class: "listbar", id: "list-count", role: "status", "aria-live": "polite" })]), host("list-host", "list-wrap")]));
+      : [el("h1", { class: "screen-title", text: tr("All clients") }), host("scoreboard", "scoreboard"), host("figures-old", "figures-old"), renderToolbar(), el("div", { class: "list-line" }, [host("quick-host", "quick"), el("div", { class: "listbar", id: "list-count", role: "status", "aria-live": "polite" })]), host("list-host", "list-wrap")]));
   renderNet();
   if (view === "insights") {
     renderInsights();

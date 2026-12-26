@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" translate="no" class="v4">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -17,10 +17,6 @@
   --serif: "Palatino Linotype", "Book Antiqua", Palatino, serif;
   --sans: "Evolventa", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --tap: 44px; --radius: 0;
-  --page: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF1F7;
-  --ink: #001A4A; --ink-2: #5B6478; --muted: #5B6478;
-  --line: #D3DCE9; --grid: #D3DCE9; --border: #D3DCE9;
-  --focus: #082966; --critical: #8C2F2F;
 }
 * { box-sizing: border-box; border-radius: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -64,6 +60,7 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 }
 @media (max-width: 389px) { .kit-tabs { column-gap: 12px; } }
 
+:where(button) { font-family: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 700 15px/1.2 var(--sans); cursor: pointer; text-decoration: none; }
 .btn:hover { background: var(--card); }
 .btn.primary { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -74,6 +71,12 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .btn.danger:hover { background: var(--alert); color: var(--white); }
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--card); color: var(--slate); border-color: var(--mist); cursor: not-allowed; text-decoration: none; }
+.btn.subtle { background: transparent; border-color: transparent; color: var(--navy); font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.btn.subtle:is(.close, [class$="-x"]):hover { text-decoration: none; }
+.btn.subtle:is(:disabled, [aria-disabled="true"]) { color: var(--slate); }
+.btn:is(:disabled, [aria-disabled="true"]):hover { background: var(--card); color: var(--slate); border-color: var(--mist); }
+.btn.subtle:is(:disabled, [aria-disabled="true"]):hover { background: transparent; color: var(--slate); border-color: transparent; text-decoration: none; }
 
 input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--slate); font: 15px/1.5 var(--sans); }
 textarea { min-height: 96px; resize: vertical; }
@@ -88,13 +91,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .item { font: normal 17px/1.35 var(--serif); color: var(--navy-deep); overflow-wrap: anywhere; }
 .keynum { font: normal 32px/1.1 var(--serif); color: var(--navy-deep); font-variant-numeric: tabular-nums; }
 .small { font: 13px/1.45 var(--sans); color: var(--slate); }
-
-.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-.tbl thead th { padding: 12px; background: var(--card); color: var(--slate); text-align: left; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px solid var(--mist); }
-.tbl tbody tr { height: 48px; }
-.tbl td { padding: 12px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
-.tbl th.r, .tbl td.r, .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
-.tbl tbody tr:hover { background: var(--card); }
 
 .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .tag.act { background: var(--navy); color: var(--white); border-color: var(--navy); }
@@ -134,7 +130,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
 .kit-bar .kit-staff { flex: 0 1 auto; }
 .kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
-.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -143,7 +138,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
-  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-rule, .kit-bar .kit-lock { display: none; }
   .kit-bar .kit-tool-full { display: none; }
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
@@ -168,8 +163,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
 .kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
 .kit-p-lang { display: flex; }
 .kit-p-lang .kit-hbtn { flex: 1 1 0; }
 .kit-p-rows { padding: 4px 16px; }
@@ -194,12 +187,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
-.kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
-.kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
-.kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
-.kit-confirm .kit-dlg-actions .btn.primary:hover { background: #001A4A; border-color: #001A4A; }
-.kit-confirm .kit-dlg-actions .btn.danger { background: #FFFFFF; color: #8C2F2F; border-color: #8C2F2F; }
-.kit-confirm .kit-dlg-actions .btn.danger:hover { background: #8C2F2F; color: #FFFFFF; }
 @media (max-width: 720px) {
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
@@ -208,7 +195,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
 .kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
-.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
@@ -229,43 +215,52 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-secs { flex: none; color: #8FA8CC; font: 13px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kit-undo-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 16px; background: transparent; color: #FFFFFF; border: 1px solid #8FA8CC; font: 700 15px/1 var(--sans); cursor: pointer; }
 .kit-undo-btn:hover { background: #082966; }
-.kit-undo-btn:disabled { color: #8FA8CC; cursor: default; }
+.kit-undo-btn:disabled, .kit-undo-btn:disabled:hover { background: transparent; color: #8FA8CC; cursor: default; }
 .kit-undo :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
-
-:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
-:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
-:where(.v4) .frame .phead .h2 { margin: 0; }
-@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
-:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
-:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-:where(.v4) .tbl tbody tr { height: 48px; }
-:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
-:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
-:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
-:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
-:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
-:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
-:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
-:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
-:where(.v4) .tbl td.nr .w { display: none; }
-:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
-:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
-:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
-:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
-:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
-:where(.v4) .sums > div:last-child { border-bottom: 0; }
-:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
-:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
-:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+.frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+.frame > .h2:first-child, .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+.frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { .frame { padding: 12px; } }
+.tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+.tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.tbl tbody tr { height: 48px; }
+.tbl tbody th[scope="row"], .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+.tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+.tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+.tbl tbody tr:hover { background: #D3DCE9; }
+.tbl tfoot th, .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+.tbl th.r, .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+.tbl-matrix tr > :first-child { border-left: 0; }
+.tbl td.nr, .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+.tbl td.nr .w { display: none; }
+.tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+.sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+.sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+.sums > div:last-child { border-bottom: 0; }
+.sums dt, .sums dd { margin: 0; }
+.sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+.sums > .main { color: #001A4A; font-weight: 700; }
 @media print {
-  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
-  :where(.v4) .kit-top { position: static; }
-  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
-  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+  :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  .kit-top { position: static; }
+  :is(.tbl tr, .sums) { break-inside: avoid; }
+  :is(.title, .h2, .phead) { break-after: avoid; }
+}
+
+.err-panel, .err-box, .start-err { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; margin: 0 0 16px; padding: 8px 16px; background: var(--white); color: var(--slate); border: 0; border-left: 2px solid var(--alert); font: 15px/1.5 var(--sans); text-align: left; }
+:is(.err-panel, .err-box, .start-err) :is(p, .h2) { max-width: 640px; margin: 0; overflow-wrap: anywhere; }
+:is(.err-panel, .err-box, .start-err) > :is(p, .h2):first-child, .start-err > div > p:first-child { color: var(--navy-deep); font: normal 17px/1.35 var(--serif); }
+:is(.err-panel, .err-box, .start-err) > .btn { margin-top: 4px; }
+
+@media (max-width: 1376px) {
+  input, select, textarea, .kit-choice-sel { font-size: 16px; }
+  select, .kit-choice-sel { padding-left: 8px; }
 }
 
 html { -webkit-tap-highlight-color: transparent; }
@@ -303,8 +298,6 @@ main { padding: 16px 24px 96px; }
 .seg .btn[aria-pressed="true"] { position: relative; background: var(--navy); color: var(--white); font-weight: 700; }
 .seg .btn:focus-visible { z-index: 1; }
 @media (max-width: 599px) { .seg .btn { padding: 0 10px; } }
-.btn.subtle { background: transparent; border-color: transparent; font-weight: 400; }
-.btn.subtle:hover { background: var(--card); }
 .count { color: var(--slate); font: 13px/1 var(--sans); letter-spacing: 0; }
 .kit-tab .count { margin-left: 6px; }
 
@@ -341,8 +334,12 @@ main { padding: 16px 24px 96px; }
 .empty .h2 { color: var(--navy-deep); text-wrap: balance; }
 .empty > :last-child { margin-bottom: 0; }
 .loading { margin: 0; padding: 32px 12px; color: var(--slate); text-align: center; }
-.err-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0 0; padding: 8px 0 8px 16px; border-left: 2px solid var(--alert); color: var(--navy-deep); }
-.err-box p { margin: 0; overflow-wrap: anywhere; }
+.err-box { margin: 12px 0 0; }
+
+.find { display: block; position: relative; }
+.find input { width: 100%; padding-left: 40px; }
+.find span { position: absolute; top: calc(50% - 10px); left: 12px; height: 20px; color: var(--slate); pointer-events: none; }
+.find svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; }
 
 .place-hold { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
 .on-paper { display: none; }
@@ -384,11 +381,13 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 @media (max-width: 900px) { body:has(> .kit-undo) #task-panel { padding-bottom: calc(var(--undo-h, 60px) + 32px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: calc(var(--undo-h, 60px) + 32px); } }
 @media print { .tick[aria-checked="true"] .tick-box { background: none; } .tick[aria-checked="true"] .tick-box::after { border-color: var(--navy); } }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0; padding: 12px; background: var(--card); border: 1px solid var(--sky); }
-.filter { display: flex; flex: 1 1 116px; flex-direction: column; gap: 4px; min-width: 0; }
+.filter { display: flex; flex: 1 1 126px; flex-direction: column; gap: 4px; min-width: 0; }
 .filter .lbl { margin: 0; }
-.filter:has(#f-pri) { flex-basis: 164px; }
-.filter.grow { flex-basis: 180px; }
-@container kit-frame (min-width: 380px) and (max-width: 600px) { .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.filter:has(#f-pri) { flex-basis: 190px; }
+.filter.grow { flex-basis: 206px; }
+.filter :is(select, input), .filter input::placeholder { text-overflow: ellipsis; }
+@container kit-frame (min-width: 420px) and (max-width: 743px) { .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1fr); } }
+@container kit-frame (min-width: 744px) { .filter:has(#f-status) { flex-basis: 160px; } }
 :is(#filters-said, #drag-hint) { display: none; margin: 0 0 12px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .cols[hidden] { display: none; }
@@ -462,6 +461,8 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 14px 12px; }
 #t-notes { max-height: 50vh; field-sizing: content; }
 .line-box { min-height: var(--tap); overflow: hidden; resize: none; }
+.task-form :is(input, textarea)[readonly] { background: var(--card); }
+.task-form select:disabled { border-color: var(--slate); opacity: 1; }
 .due-words { margin: 0; }
 .due-words:empty { display: none; }
 .steps, .chips, .found, .comment-list, .history ul { list-style: none; margin: 0; padding: 0; }
@@ -483,7 +484,7 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap); padding-left: 12px; background: var(--card); }
 .chip a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); color: var(--navy); overflow-wrap: anywhere; }
-.chip > span { padding-right: 12px; }
+.chip > span, .chip > a:last-child { padding-right: 12px; }
 #t-piece-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--tap); }
 .found:empty { display: none; }
 .found { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
@@ -541,7 +542,7 @@ body:has(> .kit-undo) .toast { bottom: calc(var(--undo-h, 60px) + 24px + env(saf
   #task-panel .frame + .frame { margin-top: 16px; }
   .panel-head { position: static; min-height: 0; margin: 0 0 8px; padding: 0; border: 0; }
   .frame { padding: 12px; }
-  .season-mark, #refresh, #drag-hint, .add-row, #t-client-q, .check:not(:has(:checked)), .history:not([open]) { display: none !important; }
+  .season-mark, #refresh, #drag-hint, .add-row, .find, .check:not(:has(:checked)), .history:not([open]) { display: none !important; }
   .seg .btn[aria-pressed="true"] { display: block !important; flex: none; min-height: 0; margin: 0; padding: 0; background: none; border: 0; color: var(--navy-deep); font-weight: 400; line-height: 1.5; }
   .page-tools .seg .btn[aria-pressed="true"] { color: var(--slate); }
   .tag.act { background: var(--white); border-width: 2px; color: var(--navy); }
@@ -898,7 +899,7 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, with marketing or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, в маркетинге или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку, в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"grey"}];
 
 const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
@@ -1975,13 +1976,6 @@ function kitHeader(opts) {
     return head;
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const box = kitShellEl('span', 'kit-sw');
-    sw.forEach(n => { if (n) box.appendChild(n); });
-    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-    part(box, 'switches');
-  }
   if (o.person) {
     const who = kitShellEl('span', 'kit-staff', o.person);
     who.title = o.person;
@@ -2162,17 +2156,6 @@ function kitShellFill() {
     s.appendChild(list);
   }
 
-  const sw = typeof o.switches === 'function' ? o.switches() : null;
-  if (sw && sw.length) {
-    const s = sec('switches', null);
-    s.classList.add('kit-p-sw');
-    sw.forEach(n => { if (n) s.appendChild(n); });
-    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
-      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
-    });
-    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
-  }
-
   const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
   (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
     const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
@@ -2346,6 +2329,7 @@ const chip = (text, kind, cls) => el("span", { class: "tag" + (kind ? " " + kind
 const facts = (list, id) => el("dl", { class: "facts", id: id || null }, list.filter(Boolean));
 const fact = (label, value, bold) => el("div", { class: "fact" }, el("dt", { class: "lbl", text: label }), el("dd", { class: bold ? "strong" : null }, value));
 const crumb = (parts) => el("p", { class: "crumb", text: parts.filter(Boolean).join(" / ") });
+const findBox = (input) => el("span", { class: "find" }, el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5 17 17"/></svg>' }), input);
 const emptyBox = (id, title, text, button) => el("div", { class: "empty", id }, el("p", { class: "h2", text: title }), text ? el("p", { text }) : null,
   button ? el("button", { type: "button", class: "btn", id: button.id || null, onclick: button.run, text: button.label }) : null);
 const errorBox = (id, text, again) => el("div", { class: "err-box", role: "alert", id }, el("p", { text }), again ? el("button", { type: "button", class: "btn", onclick: again, text: tr("Try again") }) : null);
@@ -2371,9 +2355,9 @@ const RU = {
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
-  "Request failed ({n})": "Ошибка запроса ({n})",
-  "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняю…",
-  "Loading the tasks…": "Загружаю задачи…", "Loading the task…": "Загружаю задачу…",
+  "Request failed ({n})": "Запрос не выполнен ({n})",
+  "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняем…",
+  "Loading the tasks…": "Загружаем задачи…", "Loading the task…": "Загружаем задачу…",
   "Shop floor": "Бутик", "Backoffice": "Бэк-офис", "Ribbon": "Раздел",
   "My tasks": "Мои задачи", "Team": "Команда", "Done": "Готово",
   "New task": "Новая задача",
@@ -2384,7 +2368,7 @@ const RU = {
   "Finished tasks stay here for 60 days.": "Завершённые задачи остаются здесь 60 дней.",
   "Title": "Название", "Scope": "Направление", "Owner": "Ответственный", "With": "Вместе с", "Due": "Срок", "Priority": "Приоритет",
   "Status": "Статус", "Notes": "Заметки", "Checklist": "Чек-лист", "Comments": "Комментарии", "History": "История", "Clients": "Клиенты", "Piece": "Изделие",
-  "Normal": "Обычный", "High": "Высокий", "High priority": "Высокий приоритет",
+  "Normal": "Обычный", "High": "Высокий",
   "To do": "К выполнению", "In progress": "В работе", "Waiting": "Ожидание",
   "Nobody": "Никто", "Anyone helping (optional)": "Кто помогает",
   "Catalogue reference (optional)": "Артикул из каталога (необязательно)",
@@ -2401,7 +2385,7 @@ const RU = {
   "No client found.": "Клиент не найден.",
   "Remove the client": "Убрать клиента", "Open the client's card": "Открыть карточку клиента",
   "Add the task": "Добавить задачу", "Save changes": "Сохранить изменения", "Saved.": "Сохранено.", "Task added.": "Задача добавлена.",
-  "Mark done": "Готово", "Reopen": "Вернуть в работу", "Done.": "Готово.", "Reopened.": "Возвращено в работу.",
+  "Mark done": "Готово", "Reopen": "Открыть снова", "Reopened.": "Открыто снова.",
   "Archive": "В архив", "Archive this task?": "Убрать задачу в архив?",
   "It leaves every list. It is kept, and a manager can restore it.": "Она исчезнет из всех списков, но сохранится: руководитель может её вернуть.",
   "Archived.": "Убрано в архив.",
@@ -2416,12 +2400,13 @@ const RU = {
   "Tagging a client needs CRM access.": "Чтобы прикрепить клиента, нужен доступ к CRM.",
   "That person does not use this part of the tracker.": "Этот человек не работает с этим разделом.",
   "Write the comment first.": "Сначала напишите комментарий.",
-  "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправка…", "Step not added yet": "Шаг ещё не добавлен",
+  "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправляем…", "Step not added yet": "Шаг ещё не добавлен",
   "This account cannot add tasks there.": "Эта учётная запись не может добавлять сюда задачи.",
   "A task stays on its ribbon: choose one of its scopes.": "Задача остаётся в своём разделе: выберите одно из его направлений.",
   "Choose a scope for the task.": "Выберите направление задачи.", "Priority is normal or high.": "Приоритет может быть обычным или высоким.", "That is not a status.": "Такого статуса нет.",
   "This account cannot mark a task sensitive.": "Эта учётная запись не может помечать задачи как конфиденциальные.",
   "That person cannot see sensitive tasks. Choose another person.": "Этот человек не видит конфиденциальные задачи. Выберите другого.",
+  'The person under "With" cannot see sensitive tasks. Choose another person.': "Человек в поле «Вместе с» не видит конфиденциальные задачи. Выберите другого.",
   "A task takes up to 30 clients.": "К задаче можно прикрепить не больше 30 клиентов.", "That client was not found.": "Клиент не найден.",
   "A checklist takes up to 40 steps.": "В чек-листе может быть не больше 40 шагов.", "That is not a valid checklist step.": "Такого шага в чек-листе нет.",
   "The due date must be a date.": "Срок должен быть датой.", "A comment can be at most 4,000 characters.": "Комментарий может быть не длиннее 4000 знаков.",
@@ -2435,7 +2420,7 @@ const RU = {
   "due {d}": "срок {d}", "today": "сегодня", "tomorrow": "завтра", "yesterday": "вчера",
   "done {d}": "готово {d}",
   "Archive | section": "Архив",
-  "Loading the archive…": "Загружаю архив…",
+  "Loading the archive…": "Загружаем архив…",
   "Nothing is archived.": "В архиве пусто.",
   "Showing the latest {n} of {total}.": "Показаны последние {n} из {total}.",
   "Archived by {who}, {when}": "Отправлено в архив: {who}, {when}", "Archived": "В архиве",
@@ -2500,11 +2485,6 @@ function fmtDate(iso) {
   const t = tashkentDay(iso);
   if (!t) return "—";
   return t.d + " " + MONTHS[LANG === "ru" ? "ru" : "en"][t.m - 1] + " " + t.y;
-}
-function fmtDateNum(iso) {
-  const t = blank(iso) ? null : tashkentDay(iso);
-  if (!t) return "—";
-  return String(t.d).padStart(2, "0") + "." + String(t.m).padStart(2, "0") + "." + t.y;
 }
 function fmtTime(iso) {
   const d = new Date(iso);
@@ -2596,7 +2576,7 @@ function putRow(t) {
 }
 
 Object.assign(RU, {
-  "Still saving…": "Ещё сохраняю…",
+  "Still saving…": "Ещё сохраняем…",
   "It may have been saved. Press again: the page looks first, so nothing is saved twice.": "Возможно, всё сохранилось. Нажмите ещё раз: страница сначала проверит, и дубля не будет.",
   "Nothing to save. The task stays as it is.": "Сохранять нечего. Задача остаётся как есть.",
   "Somebody else changed this too": "Это изменили и вы, и кто-то ещё",
@@ -2701,7 +2681,7 @@ function meet(base, mine, now, picked) {
   for (const [k] of FIELDS) {
     const m = plain(mine[k]), n = plain(now[k]), said = picked.get(k), answered = !!said && said.theirs === n;
     if (m === plain(base[k]) || m === n) continue;
-    if (n === plain(base[k]) || (answered && said.mine)) out[k] = mine[k];
+    if (n === plain(base[k]) || (answered && said.mine)) out[k] = k === "owner" || k === "helper" ? m : mine[k];
     else if (!answered) clash.push(k);
   }
   const clients = mergeClients(base.clients, mine.clients, now.clients), steps = mergeSteps(base.checklist, mine.checklist, now.checklist);
@@ -2908,7 +2888,7 @@ function renderAll() {
 }
 
 Object.assign(RU, {
-  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "The list below is from {t}.": "Список ниже загружен в {t}.",
+  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляем…", "The list below is from {t}.": "Список ниже загружен в {t}.",
 });
 const FRESH_MS = 4 * 60000;
 let loadSeq = 0;
@@ -3278,7 +3258,7 @@ function renderTeam(main) {
     sel("f-owner", tr("Owner"), f.owner, owners, (v) => { f.owner = v; }),
     sel("f-status", tr("Status"), f.status, [["open", tr("Open")]].concat(OPEN.map(([v, l]) => [v, tr(l)])).map(opt), (v) => { f.status = v; }),
     sel("f-pri", tr("Priority"), f.high ? "high" : "", [["", tr("Any priority")], ["high", tr("High")]].map(opt), (v) => { f.high = v === "high"; }),
-    el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search") }), q)));
+    el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search") }), findBox(q))));
   const said = el("p", { class: "small", id: "filters-said" }), hint = el("p", { class: "small", id: "drag-hint", text: tr("Drag a card to another column to change its scope.") });
   const cols = el("div", { class: "cols", id: "cols", style: "--n:" + scopesOf(S.ribbon).length });
   sec.append(said, hint, cols);
@@ -3327,10 +3307,11 @@ function renderTeam(main) {
 
 Object.assign(RU, {
   "Not saved yet": "Ещё не сохранено", "Edit": "Изменить", "Edit the task": "Изменить задачу", "Set the status": "Сменить статус",
-  "Adding…": "Добавляю…", "Not added yet": "Ещё не добавлен",
+  "Adding…": "Добавляем…", "Not added yet": "Ещё не добавлен",
   "Check the date: it needs a day, a month and a year from 2020 to 2099.": "Проверьте дату: нужны день, месяц и год от 2020 до 2099.",
   "Sunday": "Воскресенье", "Monday": "Понедельник", "Tuesday": "Вторник", "Wednesday": "Среда", "Thursday": "Четверг", "Friday": "Пятница", "Saturday": "Суббота",
   "Not the right person": "Это не тот человек", "{who} cannot see sensitive tasks. Choose another person.": "{who} не видит конфиденциальные задачи. Выберите другого человека.", "OK": "Понятно",
+  "Not the right people": "Это не те люди", "{a} and {b} cannot see sensitive tasks. Choose other people.": "{a} и {b} не видят конфиденциальные задачи. Выберите других людей.",
   "The newest changes could not be read.": "Последние изменения не загрузились.",
   "You can no longer see this task.": "Эта задача вам больше не видна.", "Somebody changed who may see it. Ask a manager if you still need it.": "Доступ к ней изменили. Если она вам нужна, спросите руководителя.",
   "What you typed is not saved:": "Введённое не сохранено:",
@@ -3355,7 +3336,7 @@ function formKey(f) {
 }
 function newPanel(o) {
   return Object.assign({ id: null, task: null, ribbon: S.ribbon, edit: false, form: null, base: null, orig: "", busy: false, saving: null, running: 0, err: null, again: false, unsure: null, waits: null, stale: false,
-    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, going: false, gone: null }, o);
+    comment: "", step: "", sending: null, sentAt: null, cerr: null, lost: null, setting: null, ticks: new Map(), withWas: null, wrong: {}, find: "", found: null, hist: false, histErr: null, told: { comment: false, step: false, form: false }, said: true, bare: false, away: false, going: false, gone: null }, o);
 }
 function panelBase(p, t) {
   p.task = t; p.id = t.task_id; p.ribbon = t.ribbon;
@@ -3468,7 +3449,7 @@ function panelRights() {
 }
 function panelMode(p, on) {
   p.waits = on ? { steps: copyForm(p.form).checklist.filter((c) => !c.item_id), err: p.busy ? null : p.err } : null;
-  p.edit = on; p.wrong = {}; p.find = ""; p.found = null; p.told.form = false;
+  p.edit = on; p.withWas = null; p.wrong = {}; p.find = ""; p.found = null; p.told.form = false;
   renderPanel();
   const side = $("#task-panel"), n = on ? (touchDevice() ? side : $("#t-title")) : $("#panel-edit") || side;
   if (!side) return;
@@ -3605,19 +3586,21 @@ const drawGone = (p) => el("div", { class: "task-read" },
   el("div", { class: "notice", role: "alert", id: "panel-gone" }, el("p", {}, el("b", { text: tr("You can no longer see this task.") }), " ", tr("Somebody changed who may see it. Ask a manager if you still need it."))),
   p.gone.length ? [el("p", { class: "gone-said", text: tr("What you typed is not saved:") }), el("dl", { class: "kept", id: "panel-kept" }, p.gone.map(([k, v]) => el("div", {}, el("dt", { class: "lbl", text: tr(k) }), el("dd", { text: v }))))] : null);
 
+const shut = (p) => !!(p.task && p.task.archived);
 function stepRow(p, c) {
-  const ro = !!(p.task && p.task.archived), waits = !p.edit && !c.item_id;
+  const ro = shut(p), waits = !p.edit && !c.item_id;
   return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" },
       el("input", { type: "checkbox", checked: c.done ? true : null, disabled: ro || waits ? true : null, "aria-label": c.body,
         onchange: (e) => { c.done = e.target.checked; if (c.item_id) tickStep(p, c.item_id, c.done); else formTouch(p); } }), el("span", { text: c.body })),
     waits ? el("span", { class: "small step-waits", text: tr(p.busy ? "Adding…" : "Not added yet") }) : null,
-    p.edit ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist = p.form.checklist.filter((x) => x !== c); renderPanel(); }, text: "×" }) : null);
+    p.edit && !ro ? el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { p.form.checklist = p.form.checklist.filter((x) => x !== c); renderPanel(); }, text: "×" }) : null);
 }
 const stepList = (p) => (p.form.checklist.length ? el("ul", { class: "steps" }, p.form.checklist.map((c) => stepRow(p, c))) : null);
 function stepAdd(p, say) {
   const box = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
     oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { p.told.step = false; const n = $("#t-step-pending"); if (n) n.remove(); } } });
   const add = () => {
+    if (p.edit && shut(p)) return;
     const v = p.step.trim();
     if (v) { p.form.checklist.push(newStep(v)); p.step = ""; renderPanel(); if (!p.edit) saveTask(); }
     const n = $("#t-step"); if (n) n.focus();
@@ -3708,13 +3691,32 @@ function fieldSay(n, why) {
 }
 function fieldRight(p, id) { if (p.wrong[id]) { delete p.wrong[id]; fieldSay($("#" + id), null); } }
 
-const cannotSee = (name) => ((S.doc && S.doc.people) || []).some((x) => x.name === name && x.sensitive === false);
-const REFUSED_SENSITIVE = "That person cannot see sensitive tasks. Choose another person.";
-const wrongPerson = (who, back) => askWindow({ title: tr("Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person", text: tr("{who} cannot see sensitive tasks. Choose another person.", { who }) }),
+const peopleAll = () => (S.doc && S.doc.people) || [], nameKey = (v) => plain(v).toLowerCase();
+const cannotSee = (name) => peopleAll().some((x) => x.name === name && x.sensitive === false);
+const withCannotSee = (name) => !!nameKey(name) && peopleAll().some((x) => "sensitive" in x) && !peopleAll().some((x) => nameKey(x.name) === nameKey(name) && x.sensitive);
+const wrongPerson = (names, back) => askWindow({ title: tr(names[1] ? "Not the right people" : "Not the right person"), body: el("p", { class: "kit-calm", id: "wrong-person",
+  text: names[1] ? tr("{a} and {b} cannot see sensitive tasks. Choose other people.", { a: names[0], b: names[1] }) : tr("{who} cannot see sensitive tasks. Choose another person.", { who: names[0] }) }),
   actions: [{ label: tr("OK"), primary: true }], onClose: back });
-function refusedPerson(p, sent) {
-  const k = plain(sent.owner) !== plain(p.base.owner) ? "owner" : "sensitive";
-  wrongPerson(sent.owner, () => { if (S.panel !== p) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; renderPanel(); });
+function withWrong(p) {
+  const was = p.withWas, now = p.form.helper, box = $("#t-helper");
+  if (was === null || shut(p)) return false;
+  if (!p.form.sensitive || plain(now) === plain(was) || !withCannotSee(now)) { p.withWas = document.activeElement === box ? now : null; return false; }
+  box.focus({ preventScroll: true });
+  wrongPerson([plain(now)], () => {
+    if (S.panel !== p || !p.form || shut(p)) return;
+    p.withWas = null;
+    if (p.form.helper === now) p.form.helper = was;
+    const n = $("#t-helper");
+    if (n) { n.value = p.form.helper; grow(n); }
+    formTouch(p);
+  });
+  return true;
+}
+const withLeft = (p) => setTimeout(async () => { await calm(); const box = $("#t-helper"); if (S.panel === p && p.edit && !p.busy && box && document.activeElement !== box && !kitDlgOpen()) withWrong(p); }, 200);
+const REFUSED = { "That person cannot see sensitive tasks. Choose another person.": "owner", 'The person under "With" cannot see sensitive tasks. Choose another person.': "helper" };
+function refusedPerson(p, sent, what) {
+  const k = plain(sent[what]) !== plain(p.base[what]) ? what : "sensitive";
+  wrongPerson([plain(sent[what])], () => { if (S.panel !== p || shut(p)) return; if (p.form[k] === sent[k]) p.form[k] = p.base[k]; p.withWas = null; renderPanel(); });
 }
 
 function drawForm(p, say) {
@@ -3728,11 +3730,13 @@ function drawForm(p, say) {
   if (f.owner && !ownerOptions.includes(f.owner)) ownerOptions.unshift(f.owner);
   const owner = el("select", { id: "t-owner", onchange: (e) => {
     const who = e.target.value;
-    if (p.form.sensitive && cannotSee(who)) { wrongPerson(who, () => { const n = $("#t-owner"); if (n && S.panel === p) n.value = p.form.owner; }); return; }
+    if (p.form.sensitive && cannotSee(who)) { wrongPerson([who], () => { const n = $("#t-owner"); if (n && S.panel === p) n.value = p.form.owner; }); return; }
     p.form.owner = who; touch(); } },
     (me().manage ? [el("option", { value: "", selected: !f.owner ? true : null, text: tr("Nobody") })] : []).concat(
       ownerOptions.map((n) => el("option", { value: n, selected: n === f.owner ? true : null, text: n }))));
   const helper = lineBox(p, "helper", "t-helper", 80, tr("Anyone helping (optional)"));
+  helper.addEventListener("focus", () => { if (p.withWas === null) p.withWas = p.form.helper; });
+  helper.addEventListener("blur", () => withLeft(p));
   const inWords = () => (p.form.due_on && yearFits(p.form.due_on) ? dayWords(p.form.due_on) : ""), words = el("p", { class: "small due-words", id: "t-due-words", text: inWords() });
   const due = el("input", { type: "date", id: "t-due", value: f.due_on, "aria-describedby": "t-due-err t-due-words", oninput: (e) => { p.form.due_on = e.target.value; words.textContent = inWords(); fieldRight(p, "t-due"); touch(); } });
   const seg = (id, label, value, options, on) => el("div", { class: "field" }, el("span", { class: "lbl", id: id + "-l", text: label }),
@@ -3743,7 +3747,8 @@ function drawForm(p, say) {
   const pieceLink = t && t.piece_ref ? xtLink(el("a", { class: "small link", id: "t-piece-link", href: pieceHref(t.piece_ref), text: tr("Open in the Catalogue") })) : null;
   const sensitive = ribbon === "backoffice" && me().sensitive ? el("label", { class: "check" },
     el("input", { type: "checkbox", id: "t-sensitive", checked: f.sensitive ? true : null, onchange: (e) => {
-      if (e.target.checked && cannotSee(p.form.owner)) { wrongPerson(p.form.owner, () => { const n = $("#t-sensitive"); if (n && S.panel === p) n.checked = p.form.sensitive; }); return; }
+      const o = p.form.owner, w = plain(p.form.helper), who = [cannotSee(o) && o, withCannotSee(w) && !(cannotSee(o) && nameKey(o) === nameKey(w)) && w].filter(Boolean);
+      if (e.target.checked && who.length) { wrongPerson(who, () => { const n = $("#t-sensitive"); if (n && S.panel === p) n.checked = p.form.sensitive; }); return; }
       p.form.sensitive = e.target.checked; touch(); } }), el("span", { text: tr("Sensitive: seen only by those with that right") })) : null;
   const form = el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } },
     panelNotes(p),
@@ -3754,7 +3759,7 @@ function drawForm(p, say) {
     seg("t-status", tr("Status"), f.status, STATUSES.map(([v, l]) => [v, tr(l)]), (v) => { p.form.status = v; }),
     seg("t-priority", tr("Priority"), f.priority, [["normal", tr("Normal")], ["high", tr("High")]], (v) => { p.form.priority = v; }),
     field("t-notes", tr("Notes"), notes),
-    el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), stepAdd(p, say)),
+    el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }), stepList(p), shut(p) && !pendingStep(p) ? null : stepAdd(p, say)),
     clientField(p, touch),
     field("t-piece", tr("Piece"), piece, pieceLink),
     sensitive,
@@ -3764,7 +3769,12 @@ function drawForm(p, say) {
       el("button", { type: "button", class: "btn", id: "panel-cancel", disabled: p.busy ? true : null, onclick: cancelEdit, text: tr("Cancel") })),
     p.told.form && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", hidden: !formDirty(p), text: tr("Changes made while saving are not saved yet") }) : null);
   for (const n of [title, due]) if (p.wrong[n.id]) fieldSay(n, p.wrong[n.id]);
+  if (shut(p)) formShut(form);
   return form;
+}
+function formShut(form) {
+  for (const n of form.querySelectorAll("input, textarea, select, button"))
+    if (n.matches("textarea, input:not([type=checkbox])")) n.readOnly = true; else if (!n.matches("#panel-cancel, #panel-restore")) n.disabled = true;
 }
 function clientField(p, touch) {
   const f = p.form;
@@ -3778,7 +3788,7 @@ function clientField(p, touch) {
     const res = list || $("#t-found");
     if (!res) return;
     res.innerHTML = "";
-    if (!p.found) return;
+    if (!p.found || shut(p)) return;
     if (!p.found.length) { res.append(el("li", { class: "small", text: tr("No client found.") })); return; }
     for (const c of p.found.filter((x) => !p.form.clients.some((y) => y.client_id === x.client_id))) {
       res.append(el("li", {}, el("button", { type: "button", class: "btn found-pick", onclick: () => { p.form.clients.push({ client_id: c.client_id, name: c.name }); p.find = ""; p.found = null; touch(); renderPanel(); } },
@@ -3799,8 +3809,8 @@ function clientField(p, touch) {
   return el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
     f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c) => el("li", { class: "chip" },
       xtLink(el("a", { href: clientHref(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })),
-      el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { p.form.clients = p.form.clients.filter((x) => x.client_id !== c.client_id); touch(); renderPanel(); }, text: "×" })))) : null,
-    find, first);
+      shut(p) ? null : el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { p.form.clients = p.form.clients.filter((x) => x.client_id !== c.client_id); touch(); renderPanel(); }, text: "×" })))) : null,
+    findBox(find), first);
 }
 
 function drawComments(p, say) {
@@ -3932,6 +3942,7 @@ function saveTask() {
     for (const id of ["t-title", "t-due"]) { const n = $("#" + id); if (n) fieldSay(n, p.wrong[id]); }
     const first = $("#" + Object.keys(p.wrong)[0]);
     if (first) { first.focus(); return; }
+    if (withWrong(p)) return;
     kitUndoClear();
     if (p.task && p.form.status !== p.base.status) last = pressOver(p);
   }
@@ -3950,7 +3961,7 @@ function saveTask() {
       const gone = () => tellStay(p.id, title, e);
       if (S.panel !== p) { gone(); return; }
       if (p.task) addrNamed(p);
-      if (e.message === REFUSED_SENSITIVE) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, s.form); else if (!S.locked) gone(); }); return; }
+      if (own(REFUSED, e.message)) { renderPanel(); kitDlgAfter(() => { if (S.panel === p) refusedPerson(p, s.form, REFUSED[e.message]); else if (!S.locked) gone(); }); return; }
       p.err = whyNot(e);
       if (p.unsure) p.unsure.why = p.err;
       if (quiet && p.waits) p.waits.err = p.err;
@@ -3964,7 +3975,7 @@ async function sendNew(p) {
     const got = await readFirst(findNew(was), true);
     if (got) { s.id = got.task_id; s.base = copyForm(was.form); return sendChange(p); }
   }
-  const out = { title: f.title, scope_id: f.scope_id, owner: f.owner, helper: f.helper, due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
+  const out = { title: f.title, scope_id: f.scope_id, owner: plain(f.owner), helper: plain(f.helper), due_on: f.due_on, priority: f.priority, status: f.status, notes: f.notes, piece_ref: f.piece_ref,
     checklist: f.checklist.map((c) => ({ item_id: null, body: c.body, done: c.done })) };
   if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
   if (p.ribbon === "backoffice" && me().sensitive) out.sensitive = f.sensitive;

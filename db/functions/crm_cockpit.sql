@@ -58,7 +58,7 @@ begin
       from buys b join mine m on m.client_id = b.client_id
      where b.rn = 1 and not m.do_not_contact and not m.related_party and (m.last_contact_on is null or m.last_contact_on < b.sold_at or (m.last_contact_on = b.sold_at and m.last_contact_channel = 'visit'))
   ), missed as (
-    select d.id, d.client_id, m.display_name, d.asked_at, d.kind, d.brand, d.excerpt
+    select d.id, d.client_id, m.display_name, d.asked_at, d.kind, d.brand, d.excerpt, m.do_not_contact   -- the request stays, and says so (wave 6, slice 6.7)
       from crm_missed_demand d join mine m on m.client_id = d.client_id where d.status = 'open'
   )
   select jsonb_build_object(
@@ -80,7 +80,7 @@ begin
     'follow_ups', coalesce((select jsonb_agg(jsonb_build_object('client_id', client_id, 'name', display_name, 'sold_at', sold_at, 'days_since', days_since,
                  'stage', stage, 'items', items, 'net', net) order by days_since, display_name) from follow), '[]'::jsonb),
     'missed', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'client_id', client_id, 'name', display_name, 'asked_at', asked_at, 'kind', kind,
-                 'brand', brand, 'excerpt', excerpt) order by asked_at desc) from missed), '[]'::jsonb))
+                 'brand', brand, 'excerpt', excerpt, 'do_not_contact', do_not_contact) order by asked_at desc) from missed), '[]'::jsonb))
     into v;
   return v;
 end $function$;

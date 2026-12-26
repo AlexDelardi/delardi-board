@@ -18,7 +18,7 @@ module.exports = async (run, browser) => {
     const ruPills = await page.evaluate(async () => { setFilter({ status: "lead" }); return true; });
     await page.waitForSelector("#list-host[aria-busy='false']");
     const ruPill = await page.textContent("#fpills .fpill");
-    check("ru: the pill", ruPills && /Статус/.test(ruPill) && /Лиды из Telegram/.test(ruPill), ruPill);
+    check("ru: the pill", ruPills && /Статус/.test(ruPill) && /Обращения из Telegram/.test(ruPill), ruPill);
     check("ru: the filters button counts in Russian", (await page.textContent(".filters-toggle")).includes("Фильтры (1)"),
       await page.textContent(".filters-toggle"));
     await page.click(".filters-toggle");
@@ -86,6 +86,15 @@ module.exports = async (run, browser) => {
     check("cockpit follow-ups: thank-you after two days, next idea after two months", frows.length === 2 && /Thank-you/.test(frows[0]) && /3 days ago/.test(frows[0])
       && /Next idea/.test(frows[1]), frows.join(" || "));
     check("cockpit requests: what the client asked for", /Asked for the bracelet in size 17\./.test(await txt("#ck-missed")) && /Zz Brand/.test(await txt("#ck-missed")));
+    // that client does not want to be contacted: said beside the name, as in the dates; the request stays; nothing in the row calls or writes
+    // (that its page has no way either: points.js, which opens every row)
+    const mrow = await page.$eval("#ck-missed tbody tr", (r) => ({ who: r.querySelector("td, th").textContent.replace(/\s+/g, " ").trim(), ways: r.querySelectorAll('a, [href^="tel:"], [href*="t.me/"], [href*="wa.me/"]').length, presses: [...r.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || b.textContent) }));
+    check("cockpit requests: a client who is not to be contacted is marked, as in the dates", / · do not contact$/.test(mrow.who) && / · do not contact/.test(drows[2]), mrow.who);
+    check("cockpit requests: nothing in that row calls or writes", mrow.ways === 0 && mrow.presses.every((x) => /^Open /.test(x)), JSON.stringify(mrow));
+    await page.evaluate(() => setLang("ru")); await page.waitForSelector("#ck-missed"); check("cockpit requests (RU): marked", / · не беспокоить$/.test((await txt("#ck-missed tbody tr td, #ck-missed tbody tr th"))), await txt("#ck-missed tbody tr td, #ck-missed tbody tr th"));
+    // the database from before slice 6.7 sends no word of it: no mark, no fault
+    await page.evaluate(() => { setLang("en"); for (const r of S.ck.doc.missed) delete r.do_not_contact; renderCockpit(); });
+    check("cockpit requests: not told, no mark and no fault", !/contact|undefined/.test(await txt("#ck-missed tbody")) && (await page.$$("#ck-missed tbody tr")).length === 1 && errors.length === 0, await txt("#ck-missed tbody"));
     check("cockpit: the rep's clients, highest spend first, with a way to the full list", (await page.$$("#ck-clients tbody tr")).length > 0
       && calls.some((c) => c.action === "clients" && c.client_owner === "Zz Rep A." && c.record_type === "client" && !c.type && c.limit === 25) && /Open all \d+ in the list/.test(await txt("#ck-clients-all")));
     // a row opens the client card
@@ -231,10 +240,11 @@ module.exports = async (run, browser) => {
     // writes them (ui/strip_comments.py). The kit (ui/), the brand marks and the Christmas pictures are not counted: every
     // tool carries them, and a change to them never moves this check. Nothing breaks above the limit; it is there so that
     // the page does not grow unnoticed. Set on 24 Dec 2026 at the end of the new look (slice 6.5b), when the old styles, the unused code and the words
-    // written twice had gone: 407 040 bytes then (424 748 before the new look), and about 15 000 more for repairs.
+    // written twice had gone: 407 040 bytes then (424 748 before the new look), and about 15 000 more for repairs. These were
+    // used up on 25 Dec 2026: 416 680 bytes before the saves that arrive late (slice 6.7, second round), 425 509 with them. 428 000 since.
     const own = Number(execFileSync("python3", ["-c", "import pathlib, sys\nsys.path.insert(0, sys.argv[1])\nfrom strip_comments import strip_page\nsrc = pathlib.Path(sys.argv[2])\nread = lambda f: f.read_text(encoding='utf-8')\npage = read(src / 'template.html').replace('/*__TOOL_CSS__*/', '\\n'.join(read(f).removesuffix('\\n') for f in sorted((src / 'css').glob('*.css')))).replace('__SCRIPT__', '\\n'.join(read(f) for f in sorted(src.glob('*.js'))))\nprint(len(strip_page(page).encode('utf-8')))",
       path.join(__dirname, "..", "..", "..", "ui"), path.join(__dirname, "..")], { encoding: "utf8" }));
-    check("size: the CRM's own part of the page stays under its limit", own > 300000 && own < 422000, { own, page: Buffer.byteLength(BUILT, "utf8") });
+    check("size: the CRM's own part of the page stays under its limit", own > 300000 && own < 428000, { own, page: Buffer.byteLength(BUILT, "utf8") });
   });
   await run("phone 10: the details are edited on a phone too", async () => {
     // the details are edited on a phone too
@@ -288,6 +298,21 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#ck-dates");
     check("cockpit manager: opens on her own clients, with the rep picker set to her", (await page.textContent("#ck-title")).trim() === "Zz Rep A. · my clients"
       && (await page.$eval("#ck-rep", (s) => s.value)) === "Zz Rep A." && (await page.$$eval(".kit-top .kit-tab", (ts) => ts[1].textContent.trim())) === "My clients");
+    await page.selectOption("#ck-rep", "Zz Rep B.");
+    await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep B\. · clients/.test(t.textContent); });
+    const place = async () => { const tab = await page.$eval('.kit-tab[data-view="cockpit"]', (n) => n.textContent.trim()); await openMenu(page);
+      const inMenu = await page.$eval('#kit-menu a[href="./?view=cockpit"]', (n) => n.textContent.trim()); await closeMenu(page); return tab + "|" + inMenu; };
+    check("cockpit manager: with a colleague's clients on screen the tab and the menu say Cockpit", (await place()) === "Cockpit|Cockpit", await place());
+    await page.click('.kit-tab[data-view="clients"]'); await settled(page);
+    check("cockpit manager: and still do from the list, where the tab leads back to the colleague's", (await place()) === "Cockpit|Cockpit", await place());
+    await page.evaluate(() => refreshBehind()); await settled(page);        // after a save, or the line coming back: the colleague's is let go
+    check("cockpit manager: once a save has let the colleague's go, both say My clients, which is what opens", (await place()) === "My clients|My clients", await place());
+    await page.click('.kit-tab[data-view="cockpit"]'); await page.waitForSelector("#ck-rep");
+    await page.selectOption("#ck-rep", "Zz Rep B.");
+    await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep B\. · clients/.test(t.textContent); });
+    await page.selectOption("#ck-rep", "Zz Rep A.");
+    await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep A\. · my clients/.test(t.textContent); });
+    check("cockpit manager: back on her own it is My clients again", (await place()) === "My clients|My clients", await place());
     await page.selectOption("#ck-rep", "Zz Rep B.");
     await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep B\. · clients/.test(t.textContent); });
     check("cockpit manager: can look at a colleague's", calls.some((c) => c.action === "cockpit" && c.rep === "Zz Rep B.") && !!(await page.$("#ck-rep")) && errors.length === 0, errors.join(" | "));

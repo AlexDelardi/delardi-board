@@ -34,8 +34,8 @@ module.exports = async (run, browser) => {
     check("bars: last year stands at the left of this year, in sky; this year in navy", (await rect(page, "2031-06", ".second")).r <= up.l && (await page.evaluate(() => ["main", "second"].map((c) => getComputedStyle(document.querySelector('#zz .bar[data-key="2031-06"] .' + c)).fill).join("|"))) === "rgb(8, 41, 102)|rgb(143, 168, 204)");
     check("bars: the running month is an outline, no other", (await page.$$eval("#zz .main.open", (ns) => ns.map((n) => n.closest(".bar").dataset.key + getComputedStyle(n).fill + getComputedStyle(n).stroke).join())) === "2031-10rgb(255, 255, 255)rgb(8, 41, 102)");
     check("bars: the frame says the unit once, the axis has short figures", norm(await page.textContent("#zz-frame .h2")) === "Zz sales · million so'm" && (await page.$$eval("#zz .axis text", (ns) => ns.map((n) => n.textContent).sort().join())) === "0,200,400");
-    check("bars: the values as a table under the chart, a dash for what is not there", (await page.$$eval("#zz-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent).join("|")).join(" / "))).startsWith("June 2031|400 000 000|300 000 000 / July 2031|250 000 000|0 / August 2031|−120 000 000|180 000 000 / September 2031|0|90 000 000 / ")
-      && (await page.$$eval("#zz-values tbody tr:last-child td", (cs) => cs.map((c) => c.textContent).join("|"))) === "—|200 000 000");
+    check("bars: the values as a table under the chart, a dash for what is not there", (await page.$$eval("#zz-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent.replace(/\s/g, " ")).join("|")).join(" / "))).startsWith("June 2031|400 000 000|300 000 000 / July 2031|250 000 000|0 / August 2031|−120 000 000|180 000 000 / September 2031|0|90 000 000 / ")
+      && (await page.$$eval("#zz-values tbody tr:last-child td", (cs) => cs.map((c) => c.textContent.replace(/\s/g, " ")).join("|"))) === "—|200 000 000");
     await put(page, { kind: "plan" });
     const plan = await rect(page, "2031-06", ".plan"), over = await rect(page, "2031-06", ".main");
     check("plan: a light, wider column behind the bar", plan.l < over.l && plan.r > over.r && plan.h < over.h && await page.evaluate(() => { const p = document.querySelector("#zz .plan"); return getComputedStyle(p).fill === "rgb(211, 220, 233)" && !!(p.compareDocumentPosition(p.closest(".bar").querySelector(".main")) & Node.DOCUMENT_POSITION_FOLLOWING); }));
@@ -54,7 +54,7 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/year" });
     await page.waitForSelector("#yr-chart-net svg");
     check("control: each chart is one stop of the Tab key, not one for each mark", await page.evaluate(() => [...document.querySelectorAll(".chart")].every((c) => c.querySelectorAll('[tabindex="0"]').length === 1) && document.querySelectorAll(".chart").length === 4));
-    const said = () => page.getAttribute("#yr-chart-net", "aria-valuetext");
+    const said = async () => norm(await page.getAttribute("#yr-chart-net", "aria-valuetext"));
     check("control: it has a role, a name, a place among so many and the words of the mark", (await page.getAttribute("#yr-chart-net", "role")) === "slider" && (await page.getAttribute("#yr-chart-net", "aria-valuemax")) === "12" && (await said()) === "December 2031: This year —, Last year 0 so'm", await said());
     await page.focus("#yr-chart-net");
     await page.keyboard.press("ArrowLeft"); await page.keyboard.press("ArrowLeft");
@@ -78,8 +78,9 @@ module.exports = async (run, browser) => {
     // the values as a table
     check("values: a table under the charts whose figures are in no table of the page, closed", (await page.$$eval(".chart details.fold", (ds) => ds.map((d) => d.id + ":" + d.open).join())) === "yr-chart-cum-values:false,yr-chart-tickets-values:false,yr-chart-atv-values:false");
     await page.click("#yr-chart-cum-values summary");
-    check("values: opened, it has every month and every line", (await page.$$eval("#yr-chart-cum-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent).join("|"))))[9] === "Oct 2031|230 000 000|190 000 000" && (await page.$$("#yr-chart-cum-values tbody tr")).length === 12,
+    check("values: opened, it has every month and every line", (await page.$$eval("#yr-chart-cum-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent.replace(/\s/g, " ")).join("|"))))[9] === "Oct 2031|230 000 000|190 000 000" && (await page.$$("#yr-chart-cum-values tbody tr")).length === 12,
       (await page.$$eval("#yr-chart-cum-values tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.textContent).join("|"))))[9]);
+    await page.waitForFunction(() => foldsOpen.has("yr-chart-cum-values"));      // the browser tells the page a moment after the press (toggle)
     await page.evaluate(() => renderAll());
     check("values: it stays open when the page is drawn again", await page.$eval("#yr-chart-cum-values", (d) => d.open));
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));

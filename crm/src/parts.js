@@ -25,22 +25,22 @@ function fmtShort(n) {
 }
 // "29 Sep 2026", «29 сен 2026»: the kit's months. Without a year: "3 Mar".
 const dayText = (d, m, y) => d + " " + KIT_MONTHS[LANG][m - 1] + (y ? " " + y : "");
+// Always the boutique's day and time (Tashkent, five hours ahead all year), whatever the device says. A plain day is that day.
+const inTashkent = (at) => new Date(new Date(at).getTime() + 5 * 3600e3);          // read it with getUTC…
+const boutiqueDay = (iso) => { const s = String(iso), d = inTashkent(s); return s.length === 10 || isNaN(d) ? s : d.toISOString().slice(0, 10); };
 function fmtDate(iso) {
   if (!iso) return "—";
-  const d = new Date(String(iso).length === 10 ? iso + "T00:00:00Z" : iso);
-  return isNaN(d) ? String(iso) : dayText(d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear());
+  const [y, m, d] = boutiqueDay(iso).split("-").map(Number);
+  return y && m && d ? dayText(d, m, y) : String(iso);
 }
 // The same with its weekday and without the year, for what is near: "Tue 13 Oct", «вт, 13 окт».
+const WEEKDAYS = { en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], ru: ["вс", "пн", "вт", "ср", "чт", "пт", "сб"] };
 function fmtNear(iso) {
   const d = new Date(String(iso).slice(0, 10) + "T00:00:00Z");
-  return d.toLocaleDateString(LOC(), { weekday: "short", timeZone: "UTC" }) + (LANG === "ru" ? ", " : " ") + dayText(d.getUTCDate(), d.getUTCMonth() + 1);
+  return WEEKDAYS[LANG][d.getUTCDay()] + (LANG === "ru" ? ", " : " ") + dayText(d.getUTCDate(), d.getUTCMonth() + 1);
 }
-function fmtDateTime(iso) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return isNaN(d) ? String(iso) : dayText(d.getDate(), d.getMonth() + 1, d.getFullYear()) + ", " +
-    d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
-}
+const fmtTime = (iso) => inTashkent(iso).toISOString().slice(11, 16);
+const fmtDateTime = (iso) => (!iso ? "—" : isNaN(new Date(iso)) ? String(iso) : fmtDate(iso) + ", " + fmtTime(iso));
 
 /* ------------------------------------------------------------- the signs */
 // Drawn on 20 x 20 in the colour of the words beside them: a line, or a filled shape (fill).

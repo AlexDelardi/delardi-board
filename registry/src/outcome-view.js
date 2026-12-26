@@ -12,7 +12,7 @@
    - redrawOutcome(): draws again whichever of them is on screen. It finds them by those ids, the box inside #screen-review.
    ========================================================================= */
 Object.assign(RU, {
-  "Sending": "Отправка",
+  "Sending": "Отправляем",
   "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
   "Sale status unknown.": "Статус продажи неизвестен.",
   "Status unknown": "Статус неизвестен",
@@ -181,7 +181,7 @@ PL.difference = { en: ["point", "points"], ru: ["пункт", "пункта", "�
 PL.tkRead = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
 
 /* -------------------------------------------------------------- small parts */
-const ocStamp = (iso) => fmtDate(iso) + " " + fmtTime(iso);
+const ocStamp = (iso) => fmtStamp(iso);
 function ocBtn(id, text, onclick, cls) { return el("button", { type: "button", class: "btn" + (cls ? " " + cls : ""), id, onclick }, text); }
 const WHY = {
   timeout: "No answer came within 30 seconds.",

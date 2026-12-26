@@ -1,24 +1,29 @@
-// The kit's parts of guideline v4 that no tool uses yet, and the field borders (wave 6, tasks 6.2-3 and 6.2-5):
-//  1. The v4 look (ui/kit.css, its last section) is off until a page sets class="v4" on <html>: every rule of it, and every
-//     rule ui/fold.js writes, hangs on that class; a page without the class is drawn as if the section were not there; and
-//     only a tool whose own step is done (qa/v4-known.json) sets it.
-//  2. With the class: the frame's heading and padding, the hover, the sums box, the key (the rest is measured on the model
-//     page by qa/v4-kit.cjs and proved by qa/v4-proof.cjs). The section alone, without the rest of the kit and with other
-//     colour variables, draws the same: so the CRM and the Catalogue can take it.
-//  3. kitFold: by the frame, a limit per table, only under the class.
-//  4. kitHeader's menuSwitches: in the menu at every size under its heading, never in the bar.
-//  5. Every plain field of the five tools has a border of at least 3:1 on white; Home's stays as it was until its step.
+// The kit's shared parts of guideline v4, and the field borders (wave 6, tasks 6.2-3 and 6.2-5):
+//  1. One look for every page: no rule of the kit, of ui/fold.js or of a built page waits for a class on <html>, a table is
+//     dressed in one place, and every colour or size a page asks for by name is one it has.
+//  2. The frame's heading and padding, the hover, the sums box, the key (the rest is measured on the model page by
+//     qa/v4-kit.cjs and proved by qa/v4-proof.cjs).
+//  3. kitFold: by the frame, a limit per table.
+//  4. kitHeader's menuSwitches: in the menu at every size under its heading, never in the bar;
+//     the bar has no controls of a tool's own (the old option `switches` is gone).
+//  5. Every plain field of the five tools and Home's passcode has a border of at least 3:1 on white.
+//  6. On the styles of every built page: a button that is switched off, by disabled or aria-disabled, keeps its colours
+//     under the pointer, whatever its kind; the small quiet button (.btn.subtle) is one and the same everywhere; a button
+//     with no font of its own (a close sign) takes the font of the page, not the browser's. And the name of a folded total
+//     row is not in bold.
+//  7. On the styles of every built page: the error panel, in each markup the tools have for it (also the one of a tool that did not
+//     open, which qa/v4-shell.cjs has no state for), is drawn the one way of qa/lib/v4checks.cjs, errorPanel.
+//  8. One meaning, one Russian word: what several tools say, they say alike.
 // Invented data only. Run from anywhere:  node qa/kit-parts.cjs
 'use strict';
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const S = require('./lib/v4sweep.cjs'), T = require('./lib/v4tools.cjs');
+const S = require('./lib/v4sweep.cjs'), T = require('./lib/v4tools.cjs'), V4 = require('./lib/v4checks.cjs');
 const read = f => fs.readFileSync(path.join(S.ROOT, f), 'utf8');
 let pass = 0, fail = 0;
 const check = (name, ok, got) => { if (ok) pass++; else fail++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  → ' + JSON.stringify(got))); };
 
-const CSS = read('ui/kit.css'), FROM = '/* ---- the v4 look', TO = '/* ---- end of the v4 look ---- */';
-const LOOK = CSS.slice(CSS.indexOf(FROM), CSS.indexOf(TO)), BASE_CSS = CSS.slice(0, CSS.indexOf(FROM)) + CSS.slice(CSS.indexOf(TO));
+const CSS = read('ui/kit.css');
 // the selectors of a piece of css, those inside @media and @container too
 function selectors(css) {
   const out = [];
@@ -31,21 +36,19 @@ const TABLE = (cls) => `<table class="tbl ${cls}"><thead><tr><th>Name</th><th cl
   <tfoot><tr><th scope="row">Total</th><td class="r" data-label="Sum">3</td><td></td></tr></tfoot></table>`;
 const BODY = `<section class="frame" id="fr"><h2 class="h2">Zz heading</h2>${TABLE('tbl-matrix aa')}
   <p class="tbl-key"><span><span class="nr"></span>no right</span></p><dl class="sums"><div><dt>Sum</dt><dd>3</dd></div><div class="main"><dt>Estimate</dt><dd>4</dd></div></dl></section>`;
-const page0 = (css, cls, body, head) => `<!DOCTYPE html><html lang="en" class="${cls}"><head><meta charset="utf-8"><title>zz parts</title><style>${css}</style>${head || ''}</head><body>${body}</body></html>`;
+const page0 = (css, body, head) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>zz parts</title><style>${css}</style>${head || ''}</head><body>${body}</body></html>`;
 
 (async () => {
-  // 1. off by default
-  check('the v4 section of ui/kit.css is there once, after the slice the CRM and the Catalogue take today', CSS.split(FROM).length === 2 && CSS.split(TO).length === 2 && CSS.indexOf(FROM) > CSS.indexOf('/* ---- end of the slice the CRM and the Catalogue take'));
-  const sel = selectors(LOOK), off = sel.filter(x => !x.startsWith(':where(.v4) '));
-  check('each of its ' + sel.length + ' selectors hangs on .v4', sel.length > 25 && !off.length, off);
-  check('nothing else in the kit speaks of .v4', !/\.v4\b/.test(BASE_CSS.replace(/\/\*[\s\S]*?\*\//g, '')));
+  // 1. one look
   const kitFoldCss = new Function(read('ui/fold.js') + '; return kitFoldCss;')();
-  const fsel = selectors(kitFoldCss('zz', 600));
-  check('and so does every rule kitFold writes', fsel.length > 15 && fsel.every(x => x.startsWith(':where(.v4) .tbl.zz')), fsel.filter(x => !x.startsWith(':where(.v4) .tbl.zz')));
-  const known = JSON.parse(read('qa/v4-known.json')).tools;
+  const sel = selectors(CSS), fsel = selectors(kitFoldCss('zz', 600));
+  check('no rule of the kit waits for a class on <html>, nor one that kitFold writes', sel.length > 200 && fsel.length > 15 && !sel.concat(fsel).some(x => /\.v4\b/.test(x)) && fsel.every(x => x.startsWith('.tbl.zz')), sel.concat(fsel).filter(x => /\.v4\b/.test(x)));
+  const once = ['.tbl', '.tbl thead th', '.tbl tbody tr', '.tbl td', '.tbl tbody tr:hover', '.btn', '.btn.primary', '.btn.danger'].map(x => [x, sel.filter(y => y === x).length]);
+  check('a table and a button are dressed in one place of the kit', once.every(([, n]) => n === 1) && !sel.some(x => /^\.kit-confirm .*\.btn\.(primary|danger)/.test(x)), once);
   for (const id of Object.keys(T.TOOLS)) {
-    const html = read((id === 'home' ? '' : id + '/') + 'index.html'), on = /<html[^>]*\sclass="[^"]*\bv4\b/.test(html) || /classList\.(add|toggle)\(["']v4["']/.test(html);
-    check(id + ': the v4 look is ' + (on ? 'on' : 'off') + ', as its step says', on === !!(known[id] && known[id].done), { on });
+    const html = read((id === 'home' ? '' : id + '/') + 'index.html').replace(/\/\*[\s\S]*?\*\//g, '');
+    const has = new Set([...html.matchAll(/(--[a-z][\w-]*)["']?\s*[:,]/g)].map(m => m[1])), wants = [...new Set([...html.matchAll(/var\((--[a-z][\w-]*)\)/g)].map(m => m[1]))];
+    check(id + ': no class v4, and each of the ' + wants.length + ' names it asks for with var() is one it has', !/<html[^>]*\bv4\b/.test(html) && !/\.v4[\s)]/.test(html) && wants.length > 8 && wants.every(x => has.has(x)), wants.filter(x => !has.has(x)));
   }
   for (const a of [[], ['', 5], ['a b', 5], ['zz', 0], ['zz', '5']]) {
     let threw = false; try { kitFoldCss(...a); } catch (e) { threw = true; }
@@ -55,24 +58,12 @@ const page0 = (css, cls, body, head) => `<!DOCTYPE html><html lang="en" class="$
   const browser = await chromium.launch();
   const ctx = await S.newContext(browser);
   const page = await ctx.newPage();
-  // every computed property of every element of the page, and of its label in front
-  const look = () => page.evaluate(() => [...document.body.querySelectorAll('*')].map(n => [null, '::before'].map(p => { const cs = getComputedStyle(n, p); return Array.from(cs).map(k => k + ':' + cs.getPropertyValue(k)).join(';'); }).join('|')));
-  const diff = (a, b) => { const o = []; a.forEach((x, i) => { if (x !== b[i]) { const y = b[i].split(';'); o.push(i + ' ' + x.split(';').filter((l, j) => l !== y[j]).slice(0, 3)); } }); return o.slice(0, 4); };
   for (const w of [390, 1024]) {
     await page.setViewportSize({ width: w, height: 800 });
-    await page.setContent(page0(BASE_CSS, '', BODY)); const without = await look();
-    await page.setContent(page0(CSS + kitFoldCss('aa', 5000), '', BODY)); const withIt = await look();
-    check(w + ' px, no class: drawn as if the section and the fold were not there', !diff(without, withIt).length && without.length > 25, diff(without, withIt));
-    // 2. the section alone, on a page with other colour variables and the few things any page sets
-    await page.setContent(page0(CSS, 'v4', BODY)); const whole = await look();
-    const vars = 'html{-webkit-text-size-adjust:100%}:root{--navy:#001A4A;--sky:red;--mist:red;--card:red;--slate:red;' + CSS.match(/--serif:[^;]*;/)[0] + CSS.match(/--sans:[^;]*;/)[0] + '} *{box-sizing:border-box} body{margin:0;color:#001A4A;font:15px/1.5 var(--sans)}.h2{color:#001A4A;font:normal 21px/1.3 var(--serif)}';
-    await page.setContent(page0(vars + LOOK, 'v4', BODY)); const alone = await look();
-    const strip = (l) => l.map(x => x.replace(/--[a-z0-9-]+:[^;|]*;?/g, ''));
-    check(w + ' px, class v4: the section alone draws the same as with the whole kit', !diff(strip(whole), strip(alone)).length && !!diff(whole, without).length, diff(strip(whole), strip(alone)));
+    await page.setContent(page0(CSS, BODY));
     const g = await page.evaluate(() => { const c = (s) => getComputedStyle(document.querySelector(s)); return { pad: c('#fr').padding, head: c('#fr > .h2').borderBottom, th: c('thead th').font, sums: c('.sums').borderTop + ' ' + c('.sums').backgroundColor, main: c('.sums .main dd').fontWeight, other: c('.sums dd').fontWeight, key: c('.tbl-key .nr').backgroundImage.slice(0, 25) }; });
     check(w + ' px: padding ' + (w < 600 ? 12 : 20) + ', the heading over a mist rule, the sums box with its bold line, the key',
       g.pad === (w < 600 ? '12px' : '20px') && g.head === '1px solid rgb(211, 220, 233)' && /^700 12px/.test(g.th) && g.sums === '3px solid rgb(8, 41, 102) rgb(238, 241, 247)' && g.main === '700' && g.other === '400' && /^repeating-linear/.test(g.key), g);
-    await page.setContent(page0(CSS, 'v4', BODY));
     await page.hover('#r2');
     const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#r2')).backgroundColor);
     check(w + ' px: a row under the pointer is mist', bg === 'rgb(211, 220, 233)', bg);
@@ -81,14 +72,12 @@ const page0 = (css, cls, body, head) => `<!DOCTYPE html><html lang="en" class="$
   // 3. the fold
   await page.setViewportSize({ width: 1280, height: 800 });
   const two = `<div style="display:flex"><section class="frame" id="f1" style="width:542px">${TABLE('aa')}</section><section class="frame" id="f2" style="width:543px">${TABLE('aa')}<div style="container-type:inline-size;width:200px">${TABLE('bb')}</div></section></div>`;
-  await page.setContent(page0(CSS, 'v4', two + '<div id="late" class="frame" style="width:300px"></div>'));
+  await page.setContent(page0(CSS, two + '<div id="late" class="frame" style="width:300px"></div>'));
   await page.addScriptTag({ content: read('ui/fold.js') + ';kitFold("aa", 500); kitFold("bb", 400);' });
   const folds = () => page.evaluate(() => [...document.querySelectorAll('table')].map(t => getComputedStyle(t).display === 'block' ? 'folded' : 'whole').join());
   check('two frames in one window: folded at 500 px inside, whole at 501; a table with another limit goes by its frame, not by a box between', await folds() === 'folded,whole,whole', await folds());
   await page.evaluate((h) => { document.getElementById('late').innerHTML = h; kitFold('aa', 600); }, TABLE('aa'));
   check('a second call replaces the limit, and a table drawn later folds by itself', await folds() === 'folded,folded,whole,folded' && await page.evaluate(() => document.querySelectorAll('style[id^=kit-fold-]').length) === 2, await folds());
-  await page.evaluate(() => { document.documentElement.className = ''; });
-  check('without the class nothing folds', await folds() === 'whole,whole,whole,whole', await folds());
   await ctx.close();
 
   // 4. menuSwitches, on a page that loads the kit's own scripts
@@ -128,7 +117,7 @@ draw();
     check(w + ' px: in Russian under «Валюта»', s.sw.join() === 'Валютасум$|Валюта|false44,true44', s);
     await p.evaluate(() => { S.lang = 'en'; S.old = true; draw(); });
     s = await state();
-    check(w + ' px: a tool\'s own switches stay as they were (' + (w < 600 ? 'in the menu' : 'in the bar') + ')', w < 600 ? s.sw.length === 2 && s.sw[0].startsWith('Old') && !/switches/.test(s.bar) : s.sw.length === 1 && /switches/.test(s.bar) && s.barText.includes('Old'), s);
+    check(w + ' px: the old option `switches` draws nothing, neither in the bar nor in the menu', s.sw.join() === "Currencyso'm$|Currency|false44,true44" && !/switches/.test(s.bar) && !/Old/.test(s.barText + s.sw), s);
     await p.evaluate(() => { S.old = false; S.sections = 0; draw(); });
     s = await state();
     check(w + ' px: without the option there is no section', s.menu === 'person,tools,lang,news,help,lock' && !errors.length, [s.menu, errors]);
@@ -155,7 +144,7 @@ draw();
     await c.close();
   }
 
-  // 5. the borders of the fields, in every state of the five tools; Home's keeps the sky line until its own step
+  // 5. the borders of the fields, in every state of the five tools, and Home's
   const FIELDS = () => {
     const lum = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map(x => x / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
     return [...document.querySelectorAll('input, select, textarea')].filter(n => n.getBoundingClientRect().width > 2 && !n.disabled && !/^(checkbox|radio|range|hidden)$/.test(n.type)).map(n => {
@@ -176,6 +165,68 @@ draw();
   const h = await T.open(browser, { tool: 'home', state: 'signed-out', lang: 'en', w: 1280, h: 800 });
   const hf = await h.page.evaluate(FIELDS); await h.close();
   check('home: the border of the passcode field is at least 3:1 on white', hf.length === 1 && hf[0].ratio >= 3, hf);
+
+  // 6. the buttons, on the styles of each built page: one after the other, the pointer away and then on it
+  const bp = await browser.newPage(), KINDS = ['', 'primary', 'quiet', 'subtle', 'danger', 'primary big', 'subtle close'], OFF = [['disabled', 'disabled'], ['aria-disabled', 'aria-disabled="true"']];
+  const offs = (c, where) => OFF.map(([n, a]) => `<p><button type="button" class="btn ${c}" ${a} data-n="${where}${c || 'second'}, ${n}">Zz</button></p>`).join('');
+  const colours = (n) => { const c = getComputedStyle(n); return [c.backgroundColor, c.color, c.borderTopColor, c.textDecorationLine].join(' / '); };
+  await bp.setViewportSize({ width: 1280, height: 1600 });
+  for (const id of Object.keys(T.TOOLS)) {
+    const css = [...read((id === 'home' ? '' : id + '/') + 'index.html').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n');
+    await bp.setContent(page0(css, `<main style="padding:20px">${KINDS.map(c => offs(c, '')).join('')}
+      <div class="kit-confirm"><div class="kit-dlg-actions">${['', 'primary', 'danger'].map(c => offs(c, 'in a question: ')).join('')}</div></div>
+      <button type="button" class="btn subtle" id="sub">Zz</button><button type="button" class="btn subtle close" id="sign">×</button><button type="button" id="bare">×</button></main>`));
+    const moved = [];
+    for (const h of await bp.$$('[data-n]')) {
+      await bp.mouse.move(1270, 5); const a = await h.evaluate(colours), b = await h.boundingBox();
+      await bp.mouse.move(b.x + b.width / 2, b.y + b.height / 2); const c = await h.evaluate(colours);
+      if (a !== c) moved.push(await h.getAttribute('data-n') + ': ' + a + ' → ' + c);
+    }
+    check(id + ': a button that is switched off looks the same under the pointer (' + KINDS.length + ' kinds and the three of a question, both ways)', !moved.length, moved);
+    await bp.mouse.move(1270, 5);
+    const rest = await bp.$eval('#sub', colours), weight = await bp.$eval('#sub', n => getComputedStyle(n).fontWeight);
+    await bp.hover('#sub'); const over = await bp.$eval('#sub', colours);
+    check(id + ': the small quiet button is text alone in navy, underlined under the pointer', rest === 'rgba(0, 0, 0, 0) / rgb(8, 41, 102) / rgba(0, 0, 0, 0) / none' && weight === '400' && over === 'rgb(238, 241, 247) / rgb(8, 41, 102) / rgba(0, 0, 0, 0) / underline', [rest, weight, over]);
+    await bp.hover('#sign'); const sign = await bp.$eval('#sign', colours);
+    check(id + ': as a close sign it is navy, with no line under it', sign === 'rgb(238, 241, 247) / rgb(8, 41, 102) / rgba(0, 0, 0, 0) / none', sign);
+    const fonts = await bp.evaluate(() => ['#bare', 'body'].map(q => getComputedStyle(document.querySelector(q)).fontFamily));
+    check(id + ': a button without a font of its own has the font of the page', fonts[0] === fonts[1] && /Evolventa/.test(fonts[0]), fonts);
+  }
+  await bp.setViewportSize({ width: 390, height: 800 }); await bp.setContent(page0(CSS + kitFoldCss('aa', 5000), BODY));
+  const total = await bp.evaluate(() => ['tfoot th', 'tbody th', 'tfoot td'].map(q => { const c = getComputedStyle(document.querySelector(q)); return c.fontWeight + ' ' + c.fontFamily.split(',')[0]; }));
+  check('a folded total row: its name as the names of the other blocks, Palatino and not bold; its figures bold', total[0] === total[1] && /^400 .*Palatino/.test(total[0]) && /^700/.test(total[2]), total);
+
+  // 7. the error panel under each of its names
+  const again = '<button type="button" class="btn">Try again</button>', ERRS = [
+    `<div class="err-panel" role="alert"><p class="err-h">Zz title</p><p class="err-t">Zz reason</p>${again}</div>`,
+    `<div class="err-box" role="alert"><p>Zz line</p>${again}</div>`, `<div class="err-box" role="alert"><h2 class="h2">Zz title</h2><p>Zz line</p>${again}</div>`,
+    `<div class="notice err-box" role="alert"><p>Zz line</p>${again}</div>`, `<div class="frame err-box" role="alert"><p>Zz line</p>${again}</div>`,
+    `<div class="notice start-err" role="alert"><p>Zz line</p>${again}</div>`, `<div class="notice start-err" role="alert"><div><p>Zz line</p><p id="start-sale">Zz more</p></div>${again}</div>`];
+  for (const id of Object.keys(T.TOOLS)) {
+    const css = [...read((id === 'home' ? '' : id + '/') + 'index.html').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n'), bad = [];
+    for (const w of [390, 1280]) {
+      await bp.setViewportSize({ width: w, height: 1000 }); await bp.setContent(page0(css, `<main id="main">${ERRS.join('')}</main>`));
+      bad.push(...(await V4.PAGE_CHECKS.errorPanel(bp, { expect: { errors: ERRS.length } })).map(f => w + ' ' + f.selector + ': ' + f.detail));
+      const at = await bp.evaluate(() => [...document.querySelectorAll('[role=alert]')].map(n => { const b = n.querySelector('.btn').getBoundingClientRect(), t = [...n.querySelectorAll('p')].pop().getBoundingClientRect(); return b.top >= t.bottom && Math.abs(b.left - t.left) < 1; }));
+      if (at.includes(false)) bad.push(w + ' Try again does not stand under the words: ' + at.join());
+    }
+    check(id + ': the error panel looks the same under each of its ' + ERRS.length + ' markups, at 390 and 1280 px', !bad.length, bad.slice(0, 6));
+  }
+  await bp.close();
+
+  // 8. one Russian word for one meaning, read from the word lists in the built pages (Home keeps its own under names, so it has the second check only)
+  const SAID = { 'Your session has expired. Enter your passcode again.': 'Сеанс истёк. Введите код доступа ещё раз.', 'That session is not valid. Enter your passcode again.': 'Сеанс недействителен. Введите код доступа ещё раз.',
+    'Something went wrong on the server.': 'Ошибка на сервере.', 'Request failed ({n})': 'Запрос не выполнен ({n})', 'Loading…': 'Загружаем…', 'Saving…': 'Сохраняем…', 'Sending…': 'Отправляем…', 'Updating…': 'Обновляем…', 'Refreshing…': 'Обновляем…', 'Client reference': 'Номер клиента',
+    'Reopen': 'Открыть снова', 'Clear filters': 'Сбросить фильтры', 'Restore': 'Вернуть', 'Arrived': 'Поступило', 'Note': 'Заметка', 'Training': 'Обучение', 'Telegram lead': 'Обращение из Telegram' };
+  // «Обновляют» and the like are plain words, not what a page says while it works
+  const GONE = /Сесси[яию]|Нет соединения|Ошибка запроса|код\S* клиента|(загружаю|проверяю|сохраняю|отправляю|обновляю|добавляю|удаляю)(?![мт])|(загрузка|отправка|проверка|обновление|сохранение)…|Лиды? из Telegram|сбросить всё|примечани|верн(уть|ули|ено) в работу/gi;
+  const STAYS = { inventory: /"Примечание", "Страна"/g };      // the name of a column in Colibri's file
+  for (const id of ['registry', 'inventory', 'crm', 'catalogue', 'access', 'tasks', 'performance', 'home']) {
+    const html = read((id === 'home' ? '' : id + '/') + 'index.html'), other = [], gone = (STAYS[id] ? html.replace(STAYS[id], '') : html).match(GONE); let n = 0;
+    for (const [en, ru] of Object.entries(SAID)) for (const bit of html.split(JSON.stringify(en) + ': "').slice(1)) { n++; if (!bit.startsWith(ru + '"')) other.push(en + ': ' + bit.slice(0, bit.indexOf('"'))); }
+    check(id + ': ' + n + ' words that several tools share are the shared ones in Russian', (id === 'home' || n >= 5) && !other.length, other);
+    check(id + ': none of the wordings that were given up is left', !gone, gone);
+  }
 
   await browser.close();
   console.log(pass + ' passed, ' + fail + ' failed');

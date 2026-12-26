@@ -493,7 +493,7 @@ function handle(body) {
       follow_ups: [
         { client_id: id(1), name: nm(1), sold_at: "2026-10-13", days_since: 3, stage: "two_days", items: 1, net: 31500000 },
         { client_id: id(0), name: nm(0), sold_at: "2026-08-10", days_since: 67, stage: "two_months", items: 2, net: 88000000 }],
-      missed: [{ id: 7, client_id: id(2), name: nm(2), asked_at: "2026-10-10T09:00:00Z", kind: "not_in_stock", brand: "Zz Brand", excerpt: "Asked for the bracelet in size 17." }] }];
+      missed: [{ id: 7, client_id: id(2), name: nm(2), asked_at: "2026-10-10T09:00:00Z", kind: "not_in_stock", brand: "Zz Brand", excerpt: "Asked for the bracelet in size 17.", do_not_contact: true }] }];
   }
   if (a === "insights") {
     const live = DB.filter((c) => !["merged", "deleted"].includes(queueRow(c).review_status));
@@ -555,11 +555,13 @@ function handle(body) {
     if (a === "telegram_link") { const l = SUGGESTED[body.id] || []; SUGGESTED[body.id] = l.filter((x) => x.ref !== body.chat); }
     return [200, card(body.id)];
   }
-  // the page's own writes, enough for the redesign's checks: a note, a logged contact, a personal group
-  if (a === "add_note" || a === "contact_add" || a === "personal_set") {
+  // the page's own writes, enough for the redesign's checks: a note, a logged contact, an important date, a personal group, a missed request
+  if (a === "add_note" || a === "contact_add" || a === "personal_set" || a === "date_add" || a === "missed_status") {
     if (!editor) return [403, { error: "Your account can view client records but not change them." }];
     if (a === "add_note") (EVENTS[body.id] ??= []).unshift({ id: 5000 + Math.floor(Math.random() * 1e6), client_id: body.id, at: new Date().toISOString(), actor, action: "note", field: null, old_value: null, new_value: null, note: body.note });
     if (a === "contact_add") CONTACTS.push({ id: 5000 + CONTACTS.length, client_id: body.id, contacted_on: body.on, by: actor, channel: body.channel, note: body.note || null, logged_by: actor, can_remove: true });
+    if (a === "date_add") DATES.push({ id: 6000 + DATES.length, client_id: body.id, kind: body.kind, label: String(body.label || "").trim().slice(0, 80) || null, month: body.month, day: body.day, year: body.year || null, added_by: actor });
+    if (a === "missed_status") { const m = (MISSED[body.id] || []).find((x) => x.id === body.missed); if (m) Object.assign(m, { status: body.status, status_by: actor, status_at: new Date().toISOString() }); }
     if (a === "personal_set") {
       const v = body.values || {}, g = body.group, p = (PERSONAL[body.id] ??= {});
       if (g === "sizes") Object.assign(p, { ring_sizes: v.ring_sizes || [], wrist_cm: v.wrist_cm ?? null, necklace_cm: v.necklace_cm ?? null, sizes_note: v.note || null });
@@ -640,10 +642,11 @@ const MORE = Object.fromEntries([["DLD-0801", "DLD-0017", "Zz-Соколова �
   .map(([id, from, display_name, lifetime_spend_uzs]) => [id, { from, display_name, ...(lifetime_spend_uzs ? { lifetime_spend_uzs } : {}) }]));
 const selfOf = (id) => { const c = find(MORE[id] ? MORE[id].from : id), { from, ...own } = MORE[id] || FULL[id] || {}; return { ...queueRow(c), ...own, client_id: id }; };
 function fullCockpit(d) {
-  if (d.rep !== REP_A) return { ...d, dates: d.dates.map((r) => ({ ...r, do_not_contact: !!selfOf(r.client_id).do_not_contact })) };
+  const marked = (rows) => rows.map((r) => ({ ...r, do_not_contact: !!selfOf(r.client_id).do_not_contact }));
+  if (d.rep !== REP_A) return { ...d, dates: marked(d.dates), missed: marked(d.missed) };
   const people = (rows, ids) => rows.map((r, i) => { const c = selfOf(ids[i]); return { ...r, client_id: ids[i], name: c.display_name, ...("do_not_contact" in r ? { do_not_contact: !!c.do_not_contact } : {}), ...(r.spend ? { spend: c.lifetime_spend_uzs } : {}) }; });
   const more = { do_not_contact: false };
-  return { ...d, summary: { ...d.summary, clients: 141, spend: 31460000000, contacted_30d: 38, never_contacted: 43, overdue: 14, dates_next_30: 6, follow_ups: 3, missed_open: 3 },
+  return { ...d, summary: { ...d.summary, clients: 141, spend: 31460000000, contacted_30d: 38, never_contacted: 43, overdue: 14, dates_next_30: 6, follow_ups: 3, missed_open: 4 },
     dates: people(d.dates.concat([
       { ...more, kind: "partner_birthday", label: null, on: "2026-11-06", in_days: 21, confirmed: true, years: null },
       { ...more, kind: "other", label: "Zz открытие галереи современного искусства", on: "2026-11-12", in_days: 27, confirmed: true, years: 5 }]),
@@ -656,7 +659,8 @@ function fullCockpit(d) {
     follow_ups: people(d.follow_ups.concat([{ sold_at: "2026-10-01", days_since: 15, stage: "two_weeks", items: 3, net: 1204600000 }]), ["DLD-0001", "DLD-0801", "DLD-0804"]),
     missed: people(d.missed.concat([
       { id: 8, asked_at: "2026-10-04T12:00:00Z", kind: "not_carried", brand: "Zz Maison Verlaine", excerpt: "Спрашивала колье с сапфиром к дню рождения сестры, просила прислать фотографии и цену, когда такое появится." },
-      { id: 9, asked_at: "2026-09-21T15:30:00Z", kind: "awaiting", brand: null, excerpt: null }]), ["DLD-0001", "DLD-0805", "DLD-0806"]) };
+      { id: 9, asked_at: "2026-09-21T15:30:00Z", kind: "awaiting", brand: null, excerpt: null },
+      { id: 10, asked_at: "2026-09-15T10:00:00Z", kind: "not_in_stock", brand: "Zz Brand", excerpt: "Asked for the ring in size 54, then not to be called any more." }]).map((r) => ({ ...r, do_not_contact: false })), ["DLD-0001", "DLD-0805", "DLD-0806", "DLD-0007"]) };
 }
 // A client's page of the full stand-in says of the person what the list and the Cockpit say.
 // What was saved since (SAVED) is the record's own again.

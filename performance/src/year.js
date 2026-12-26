@@ -29,6 +29,8 @@ function monthsWords(list) {
   list.forEach((m) => { const r = runs[runs.length - 1]; if (r && addMonths(r[1], 1) === m) r[1] = m; else runs.push([m, m]); });
   return runs.map(([a, b]) => (a === b ? monthLow(a) : tr("{a} to {b}", { a: monthLow(a), b: monthLow(b) }))).join(", ");
 }
+// On paper three long names over short figures may be parted, or the sums of a year of eleven digits have no room (css/print.css)
+const PARTED = { "Conversion": "Conver\u00adsion", "Конверсия": "Конвер\u00adсия", "Изменение": "Изме\u00adнение" };
 const noPlanWords = (list) => tr(list.length > 1 ? "{m} have no plan" : "{m} has no plan", { m: monthsWords(list) });
 // "Show the values" under a chart, with a table of the screen's own (charts.js makes the plain ones).
 function valuesUnder(chart, id, table) { chart.append(folded(id + "-values", tr("Show the values"), table)); return chart; }
@@ -36,18 +38,20 @@ function valuesUnder(chart, id, table) { chart.append(folded(id + "-values", tr(
 // Is there a record of this month? From the first ticket on file on, and before it only when the service sends a figure.
 const onFile = (m, net, tickets) => m >= S.span.first || !!num(net) || !!num(tickets);
 /* The year as the screen shows it. months: each with key, begun, inside (it counts in the period), and its figures, null
-   where there is none; lyNet and planTo: last year's sales and the plan over the same months; noPlan: those without a plan. */
+   where there is none; lyNet and planTo: last year's sales and the plan over the same months; planNet: the sales of the months
+   with a plan (the service counts a month whose plan was typed as 0 among them, and that is no plan); noPlan: those without one. */
 function yearFigures(d) {
   const over = yearState(S.year) === "over", none = !over && !num(d.cur.tickets) && !num(d.cur.net);
   const months = d.months.map((m) => {
     const key = String(m.month).slice(0, 7), state = monthState(key), begun = state !== "ahead" || !!num(m.net) || !!num(m.tickets), has = begun && onFile(key, m.net, m.tickets), had = onFile(addMonths(key, -12), m.ly_net, m.ly_tickets), v = (x) => (has ? num(x) : null);
     return { key, state, begun, inside: begun && (over || none || m.in_period), net: has ? num(m.net) || 0 : null, tickets: has ? num(m.tickets) || 0 : null, atv: v(m.atv), upt: v(m.upt), discount: v(m.discount_pct),
-      large: has ? num(m.large_net) || 0 : null, conversion: v(m.conversion), plan: num(m.plan), lyNet: had ? num(m.ly_net) || 0 : null, lyTickets: had ? num(m.ly_tickets) || 0 : null, lyAtv: had ? num(m.ly_atv) : null };
+      large: has ? num(m.large_net) || 0 : null, conversion: v(m.conversion), plan: planOf(m.plan), lyNet: had ? num(m.ly_net) || 0 : null, lyTickets: had ? num(m.ly_tickets) || 0 : null, lyAtv: had ? num(m.ly_atv) : null };
   });
   const some = months.filter((m) => m.inside), inside = some.length ? some : months.slice(0, 1), add = (k) => inside.reduce((s, m) => s + (m[k] || 0), 0);
   // nothing sold yet: the service sends the sums of all twelve months, so those of the months begun are added up here
   return { over, none, months, inside, end: inside[inside.length - 1].key, running: inside.find((m) => m.state === "running") || null, lyNet: over ? num(d.ly_full.net) : none ? add("lyNet") : num(d.ly.net),
-    planTo: none ? add("plan") : num(over ? d.plan.full : d.plan.to_date), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
+    planTo: none ? add("plan") : num(over ? d.plan.full : d.plan.to_date),
+    planNet: none ? 0 : num(d.plan.net_planned_months) - d.months.reduce((s, m) => s + (m.in_period && num(m.plan) === 0 ? num(m.net) || 0 : 0), 0), noPlan: inside.filter((m) => m.plan === null).map((m) => m.key) };
 }
 function renderYear(main) {
   const sec = el("section", { class: "screen", id: "screen-year" });
@@ -61,8 +65,8 @@ function renderYear(main) {
   const against = f.over ? "Against last year, whole" : "Against the same months last year", ahead = d.plan && num(d.plan.full);
   sec.append(headCards([
     headCard("yr-net", f.over ? "Net sales, the year" : "Net sales, year to date", fmtMoney(c.net), [fmtOther(c.net), tr("{n} tickets", { n: fmtNum(c.tickets) })]),
-    f.planTo ? headCard("yr-plan", "Against plan, planned months", f.none ? fmtReached(0, f.planTo) : fmtReached(d.plan.net_planned_months, f.planTo, d.plan.attainment),
-        [tr(f.over ? "plan of the year {v}" : "plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.none ? 0 : d.plan.net_planned_months) }),
+    f.planTo ? headCard("yr-plan", "Against plan, planned months", fmtReached(f.planNet, f.planTo),
+        [tr(f.over ? "plan of the year {v}" : "plan to date {v}", { v: fmtMoney(f.planTo) }), tr("sales of those months {v}", { v: fmtMoney(f.planNet) }),
           f.running && f.running.plan !== null ? tr("{m} counts with its whole plan", { m: monthName(f.running.key).split(" ")[0] }) : null, f.noPlan.length ? noPlanWords(f.noPlan) : null])
       : headCard("yr-plan", "Against plan, planned months", "—", [ahead ? noPlanWords(f.noPlan) : tr("No plan typed in for this year."), ahead ? tr("plan of the year {v}", { v: fmtMoney(ahead) }) : null]),
     f.none ? headCard("yr-ly", against, "—", [tr("No sales yet in {y}.", { y: S.year }), num(d.ly_full.net) ? tr("last year in full {v}", { v: fmtMoney(d.ly_full.net) }) : null])
@@ -94,7 +98,7 @@ function renderYear(main) {
   const opens = (k) => monthIn(k, S.span.first, lastMonth()), fell = (m) => m.inside && m.lyNet && m.net !== null && !f.none && !(m.state === "running" && !m.net && !m.tickets);      // begun and nothing sold yet is no fall
   const head = [["Month"], ["Net sales", 1], ["Last year", 1], ["Change", 1], ["Plan", 1], ["Tickets", 1], ["NSPT", 1], ["UPT", 1], ["Discount", 1], ["Large tickets, value", 1], ["Conversion", 1]];
   sec.append(frame(tr("Month by month"), f.over ? "" : tr("Total: {p}", { p: LANG === "ru" ? period.toLowerCase() : period }), [kitTable({ cls: "yr-months", id: "yr-months", fold: 1000, level: true, paper: true, more: ".tbl.yr-months { font-size: 15px; }\n.tbl.yr-months th a { margin: -4px 0; }\n.tbl.yr-months :is(tbody, tfoot) th[scope=\"row\"], .tbl.yr-months td { padding: 0; }\n.tbl.yr-months tr.off td.none { display: none; }", caption: tr("Month by month"),
-    cols: head.map(([label, r]) => ({ label: tr(label), r })),
+    cols: head.map(([label, r]) => ({ label: tr(label), r, head: PARTED[tr(label)] })),
     rows: ms.map((m) => ({ attrs: { class: m.begun ? null : "off", "data-month": m.key }, cells: [[opens(m.key) ? el("a", { href: "#/month/" + m.key, text: monthName(m.key, true) }) : monthName(m.key, true), m.state === "running" ? [" ", el("span", { class: "small so-far", text: tr("so far") })] : null],
       own(fmtAmt(m.net), m), fmtAmt(m.lyNet), own(fell(m) ? fmtChange(m.net, m.lyNet) : "—", m), fmtAmt(m.plan)]
       .concat([fmtNum(m.tickets), fmtAmt(m.atv), fmtNum(m.upt, 2), fmtPct(m.discount), fmtAmt(m.large), fmtPct(m.conversion, 0)].map((t) => own(t, m))) })),

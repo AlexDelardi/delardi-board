@@ -146,9 +146,9 @@ module.exports = async (run, browser) => {
       new_device: [{ device: 33, label: "Chrome on Android" }, "Signed in on a new device: Chrome on Android (#33).", "Вход с нового устройства: Chrome on Android (#33)."],
       device_forgotten: [{ device: 12, name: "Old till iPad", label: "Safari on iPad" }, "Device forgotten: Old till iPad (#12).", "Устройство забыто: Old till iPad (#12)."],
       device_dropped: [{ device: 9, name: null, label: null }, "An old device was forgotten to make room for a new one: #9.", "Старое устройство забыто, чтобы запомнить новое: #9."],
-      device_full: [{ count: 8, label: "Safari on Mac" }, "A new device (Safari on Mac) was not remembered: this person already has 8 remembered devices, all used by others too. Forget one in Devices.", "Новое устройство (Safari on Mac) не запомнено: у этого человека их уже 8, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства»."],
+      device_full: [{ count: 8, label: "Safari on Mac" }, "A new device (Safari on Mac) was not remembered: this person already has 8 remembered devices, all used by others too. Forget one in Devices.", "Новое устройство (Safari on Mac) не запомнено: у этого сотрудника их уже 8, и всеми пользуются и другие. Забудьте одно из них в разделе «Устройства»."],
       signin_pause_device: [{ device: 12, count: 5 }, "5 wrong passcodes on one remembered device (#12); that device is paused for 15 minutes.", "Неверных кодов с одного запомненного устройства (#12): 5. Вход с него приостановлен на 15 минут."],
-      signin_pause_person: [{ count: 40 }, "40 wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.", "Неверных кодов с устройств, появившихся у одного человека за 24 часа: 40. Вход с них приостановлен на 15 минут."],
+      signin_pause_person: [{ count: 40 }, "40 wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.", "Неверных кодов с устройств, появившихся у одного сотрудника за 24 часа: 40. Вход с них приостановлен на 15 минут."],
       signin_pause_address: [{ count: 5 }, "5 wrong passcodes from one address; that address is paused for 15 minutes.", "Неверных кодов с одного адреса: 5. Вход с него приостановлен на 15 минут."],
       signin_pause_outside: [{ count: 20 }, "20 wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.", "Неверных кодов с неизвестных адресов: 20. Вход с неизвестных адресов приостановлен на 15 минут."],
       passcode_shown: [{ who: "Zz Tessa Boss", whose: "Zz {who} Rep" }, "Passcode looked up: Zz {who} Rep, by Zz Tessa Boss.", "Просмотрен код доступа: Zz {who} Rep. Кто смотрел: Zz Tessa Boss."],
@@ -214,8 +214,14 @@ module.exports = async (run, browser) => {
     // the second half does not come through: what was not marked can be marked again
     for (const n of mock.notices) n.read = false;
     await page.evaluate(() => load("notices")); await quiet(); await page.evaluate(() => { const real = api; let k = 0; api = (a, b) => (a === "notices_read" && ++k === 2 ? Promise.reject(Object.assign(new Error("Too many requests."), { status: 429 })) : real(a, b)); window.__back = () => { api = real; }; });
+    // the reading that follows is slow, and then lost: what the service took is shown read at once, not when a reading comes
+    const left = () => page.evaluate(() => [document.querySelectorAll("#notices > li.is-unread").length, document.querySelector("#notices-unread").textContent.replace(/\D/g, "")].join());
+    const asked = callsOf("notices").length; mock.delay.notices = 900; mock.failNext = "notices";
     await page.click("#notices-all"); await page.waitForSelector("#toast-stay"); await quiet();
-    check("the second half is refused: said, the first stays read, the rest unread", unread() === mock.notices.length - 500 && (await page.$$eval("#notices > li.is-unread", (l) => l.length)) === 100, [unread(), mock.notices.length]);
+    check("the second half is refused: said, the first stays read, the rest unread", unread() === mock.notices.length - 500 && (await left()) === "100," + unread(), [unread(), mock.notices.length, await left()]);
+    for (let i = 0; i < 80 && callsOf("notices").length === asked; i++) await page.waitForTimeout(50);
+    delete mock.delay.notices; await page.waitForTimeout(1100);
+    check("and the reading after it is lost: still so", callsOf("notices").length > asked && mock.failNext === null && (await left()) === "100," + unread(), [callsOf("notices").length - asked, mock.failNext, await left()]);
     await page.evaluate(() => window.__back()); await page.click("#notices-all"); await quiet();
     check("pressed again: the rest", callsOf("notices_read").pop().ids.length === 100 && !(await page.$("#notices > li.is-unread")));
     check("more than five hundred: no script errors", errors.length === 0, errors);
@@ -248,6 +254,13 @@ module.exports = async (run, browser) => {
         if (g.length) bad.push(w + " " + g.join("; "));
       }
       check(lang + " notices layout: 360 to 1850 px: one frame, whole rows, unread with fill, edge and tag, the filter beside the title", bad.length === 0, bad);
+      // how old the list is stands on the title's line, with a kind chosen and without: the head does not jump
+      const apart = [], one = () => page.evaluate(() => { const mid = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.top + r.height / 2; }; return Math.abs(mid(".page-name .title") - mid("#refresh")) < 4 && Math.abs(mid("#as-of") - mid("#refresh")) < 4; });
+      for (const kind of ["", "new_device"]) {
+        await page.selectOption("#n-kind", kind); await page.waitForFunction(() => !S.notices.busy);
+        for (const w of [600, 720, 768, 820, 900, 901, 1024, 1180, 1280, 1366, 1440, 1600, 1850, 1920]) { await page.setViewportSize({ width: w, height: 900 }); if (!(await one())) apart.push(w + (kind ? " with a kind" : "")); }
+      }
+      check(lang + " notices layout: title, time and Refresh on one line from 600 to 1920 px, with a kind and without", apart.length === 0, apart);
       check(lang + " notices layout: no script errors", errors.length === 0, errors);
       await ctx.close();
     }

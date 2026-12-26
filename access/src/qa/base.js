@@ -74,7 +74,7 @@ module.exports = async (run, browser) => {
       const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { touch: true, lang: w === 360 ? "ru" : "en" });
       const small = (sel) => page.$$eval(sel, (xs) => xs.filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5); }).map((x) => (x.id || x.textContent || x.className).trim().slice(0, 24)));
       const tiny = () => page.$$eval("#app *, #person-panel *", (ns) => ns.filter((n) => n.children.length === 0 && n.textContent.trim() && n.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent.trim().slice(0, 20)));
-      const cut = () => page.$$eval("#main *", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > window.innerWidth + 1 && !n.closest(".table-wrap"); }).map((n) => (n.className || n.tagName) + " " + n.textContent.trim().slice(0, 16)).slice(0, 4));
+      const cut = () => page.$$eval("#main *", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > window.innerWidth + 1; }).map((n) => (n.className || n.tagName) + " " + n.textContent.trim().slice(0, 16)).slice(0, 4));
       const TAPS = "#app button, #app a.kit-tab, #app select, #app summary, #app input";
       for (const [hash, name, wait] of [["#/people", "People", "#who-list"], ["#/rights/" + person("Zz Lena Lead").person_id, "Rights", "#rights-host > *"], ["#/logins", "Logins", "#usage"]]) {
         await go(page, hash); await page.waitForSelector(wait);
@@ -162,6 +162,21 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => idleCheck());
     await handedOver(page);
     check("idle: an iPad left for 15 minutes is locked and handed to the home page's sign-in", (await gates(page)).join() === "access" && (await page.$eval("#app", (a) => a.children.length)) === 0);
+    await ctx.close();
+  });
+
+  // The same words for the same thing as the other tools; a passing word stands for three seconds.
+  await run("the house's words", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { lang: "ru" });
+    const said = { "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.", "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
+      "Something went wrong on the server.": "Ошибка на сервере.", "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.", "Saving…": "Сохраняем…", "Still saving…": "Ещё сохраняем…", "Loading…": "Загружаем…", "Refreshing…": "Обновляем…", "Person": "Сотрудник", "Choose a person": "Выберите сотрудника" };
+    const got = await page.evaluate((ks) => ks.map((k) => tr(k)), Object.keys(said));
+    check("ru: session, connection, server, saving, loading and a colleague in the words of the other tools", JSON.stringify(got) === JSON.stringify(Object.values(said)), got);
+    check("ru: no other word for them is left in the table", await page.evaluate(() => !Object.values(RU).some((v) => /Сесси|Нет соединения|пошло не так|(Сохраняю|Загружаю|Обновляю|Добавляю|Проверяю)…/.test(v))));
+    await page.clock.install(); await page.evaluate(() => toast("Zz passing"));
+    const on = () => page.evaluate(() => document.querySelector("#toast").classList.contains("show"));
+    await page.clock.runFor(2800); const at28 = await on(); await page.clock.runFor(300);
+    check("a passing word goes after three seconds, as in every tool", at28 && !(await on()), at28);
     await ctx.close();
   });
 

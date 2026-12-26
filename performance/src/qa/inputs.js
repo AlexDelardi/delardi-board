@@ -5,6 +5,34 @@ const { fuller, cut } = require("./incentive");
 
 module.exports = async (run, browser) => {
   // ---- the faults of the study (perf_look_gap.md F1; perf_behaviour.md P11, P12, P16, P23)
+  await run("inputs: a plan of 0 is no plan", async () => {
+    // typed into a month without a plan: nothing has changed; typed over a plan: the plan is taken away, and that is what is asked and sent
+    const empty = await setup(browser, { width: 1280, height: 850 }, { hash: "#/inputs/2031-09", wait: (p) => p.waitForSelector("#in-plan") });
+    await empty.page.fill("#in-plan", "0"); await empty.page.click("#in-save"); await empty.page.waitForTimeout(150);
+    check("0 in a month without a plan: nothing has changed, nothing is asked or sent", (await empty.page.textContent("#in-saved-note")).trim() === "Nothing has changed." && !(await empty.page.$(".kit-confirm")) && callsOf("save_month").length === 0 && !(await empty.page.evaluate(() => inputsDirty())),
+      [await empty.page.textContent("#in-saved-note"), callsOf("save_month").length].join(" | "));
+    await empty.page.fill("#in-plan", "0"); await empty.page.fill("#in-visits", "7"); await empty.page.click("#in-save"); await empty.page.waitForFunction(() => /Saved|Inputs saved/.test(document.querySelector("#in-saved-note").textContent) || document.querySelector(".kit-confirm")).catch(() => {});
+    const first = callsOf("save_month").pop();
+    check("0 beside another figure: that figure is saved, the plan goes as none", !!first && first.inputs.plan_uzs === null && first.inputs.visits === 7 && (await empty.page.inputValue("#in-plan")) === "" && empty.errors.length === 0, JSON.stringify(first && first.inputs));
+    await empty.ctx.close();
+    mock.reset(); Object.assign(mock.inputs["2031-10"], { sellers: [], plan_large_uzs: null, plan_large_tickets: null });
+    const over = await setup(browser, { width: 1280, height: 850 }, { hash: "#/inputs/2031-10", keepMock: true, wait: (p) => p.waitForSelector("#in-plan") });
+    await over.page.fill("#in-plan", "0"); await over.page.click("#in-save");
+    const asked = await confirmInfo(over.page);
+    check("0 over a plan: the question says that the plan goes", asked.rows.map(norm).join(" / ") === "Store target: 200 000 000 so'm → —", JSON.stringify(asked.rows));
+    await confirmOk(over.page); await over.page.waitForFunction(() => S.form && !S.form.busy && document.querySelector("#in-plan") && document.querySelector("#in-plan").value === "").catch(() => {});
+    check("0 over a plan: none is sent, and the box is empty afterwards", callsOf("save_month").pop().inputs.plan_uzs === null && (await over.page.inputValue("#in-plan")) === "" && over.errors.length === 0, JSON.stringify([callsOf("save_month").pop().inputs.plan_uzs, await over.page.inputValue("#in-plan")]));
+    await over.ctx.close();
+    // a 0 that is on file already: an empty box, and the month still waits for its plan
+    for (const pass of ["demo", "viewer"]) {
+      mock.reset(); Object.assign(mock.inputs["2031-10"], { plan_uzs: 0, sellers: [], plan_large_uzs: null, plan_large_tickets: null });
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 850 }, { hash: "#/inputs", keepMock: true, pass, wait: (p) => p.waitForSelector("#screen-inputs :is(#in-plan, #inputs-values .frame)") });
+      check("0 on file (" + pass + "): the running month opens, its plan is still to be typed", await page.evaluate(() => S.inMonth) === "2031-10", await page.evaluate(() => S.inMonth));
+      const shown = pass === "demo" ? await page.inputValue("#in-plan") : norm(await page.textContent("#inputs-values .in-grid > :first-child"));
+      check("0 on file (" + pass + "): shown as no plan", shown === (pass === "demo" ? "" : "Store target, so'm—") && errors.length === 0, shown + errors.join());
+      await ctx.close();
+    }
+  });
   await run("inputs faults: the word null", async () => {
     for (const opts of [{ pass: "viewer" }, {}]) for (const lang of ["en", "ru"]) {
       const { ctx, page } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs/2031-10", ...opts });

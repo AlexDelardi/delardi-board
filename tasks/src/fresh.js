@@ -4,7 +4,7 @@
    ("As of" is always the time they were read). The open task follows: what others changed comes in where nothing was typed.
    After midnight in Tashkent the lists and the open task are drawn again, so that "Today" is today. */
 Object.assign(RU, {
-  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляю…", "The list below is from {t}.": "Список ниже загружен в {t}.",
+  "As of {t}": "На {t}", "Refresh": "Обновить", "Refreshing…": "Обновляем…", "The list below is from {t}.": "Список ниже загружен в {t}.",
 });
 const FRESH_MS = 4 * 60000;
 let loadSeq = 0;                   // the latest request: an older answer is dropped

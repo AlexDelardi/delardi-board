@@ -11,6 +11,7 @@
 //             it must print whatever the browser's setting for backgrounds (print-color-adjust)
 //   heads     a table has its head, one word per column, repeated on every sheet; folded, each value has its label (a word of its
 //             own, or the name its row begins with); a row is not cut in two by the end of a sheet
+//   apart     in a row of a table what stands in one cell keeps APART px from what stands in the next, or two figures read as one ("27 25 955 556")
 // The till's receipt (RECEIPT: after a sale, and printed again from its ticket) is another thing: a slip with the brand's
 // dark head on it, on whatever paper the printer holds. A page rule would move it on that paper, so the till's margins
 // are a named page (till-list) for the Tickets list and a ticket only, and the receipt is left out of the rule about
@@ -45,13 +46,14 @@ const NEVER = { access: '#person-panel, .code, .code-row, #code-dialog' };
 // the grounds that are the figure itself
 const DATA = { crm: '.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .abc', performance: '.key, .ly-bar, .br-fill, .meter, .meter-fill, .my-bar, .my-fill' };
 const WINDOWS = [[1280, 800], [768, 1024]], A4 = 210 / 25.4 * 96, MM = 96 / 25.4;
-const CHECKS = ['content', 'cut', 'ink', 'heads'];
+const CHECKS = ['content', 'cut', 'ink', 'heads', 'apart'];
+const APART = 4;         // px, and half as much again as the space inside a figure of 11 px (2.8)
 const DARK_MAX = 4000;   // px²: about 2.8 cm², a tag or a badge
 const known = JSON.parse(fs.readFileSync(path.join(__dirname, 'v4-known.json'), 'utf8')).tools;
 const only = (process.env.TOOLS || '').split(',').filter(Boolean), JOBS = Math.max(1, Number(process.env.V4_JOBS) || 4), PDF = process.env.PDF;
 
 async function onPaper(o) {
-  const out = { content: [], cut: [], ink: [], heads: [] }, page = o.page, slip = o.tool === T.TOOLS.registry && RECEIPT.of.includes(o.state.name) ? RECEIPT : null, add = (k, list) => list.forEach(f => out[k].push(f.selector + ': ' + f.detail));
+  const out = { content: [], cut: [], ink: [], heads: [], apart: [] }, page = o.page, slip = o.tool === T.TOOLS.registry && RECEIPT.of.includes(o.state.name) ? RECEIPT : null, add = (k, list) => list.forEach(f => out[k].push(f.selector + ': ' + f.detail));
   // the browser's own PDF first, from the window as it stands
   const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
   const text = pdf.toString('latin1'), sheets = (text.match(/\/Type\s*\/Page\b/g) || []).length, box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/.exec(text);
@@ -88,8 +90,8 @@ async function onPaper(o) {
     for (const c of ['pageScroll', 'boxScroll', 'spill']) add('cut', (await V4.CHECKS[c](page, { spillOuter: true })).map(f => Object.assign(f, { detail: f.detail + ' (80 mm)' })));
     await page.setViewportSize(a4);
   }
-  const more = await page.evaluate(([MAX, dark, data]) => {
-    const V = window.__v4, ink = [], heads = [], short = [], words = (n) => n.textContent.replace(/\s+/g, ' ').trim();
+  const more = await page.evaluate(([MAX, dark, data, APART]) => {
+    const V = window.__v4, ink = [], heads = [], short = [], apart = [], words = (n) => n.textContent.replace(/\s+/g, ' ').trim();
     for (const n of document.querySelectorAll('body *')) {
       if (!V.drawn(n)) continue;
       const cs = getComputedStyle(n), r = n.getBoundingClientRect(), m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(cs.backgroundColor);
@@ -118,10 +120,27 @@ async function onPaper(o) {
       }
       const cut = rows.find(r => getComputedStyle(r).breakInside !== 'avoid');
       if (cut) heads.push(V.desc(cut) + ': a row may be cut in two by the end of a sheet');
+      if (!head) continue;      // folded: one cell under the other
+      // where the words of a cell stand (its lines), not the cell, and none that are only read out (a box of 1 px); the least room of the whole table is said
+      const ink = (c) => {
+        const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), out = [];
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          let up = n.parentElement; while (up !== c && up.getBoundingClientRect().width > 1) up = up.parentElement;
+          if (up !== c || !n.data.trim()) continue;
+          const g = document.createRange(); g.selectNodeContents(n); out.push(...Array.from(g.getClientRects()).filter(r => r.width && r.height));
+        }
+        return out;
+      };
+      let least = null;
+      for (const r of [head, ...rows, ...(t.tFoot ? Array.from(t.tFoot.rows).filter(V.drawn) : [])]) {
+        const cells = Array.from(r.cells).filter(c => V.drawn(c) && words(c)).map(c => ({ c, at: ink(c) })).filter(x => x.at.length);
+        cells.forEach((x, i) => { if (!i) return; const was = cells[i - 1], room = Math.min(...x.at.map(q => q.left)) - Math.max(...was.at.map(q => q.right)); if (!least || room < least.room) least = { room, text: words(was.c).slice(-20) + ' | ' + words(x.c).slice(0, 20) }; });
+      }
+      if (least && least.room < APART - .05) apart.push(V.desc(t) + ': ' + Math.round(least.room * 10) / 10 + ' px between "' + least.text + '"');
     }
-    return { ink: ink.slice(0, 8), heads: heads.slice(0, 8), short: short.slice(0, 4) };
-  }, [DARK_MAX, slip && slip.dark, Object.keys(DATA).filter(id => T.TOOLS[id] === o.tool).map(id => DATA[id])[0]]);
-  out.ink.push(...more.ink); out.heads.push(...more.heads); out.cut.push(...more.short);
+    return { ink: ink.slice(0, 8), heads: heads.slice(0, 8), short: short.slice(0, 4), apart: apart.slice(0, 4) };
+  }, [DARK_MAX, slip && slip.dark, Object.keys(DATA).filter(id => T.TOOLS[id] === o.tool).map(id => DATA[id])[0], APART]);
+  out.ink.push(...more.ink); out.heads.push(...more.heads); out.cut.push(...more.short); out.apart.push(...more.apart);
   o.errors.forEach(e => out.content.push(e));
   return { out, pdf, sheets };
 }
@@ -151,6 +170,7 @@ const PROOF = [
   { fault: 'the details without their names', tool: 'crm', state: 'client-cleanup', fails: ['heads'], edit: css('@media print{.tbl.details th{display:none!important}}') },
   { fault: 'the lying bars of the brands left to the browser', tool: 'performance', state: 'brands', fails: ['ink'], edit: css('@media print{.ly-bar{print-color-adjust:economy!important;-webkit-print-color-adjust:economy!important}}') },
   { fault: 'a chart as wide as the screen it was drawn on', tool: 'performance', state: 'year', fails: ['cut'], edit: css('@media print{.chart-plot svg{width:1100px!important;max-width:none!important}}') },
+  { fault: 'the figures of a year run together, as they did until slice 6.7', tool: 'performance', state: 'year', fails: ['apart'], edit: css('@media print{.tbl.yr-months.paper :is(td,th):is(td,th){padding-left:1px!important;padding-right:1px!important;border-left:0!important}}') },
   { fault: 'the split of the plan, folded, without the names of its fields', tool: 'performance', state: 'inputs', fails: ['heads'], edit: css('@media print{.tbl.in-split td::before{content:none!important}}') },
   { fault: 'the navy result tags of a manager as dark blocks', tool: 'performance', state: 'managers', fails: ['ink'], edit: css('@media print{.mgr-lines .tag.act{background:#082966!important}}') },
   { fault: 'a long task cut at the foot of the window', tool: 'tasks', state: 'task-full', fails: ['cut'], edit: css('@media print{#task-panel{max-height:700px!important;overflow-y:auto!important}}') },
@@ -183,7 +203,7 @@ async function main() {
         const r = await onPaper(o);
         j.out = r.out; j.sheets = r.sheets;
         if (PDF && !j.proof) { fs.mkdirSync(PDF, { recursive: true }); fs.writeFileSync(path.join(PDF, [j.tool, j.state, j.lang, j.w].join('-') + '.pdf'), r.pdf); }
-      } catch (e) { j.out = { content: ['did not run to the end: ' + e.message.split('\n')[0]], cut: [], ink: [], heads: [] }; }
+      } catch (e) { j.out = { content: ['did not run to the end: ' + e.message.split('\n')[0]], cut: [], ink: [], heads: [], apart: [] }; }
       if (o) await o.close().catch(() => {});
     }
   };

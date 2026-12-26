@@ -133,7 +133,7 @@ module.exports = async (browser) => {
     // v8: in transit
     await page.goto(PAGE + "#/model/" + shipped.model_id); await page.waitForSelector(".mp-top");
     ok(await page.isVisible(".mp-stock .stock.transit"), "a model on its way says In transit");
-    ok((await page.textContent(".mp-stock")).includes("2 in transit") && (await page.textContent(".mp-stock")).includes("Shipped 14.10.2026"), "the model page counts the pieces on their way and the shipping date", await page.textContent(".mp-stock"));
+    ok((await page.textContent(".mp-stock")).includes("2 in transit") && (await page.textContent(".mp-stock")).includes("Shipped 14 Oct 2026"), "the model page counts the pieces on their way and the shipping date", await page.textContent(".mp-stock"));
     ok(!(await page.textContent(".mp-stock")).includes("Sold out"), "in transit is not sold out");
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-stock")).includes("В пути"), "in transit in Russian");
@@ -176,7 +176,7 @@ module.exports = async (browser) => {
     // the marks: a word, and why on a tap
     await go(ring.model_id);
     const marks = await page.$$eval(".spec .unv", (ns) => ns.map((n) => n.textContent + "|" + n.getAttribute("aria-label")));
-    ok(marks.join("; ") === "Check|Check: The brand's page and Colibri differ — check the piece; TBC|TBC: Not yet confirmed", "a mark is a word", marks);
+    ok(marks.join("; ") === "Check|Check: The brand's page and Colibri differ. Check the piece.; TBC|TBC: Not yet confirmed", "a mark is a word", marks);
     await page.click(".spec .unv.conflict");
     ok(await page.isVisible("#toast.show") && (await text("#toast")).startsWith("The brand's page and Colibri differ"), "a tap on the mark says why");
 
@@ -308,14 +308,14 @@ module.exports = async (browser) => {
     await unlock(page, "5678");
     await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
     const cardOf = (id) => `.card[href='#/model/${id}']`;
-    ok(await count(page, cardOf(fresh.model_id) + " .newmark") === 1 && (await page.textContent(cardOf(fresh.model_id) + " .newmark")).trim() === "New — details incomplete"
-      && await count(page, ".card .newmark") === 1, "a new design's card is marked New — details incomplete, and only that one");
+    ok(await count(page, cardOf(fresh.model_id) + " .newmark") === 1 && (await page.textContent(cardOf(fresh.model_id) + " .newmark")).trim() === "New, details incomplete"
+      && await count(page, ".card .newmark") === 1, "a new design's card is marked New, details incomplete, and only that one");
     ok(await page.$eval(cardOf(fresh.model_id) + " .newmark", (n) => n.classList.contains("tag") && n.classList.contains("info")), "the mark is the kit's info tag");
     await page.goto(PAGE + "#/model/" + fresh.model_id); await page.waitForSelector(".mp-top");
-    ok((await page.textContent(".mp-info .newmark")).trim() === "New — details incomplete", "the design page shows the mark");
+    ok((await page.textContent(".mp-info .newmark")).trim() === "New, details incomplete", "the design page shows the mark");
     ok(await count(page, "#clear-new") === 0, "a floor login does not see Details complete");
     await page.evaluate(() => setLang("ru")); await page.waitForSelector(".mp-top");
-    ok((await page.textContent(".mp-info .newmark")).trim() === "Новая — данные не заполнены", "the mark in Russian");
+    ok((await page.textContent(".mp-info .newmark")).trim() === "Новая, данные не заполнены", "the mark in Russian");
     await page.evaluate(() => setLang("en"));
     ok(errors.length === 0, "new mark, floor: no script errors", errors);
     await ctx.close();
