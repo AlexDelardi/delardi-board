@@ -28,6 +28,9 @@ begin
   update crm_missed_demand set client_id = p_keep where client_id = p_drop;
   update crm_contacts set client_id = p_keep where client_id = p_drop;
   update crm_important_dates set client_id = p_keep where client_id = p_drop;
+  -- the pieces held for the duplicate now (26 Dec 2026); the history of a piece keeps the client it names, and is read
+  -- under the survivor (crm_client_reservations)
+  update ops_pieces set hold_client_id = p_keep, updated_at = now() where hold_client_id = p_drop;
   if exists (select 1 from crm_personal where client_id = p_drop) then
     insert into crm_personal (client_id) values (p_keep) on conflict do nothing;
     update crm_personal kp set

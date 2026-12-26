@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION public.ops_edit_state(p_piece uuid, p_state text, p_a
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare o record; v_note text := nullif(btrim(coalesce(p_note, '')), ''); v_hold boolean;
+declare o record; v_note text := nullif(btrim(coalesce(p_note, '')), ''); v_hold boolean; v_client text := nullif(btrim(coalesce(p_client, '')), '');
 begin
   if not ops_has_right(p_actor, 'edit_stock') then raise exception 'Your account cannot edit stock records.'; end if;
   select * into o from ops_pieces where piece_id = p_piece for update;
@@ -24,10 +24,12 @@ begin
   if o.serial_pending and p_state not in ('in_transit', 'not_received') then raise exception 'serial needed'; end if;
 
   v_hold := p_state in ('reserved', 'booked_out');
+  -- for whom it is held: a merged record stands for the one that was kept. The history keeps it too (26 Dec 2026).
+  v_client := case when v_hold then coalesce((select n.client_now from crm_client_now n where n.client_id = v_client), v_client) end;
   begin
     update ops_pieces set state = p_state, state_since = now(),
            state_note = case when p_state = 'in_stock' then null else v_note end,
-           hold_client_id = case when v_hold then nullif(btrim(coalesce(p_client, '')), '') end,
+           hold_client_id = v_client,
            hold_until = case when v_hold then p_until end,
            arrived_on = case when p_state = 'in_stock' and o.state in ('in_transit', 'not_received') and o.arrived_on is null
                              and not stk_piece_has_arrival_doc(p_piece)
@@ -38,8 +40,8 @@ begin
     -- a Not received piece back to a live status while another live piece of the brand carries its serial
     raise exception 'Another piece already carries this serial.';
   end;
-  insert into ops_piece_events(piece_id, from_state, to_state, reason, ref_kind, actor, note)
-    values (p_piece, o.state, p_state, 'manual_correction', 'manual', p_actor, v_note);
+  insert into ops_piece_events(piece_id, from_state, to_state, reason, ref_kind, actor, note, client_id)
+    values (p_piece, o.state, p_state, 'manual_correction', 'manual', p_actor, v_note, v_client);
   -- the status was set by a person: the questions about where the piece is are answered (serial reviews stay open)
   update ops_review set status = 'resolved', resolution = 'status_by_hand', resolved_by = p_actor, resolved_at = now(), note = v_note
    where piece_id = p_piece and status = 'open'

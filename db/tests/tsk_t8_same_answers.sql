@@ -112,6 +112,9 @@ begin
     assert (select coalesce(bool_and((z->>'do_not_contact')::boolean = c.do_not_contact), true) from jsonb_array_elements(b->'missed') z join crm_clients c on c.client_id = z->>'client_id'), format('%s: as the record says: %s', r, b->'missed');
     assert not jsonb_path_exists(a, '$.missed[*].do_not_contact'), 'the function of before does not send it';
     b := jsonb_set(b, '{missed}', coalesce((select jsonb_agg(z - 'do_not_contact' order by i) from jsonb_array_elements(b->'missed') with ordinality q(z, i)), '[]'::jsonb));
+    -- 26 Dec 2026: the pieces reserved for the clients came to it since (cat_t13); nothing is reserved here
+    assert b->'reservations' = '[]' and b->'summary'->'reservations' = '0', format('%s: nothing is reserved: %s', r, b->'reservations');
+    b := (b - 'reservations') #- '{summary,reservations}';
     assert a::text = b::text, format('%s: the answer differs beyond the new key', r);
   end loop;
   a := crm_cockpit('Zz Ann', t);

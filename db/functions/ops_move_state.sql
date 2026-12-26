@@ -7,12 +7,13 @@ CREATE OR REPLACE FUNCTION public.ops_move_state(p_piece uuid, p_state text, p_a
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare v_from text; v_reason text;
+declare v_from text; v_reason text; v_client text;
 begin
   select state into v_from from ops_pieces where piece_id = p_piece for update;
   if not found then raise exception 'piece % not found', p_piece; end if;
   if not ((v_from = 'in_stock' and p_state in ('reserved', 'booked_out', 'damaged'))
        or (v_from in ('reserved', 'booked_out', 'damaged') and p_state = 'in_stock')
+       or (v_from = 'reserved' and p_state = 'reserved' and coalesce(p_reason = 'reservation_changed', false))   -- another day, client or note
        or (v_from = 'in_transit' and p_state = 'not_received' and p_ref_kind = 'review')) then
     raise exception 'state % → % is not allowed', v_from, p_state;
   end if;
@@ -23,16 +24,20 @@ begin
     when v_from  = 'reserved'   then 'released'
     when v_from  = 'booked_out' then 'returned_from_loan'
     when v_from  = 'damaged'    then 'repaired' end);
+  -- for whom it is held: a merged record stands for the one that was kept. The history keeps it too (26 Dec 2026).
+  if p_state in ('reserved', 'booked_out') then
+    v_client := coalesce((select n.client_now from crm_client_now n where n.client_id = p_client), p_client);
+  end if;
   update ops_pieces
      set state          = p_state,
          state_since    = now(),
-         hold_client_id = case when p_state in ('reserved', 'booked_out') then p_client end,
+         hold_client_id = v_client,
          hold_until     = case when p_state in ('reserved', 'booked_out') then p_until end,
          state_note     = case when p_state = 'in_stock' then null else p_note end,
          updated_at     = now()
    where piece_id = p_piece;
-  insert into ops_piece_events(piece_id, from_state, to_state, reason, ref_kind, ref_id, actor, note)
-  values (p_piece, v_from, p_state, v_reason, p_ref_kind, p_ref_id, p_actor, p_note);
+  insert into ops_piece_events(piece_id, from_state, to_state, reason, ref_kind, ref_id, actor, note, client_id)
+  values (p_piece, v_from, p_state, v_reason, p_ref_kind, p_ref_id, p_actor, p_note, v_client);
 end $function$;
 revoke execute on function public.ops_move_state(uuid, text, text, text, text, date, text, text, text) from public, anon, authenticated;
 grant execute on function public.ops_move_state(uuid, text, text, text, text, date, text, text, text) to service_role;
