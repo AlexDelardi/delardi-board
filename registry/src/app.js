@@ -520,10 +520,11 @@ function modal(id, title, body, foot, cls, ask) {
 }
 
 /* ------------------------------------------------------------------ routes
-   #/sale  #/pay  #/review  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
+   #/sale  #/sell/<serial>  #/pay  #/review  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
    Each name maps to a function (main, arg) that fills <main>. */
 const ROUTES = {
   sale: (main) => renderSale(main),
+  sell: (main) => renderSale(main),                // sell.js: a piece from the Catalogue; the address becomes #/sale
   pay: (main) => renderPay(main),
   review: (main) => renderReview(main),            // pay.js: the review before Post (wave 4.2a)
   receipt: (main, id) => renderReceipt(main, id),
@@ -534,7 +535,9 @@ const ROUTES = {
 function route() {
   const m = /^#\/([a-z]+)(?:\/([^/?#]+))?/.exec(location.hash || "");
   if (!m || !ROUTES[m[1]]) return { name: "sale", arg: null };
-  return { name: m[1], arg: m[2] ? decodeURIComponent(m[2]) : null };
+  let arg = null;
+  try { arg = m[2] ? decodeURIComponent(m[2]) : null; } catch (e) { /* a damaged address: the screen says that there is no such thing */ }
+  return { name: m[1], arg };
 }
 function go(r) {
   const h = r.startsWith("#") ? r : "#" + (r.startsWith("/") ? r : "/" + r);
@@ -580,16 +583,17 @@ function askLeaveFrozen() {
 // only once the way out goes on, so Stay on the till's own question keeps it.
 function beforeLeave(href) {
   const go = () => { dropTyping(); return true; };
-  if (S.locked || !href || (!S.sale.lines.length && !S.attempt)) return Promise.resolve(go());
+  if (S.locked || !href || (!S.sale.lines.length && !S.attempt && !S.sale.trip)) return Promise.resolve(go());
   let same = false;
   try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
+  if (!same && !S.sale.lines.length && !S.attempt) { sellLeft = true; return Promise.resolve(go()); }   // no piece on it: as any other
   if (same) return leavingFrozen(href) ? askLeaveFrozen().then((ok) => (ok ? go() : false)) : Promise.resolve(go());
   // U1-1: a sale with unknown status is kept in this tab only
   if (S.attempt) return kitConfirm({ title: tr("Leave the till?"), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG,
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
     .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
-    .then((ok) => { if (!ok) return false; dropBack(); return go(); });
+    .then((ok) => { if (!ok) return false; sellLeft = true; dropBack(); return go(); });
 }
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs and the TRAINING band sit under it, in the same sticky
 // block. The menu repeats the tabs as this tool's sections. What stays pinned is the kit's rule (.kit-top in
@@ -605,7 +609,7 @@ function renderHeader() {
   const r = route().name, closed = startPage();    // nothing of the till beside a start that failed: no tabs
   const tabs = closed ? [] : [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
-      current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
+      current: r === name || (name === "sale" && (r === "sell" || r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
@@ -621,12 +625,14 @@ function renderHeader() {
    The same for "View in CRM" during a sale (wave 4.2b, client.js crmLink): the CRM's card opens in this tab, and Back
    (or any way back to the till in this tab) brings the sale back. */
 const KEPT_KEY = "sales_kept_sale";       // sessionStorage: this tab only, gone when it closes
+let keptOf = null;                        // the sale this page set aside (sell.js: the copy of one that is over goes)
 function keepSale() {
   // a sale that came back is kept for its account (comeback.js). When the tab cannot write its latest changes, the copy
   // before them stays and the person has been told: never here, where the next seller to sign in would get it
   if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
-  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
+  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, by: S.sale.made_by || S.name, back: sellKeep(), sale: S.sale, lastPct: S.lastPct }));
+  keptOf = S.sale;
 }
 function takeKeptSale() {
   let k = null;
@@ -634,6 +640,8 @@ function takeKeptSale() {
   sstore(KEPT_KEY, null);
   if (!k || !k.sale || !Array.isArray(k.sale.lines) || k.mode !== S.mode) return 0;
   S.sale = Object.assign(newSale(), k.sale);
+  if (k.by) S.sale.made_by = k.by;                 // sell.js: whose sale it is
+  sellKept(k);                                    // sell.js: its way back; and it may be suspended by now
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   return S.sale.lines.length;
 }
@@ -697,9 +705,15 @@ document.addEventListener("visibilitychange", () => {
   idleCheck();
 });
 // A page brought back whole from the browser's cache (Back from the CRM's card) still has its sale: what was set aside for
-// the trip is dropped, so a later reload cannot bring back a sale that was posted or changed since. A page on which the till
+// the trip is dropped, so a later reload cannot bring back a sale that was posted or changed since. Only a sale of the
+// Catalogue's button is taken from the tab: the page that set it aside was the later one, and may have added a piece. A page on which the till
 // never opened (startPage) has no sale: what the tab keeps is all there is of it, and stays.
-window.addEventListener("pageshow", (e) => { if (e.persisted) { if (S.ref) sstore(KEPT_KEY, null); idleCheck(); } });
+window.addEventListener("pageshow", (e) => { 
+  if (!e.persisted) return;
+  if (S.ref && !S.locked && !S.attempt && !S.back && sellNewer()) { takeKeptSale(); renderAll(); }
+  else if (S.ref) sstore(KEPT_KEY, null);
+  idleCheck();
+});
 
 async function loadReference() { takeReference(await api("reference")); }
 function takeReference(r) {
@@ -748,6 +762,7 @@ async function start() {
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
   if (said.length) toast(said.join(" "), waits || !!backWarning());   // a sale that is not on screen: said until it is closed
+  sellFromAddress(waits ? said.join(" ") : "");    // sell.js: "Sell this" in the Catalogue opened this page
 }
 function renderStart(main) {
   const holds = tabHolds();                        // a sale the tab keeps, which this page does not show (outcome.js)
@@ -798,9 +813,11 @@ function restoreSession() {
 
 (function boot() {
   kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
+  sellSteps();      // sell.js: the way back to the design, before the address changes
   document.documentElement.lang = LANG;
   kitUnsaved(setTotalDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
+  sellCountGuards();   // sell.js: after the line above
   if (restoreSession()) { start(); return; }
   $("#app").innerHTML = "";                        // nothing behind the gate
   renderAll();

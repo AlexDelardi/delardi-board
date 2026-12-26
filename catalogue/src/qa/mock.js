@@ -32,11 +32,11 @@ let HELD = false;
 // Reserved and Marketing (25 Dec 2026). setPieces(true), after setHeld("new"): the service is catalogue-api v25, which knows
 // the pieces one by one (piece_states), the three labels as filters and set_piece_state. The pieces are made from the counts of
 // each HD colour, plus one in stock where the colour is; set_piece_state changes a piece and the counts with it.
-let PIECES = false, REFUSE = null, CAN_RESERVE = true, changes = 0;
+let PIECES = false, REFUSE = null, CAN_RESERVE = true, CAN_SELL = false, changes = 0;
 const mayReserve = (on) => { CAN_RESERVE = on; };   // the tick taken off while the page is open
 const uid = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 function setPieces(on, o = {}) {
-  CAN_RESERVE = o.can !== false; REFUSE = null; PIECES = false;
+  CAN_RESERVE = o.can !== false; CAN_SELL = o.sell; REFUSE = null; PIECES = false;   // sell undefined: catalogue-api v25, which does not say
   if (!on) return;
   let n = 0;
   PIECES = MODELS.filter((m) => m.model_id.startsWith("HD")).flatMap((m) => (m.colours || [{ ...m, variant_id: m.model_id }]).flatMap((c) => {
@@ -461,7 +461,7 @@ function model(b) {
     const others = m.model_id.startsWith("FA901") && m.model_id !== "FA901#.00.3W" ? [] : m.model_id === "FA901#.00.3W" ? [{ id: 22, sold_at: "2026-10-01", client_id: "CL-TEST-2", client_name: "Zz Other Version Buyer", related_party: false, seller: "Seller B.", variant_id: "FA901#.06.3W", size: "53", serial: "SER-F-2", qty: 1, net_uzs: 70000000, ticket_id: null, ticket_no: null }] : [];
     Object.assign(sold, floorLogin ? { fold_buyers_count: others.length } : { fold_buyers: others });
   }
-  return [200, { model: strip(m, b), ...(PIECES && b.piece_states === true ? { can_reserve: CAN_RESERVE } : {}), ...(fold ? { borrow: { setting: { value: "lent setting", num: null, flag: "confirmed" }, collection: { value: "Soleil", num: null, flag: "confirmed" } } } : {}), variants: vs, expected, linked, reports: [], photos, ...sold, photo_base: PHOTO_BASE }];
+  return [200, { model: strip(m, b), ...(PIECES && b.piece_states === true ? { can_reserve: CAN_RESERVE, ...(CAN_SELL === undefined ? {} : { can_sell: CAN_SELL }) } : {}), ...(fold ? { borrow: { setting: { value: "lent setting", num: null, flag: "confirmed" }, collection: { value: "Soleil", num: null, flag: "confirmed" } } } : {}), variants: vs, expected, linked, reports: [], photos, ...sold, photo_base: PHOTO_BASE }];
 }
 // The floor login ("5678") has no client access: it gets "Sold N times" only.
 let floorLogin = false;

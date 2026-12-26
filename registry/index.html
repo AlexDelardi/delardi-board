@@ -1395,6 +1395,7 @@ function modal(id, title, body, foot, cls, ask) {
 
 const ROUTES = {
   sale: (main) => renderSale(main),
+  sell: (main) => renderSale(main),
   pay: (main) => renderPay(main),
   review: (main) => renderReview(main),
   receipt: (main, id) => renderReceipt(main, id),
@@ -1405,7 +1406,9 @@ const ROUTES = {
 function route() {
   const m = /^#\/([a-z]+)(?:\/([^/?#]+))?/.exec(location.hash || "");
   if (!m || !ROUTES[m[1]]) return { name: "sale", arg: null };
-  return { name: m[1], arg: m[2] ? decodeURIComponent(m[2]) : null };
+  let arg = null;
+  try { arg = m[2] ? decodeURIComponent(m[2]) : null; } catch (e) { }
+  return { name: m[1], arg };
 }
 function go(r) {
   const h = r.startsWith("#") ? r : "#" + (r.startsWith("/") ? r : "/" + r);
@@ -1436,15 +1439,16 @@ function askLeaveFrozen() {
 
 function beforeLeave(href) {
   const go = () => { dropTyping(); return true; };
-  if (S.locked || !href || (!S.sale.lines.length && !S.attempt)) return Promise.resolve(go());
+  if (S.locked || !href || (!S.sale.lines.length && !S.attempt && !S.sale.trip)) return Promise.resolve(go());
   let same = false;
   try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
+  if (!same && !S.sale.lines.length && !S.attempt) { sellLeft = true; return Promise.resolve(go()); }
   if (same) return leavingFrozen(href) ? askLeaveFrozen().then((ok) => (ok ? go() : false)) : Promise.resolve(go());
   if (S.attempt) return kitConfirm({ title: tr("Leave the till?"), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG,
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
     .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
-    .then((ok) => { if (!ok) return false; dropBack(); return go(); });
+    .then((ok) => { if (!ok) return false; sellLeft = true; dropBack(); return go(); });
 }
 const TOOL_ID = "registry";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
@@ -1457,7 +1461,7 @@ function renderHeader() {
   const r = route().name, closed = startPage();
   const tabs = closed ? [] : [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
-      current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
+      current: r === name || (name === "sale" && (r === "sell" || r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
@@ -1468,10 +1472,12 @@ function renderHeader() {
 }
 
 const KEPT_KEY = "sales_kept_sale";
+let keptOf = null;
 function keepSale() {
   if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
-  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
+  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, by: S.sale.made_by || S.name, back: sellKeep(), sale: S.sale, lastPct: S.lastPct }));
+  keptOf = S.sale;
 }
 function takeKeptSale() {
   let k = null;
@@ -1479,6 +1485,8 @@ function takeKeptSale() {
   sstore(KEPT_KEY, null);
   if (!k || !k.sale || !Array.isArray(k.sale.lines) || k.mode !== S.mode) return 0;
   S.sale = Object.assign(newSale(), k.sale);
+  if (k.by) S.sale.made_by = k.by;
+  sellKept(k);
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   return S.sale.lines.length;
 }
@@ -1529,7 +1537,12 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-window.addEventListener("pageshow", (e) => { if (e.persisted) { if (S.ref) sstore(KEPT_KEY, null); idleCheck(); } });
+window.addEventListener("pageshow", (e) => { 
+  if (!e.persisted) return;
+  if (S.ref && !S.locked && !S.attempt && !S.back && sellNewer()) { takeKeptSale(); renderAll(); }
+  else if (S.ref) sstore(KEPT_KEY, null);
+  idleCheck();
+});
 
 async function loadReference() { takeReference(await api("reference")); }
 function takeReference(r) {
@@ -1568,6 +1581,7 @@ async function start() {
   const waits = S.refusedWaiting;
   S.refusedWaiting = false;
   if (said.length) toast(said.join(" "), waits || !!backWarning());
+  sellFromAddress(waits ? said.join(" ") : "");
 }
 function renderStart(main) {
   const holds = tabHolds();
@@ -3485,6 +3499,7 @@ function addPiece(p, fromScan) {
   if (!S.sale.lines.length) {
     if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
     S.sale.made_in = S.mode;
+    S.sale.made_by = S.name;
   }
   S.sale.lines.push({
     piece_id: p.piece_id, serial: p.serial, barcode: p.barcode, brand: p.brand, article: p.article,
@@ -3751,6 +3766,7 @@ function renderSale(main) {
     el("div", { id: "sale-body" },
       caseBand(),
       lostLine(),
+      sellBack(), sellWaits(),
       el("div", { class: "screen-head sale-head" }, el("h1", { class: "title", text: tr("New sale") }), el("div", { class: "aside" }, suspendedTool()),
         s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null),
       el("div", { class: "sale-cols" }, lines, side)),
@@ -3875,6 +3891,7 @@ async function suspendSale() {
   const sale = suspendBody(s);
   suspending = true;
   if (S.back) { S.back.suspending = true; saveBack(); }
+  else s.suspend_asked = true;
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
@@ -3883,6 +3900,7 @@ async function suspendSale() {
     go("#/sale");
     loadDrafts();
   } catch (e) {
+    if (!notKnown(e)) s.suspend_asked = undefined;
     if (!notKnown(e) && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (notKnown(e)) {
@@ -5705,6 +5723,127 @@ window.addEventListener("pageshow", (e) => {
 ["input", "change", "click", "pagehide"].forEach((ev) => window.addEventListener(ev, saveBack));
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveBack(); });
 
+Object.assign(RU, {
+  "Added to the sale in progress: {n}.": "Добавлено в текущую продажу: {n}.",
+  "{s} was not added.": "Изделие {s} не добавлено.",
+  "It was not found among the pieces in the house.": "Его нет среди изделий бутика.",
+  "It cannot be sold: {why}.": "Его нельзя продать: {why}.",
+  "The sale went on while the piece was looked up. Go back to the sale and choose the piece again.":
+    "Пока искали изделие, продажа перешла дальше. Вернитесь к продаже и выберите изделие ещё раз.",
+  "Looking up {s}…": "Ищем изделие {s}…",
+  "First settle the sale whose status is unknown.": "Сначала разберитесь с продажей, статус которой неизвестен.",
+  "The sale on screen was begun by {who}. Post it, suspend it or take its pieces off, then choose the piece again.":
+    "Продажу на экране начал(а) {who}. Проведите её, отложите или уберите из неё изделия, затем выберите изделие снова.",
+});
+const SELL_RE = /^#\/sell\/([^/?#]+)/;
+let sellAsking = false, sellLeft = false;
+let sellHold = null;
+function sellSerial() {
+  const m = SELL_RE.exec(location.hash || "");
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+}
+function sellAddressDone(serial) {
+  if (sellSerial() === serial) { try { history.replaceState(history.state, "", "#/sale"); } catch (e) { } }
+}
+const sameSerial = (a, b) => String(a || "").replace(/\s/g, "").toUpperCase() === String(b || "").replace(/\s/g, "").toUpperCase();
+const onSale = () => ["sale", "sell"].includes(route().name);
+async function sellFromAddress(note) {
+  const serial = sellSerial();
+  if (serial === null || S.locked || sellAsking) return;
+  sellAsking = true;
+  try { history.replaceState(Object.assign({}, history.state, { sellAsked: true }), ""); } catch (e) { }
+  try { await sellPiece(serial, note); }
+  finally { sellAsking = false; document.querySelectorAll("#sell-wait").forEach((n) => n.remove()); }
+  if (!S.locked && sellSerial() !== null && sellSerial() !== serial) sellFromAddress(note);
+}
+async function sellPiece(serial, note) {
+  const no = (why) => { sellAddressDone(serial); toast([tr("{s} was not added.", { s: serial }), why, note || backWarning()].filter(Boolean).join(" "), true); };
+  const unknown = () => { if (S.attempt) no(tr("First settle the sale whose status is unknown.")); return !!S.attempt; };
+  if (!S.rights.post) { sellAddressDone(serial); return; }
+  if (unknown()) return;
+  let found = null;
+  try { found = (await api("search", { q: serial })).pieces || []; }
+  catch (e) { if (e.status !== 401 && !S.locked) no(e.message); return; }
+  while (suspending && !S.locked) await new Promise((go) => setTimeout(go, 50));
+  if (S.sale.suspend_asked && !S.locked) await (sellHold || keptSuspending());
+  if (S.locked || unknown()) return;
+  if (S.sale.suspend_asked) { no(tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")); return; }
+  if (!onSale()) { no(tr("The sale went on while the piece was looked up. Go back to the sale and choose the piece again.")); return; }
+  const by = S.sale.made_by, other = !!by && !sameName(by, S.name), p = found.find((x) => sameSerial(x.serial, serial));
+  if (other && S.sale.lines.length) { no(tr("The sale on screen was begun by {who}. Post it, suspend it or take its pieces off, then choose the piece again.", { who: who(by) })); return; }
+  if (!p) { no(tr("It was not found among the pieces in the house.")); return; }
+  if (!inSale(p) && !p.sellable) { no(tr("It cannot be sold: {why}.", { why: stateWords(p) })); return; }
+  if (other) { S.sale = newSale(); S.lastPct = null; }
+  const had = S.sale.lines.length;
+  sellAddressDone(serial);
+  S.sale.trip = true;
+  addPiece(p, false);
+  if (had && S.sale.lines.length > had) toast(tr("Added to the sale in progress: {n}.", { n: pl(S.sale.lines.length, "piece") }));
+}
+window.addEventListener("hashchange", () => {
+  sellSteps();
+  if (sellSerial() !== null && !sellAsking && history.state && history.state.sellAsked) { sellAddressDone(sellSerial()); renderAll(); return; }
+  sellFromAddress();
+});
+const sellWaits = () => (sellSerial() === null || !S.rights.post || S.attempt ? null : el("p", { class: "small", id: "sell-wait", role: "status", text: tr("Looking up {s}…", { s: sellSerial() }) }));
+
+let sellAt = 0;
+function sellSteps() {
+  const b = kitBackHere(), st = history.state && typeof history.state === "object" ? history.state : null;
+  if (b) sellAt = b.from === "catalogue" ? b.steps : 0;
+  else if (st && st.sellSteps > 0) sellAt = st.sellSteps;
+  else if (sellAt) { sellAt++; try { history.replaceState(Object.assign({}, st, { sellSteps: sellAt }), ""); } catch (e) { sellAt = 0; } }
+  return sellAt;
+}
+window.addEventListener("popstate", () => { sellSteps(); });
+function sellCountGuards() {
+  for (const t of ["input", "change", "click", "keyup"]) document.addEventListener(t, () => { setTimeout(sellSteps, 0); }, true);
+}
+function sellBack() {
+  if (!sellSteps() || history.length <= sellAt) return null;
+  return el("button", { type: "button", class: "btn quiet", id: "sell-back", onclick: () => {
+    kitUnsavedAsk(LANG).then((ok) => {
+      if (!ok || !sellSteps()) return;
+      S.sale.trip = true;
+      kitUnsavedLeaving(); history.go(-sellAt);
+    }); } },
+    el("span", { "aria-hidden": "true", text: "← " }), kitBackLabel(LANG, { from: "catalogue", thing: "model" }));
+}
+window.addEventListener("pagehide", () => {
+  if (S.locked) return;
+  if (keptOf && keptOf !== S.sale) { sstore(KEPT_KEY, null); keptOf = null; }
+  if (sellAt && S.sale.lines.length) S.sale.trip = true;
+  if (S.sale.trip && !sellLeft && !S.attempt) keepSale();
+});
+window.addEventListener("pageshow", (e) => { if (e.persisted) sellLeft = false; });
+
+const sellKeep = () => (S.locked && sellAt ? { steps: sellAt, len: history.length } : undefined);
+function sellKept(k) {
+  const b = k.back;
+  if (b && !sellSteps() && b.len === history.length && b.steps > 0 && b.steps < b.len) { sellAt = b.steps; try { history.replaceState(Object.assign({}, history.state, { sellSteps: sellAt }), ""); } catch (e) { sellAt = 0; } }
+  if (S.sale.suspend_asked) keptSuspending();
+}
+function sellNewer() {
+  const k = readJSON(KEPT_KEY);
+  return !!(k && k.sale && k.sale.trip && Array.isArray(k.sale.lines) && k.mode === S.mode);
+}
+
+function keptSuspending() {
+  const s = S.sale;
+  if (!S.rights.post) return Promise.resolve();
+  sellHold = loadDrafts().then((list) => {
+    if (!list || S.sale !== s || S.locked) return;
+    const pieces = (x) => x.lines.map((l) => l.piece_id).sort().join(), d = list.find((x) => x.draft_id !== s.draft_id && pieces(x) === pieces(s));
+    s.suspend_asked = undefined;
+    if (!d) return;
+    S.sale = newSale(); S.lastPct = null;
+    if (onSale()) renderAll(); else go("#/sale");
+    toast(tr("Sale suspended as #{n}.", { n: d.draft_id }));
+  }).finally(() => { sellHold = null; });
+  return sellHold;
+}
+
 const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
 const CRM_KEY = "sales_crm_session";
 S.crm = null;
@@ -6946,9 +7085,11 @@ function restoreSession() {
 
 (function boot() {
   kitBackHere();
+  sellSteps();
   document.documentElement.lang = LANG;
   kitUnsaved(setTotalDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
+  sellCountGuards();
   if (restoreSession()) { start(); return; }
   $("#app").innerHTML = "";
   renderAll();

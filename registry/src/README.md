@@ -25,6 +25,7 @@ python3 build.py        # writes ../index.html
 | `outcome-view.js` | the posting outcome, its words and its drawing: the panel across the top, the bands, the comparison | `css/outcome.css` | `qa/outcome.js` |
 | `attempt.js` | the one-time reference of a post (step B): `post_once`, the question `post_check` and its repeats, the fallback to a service of before (its words: `outcome-view.js`) | `css/outcome.css` | `qa/attempt.js` |
 | `comeback.js` | the sale that came back, not posted: its editable copy in the tab, across a reload and a sign-in | | `qa/attempt.js` ("back: …") |
+| `sell.js` | "Sell this" in the Catalogue: `#/sell/<serial>` puts that piece on the sale by the rules of a scan, then the address is `#/sale`; the way back to the design keeps the sale in the tab, and another person's sale is left alone | | `qa/sell.js` |
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `css/panels.css` | `qa/clients.js` |
 | `slot.js` | the client on the sale: the slot on the sale and the payment | `css/sale.css` | `qa/clients.js` |

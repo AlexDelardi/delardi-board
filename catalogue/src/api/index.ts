@@ -106,6 +106,9 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // to marketing or puts it back in stock; who may is the database's to say (cat_set_piece_state), and its refusal comes
 // back as 409 with its own words. Not asked, every answer is as before. Needs 20270120_cat_state_01_labels.sql.
 //
+// v26 — 26 Dec 2026. "Sell this". A model page asked with `piece_states: true` also says `can_sell`: whether the person may
+// make sales. The page then links each piece in stock to the Cash Registry, which decides by itself.
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
@@ -339,18 +342,19 @@ async function putObject(path: string, bytes: Uint8Array) {
 }
 
 // --------------------------------------------------------------- session mgmt
-interface Session { name: string; canManage: boolean; canSeeClients: boolean; canReserve: boolean }
+interface Session { name: string; canManage: boolean; canSeeClients: boolean; canReserve: boolean; canSell: boolean }
 
 async function requireSession(token: unknown): Promise<Session> {
   const s = await sessionOf(token, "catalogue");
   const name = s.name;
   const users = await select(
-    `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_catalogue,can_manage_catalogue,can_view_crm,can_reserve_pieces,can_manage_stock`,
+    `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_catalogue,can_manage_catalogue,can_view_crm,can_reserve_pieces,can_manage_stock,can_post_sales`,
   );
   const user = users?.[0];
   if (!user || !user.can_view_catalogue) throw new HttpErr(403, "This account does not have access to the catalogue.");
   return { name, canManage: !!user.can_manage_catalogue, canSeeClients: !!user.can_view_crm,
-    canReserve: !!(user.can_reserve_pieces || user.can_manage_stock) };   // what the page shows; the database decides (ops_has_right)
+    canReserve: !!(user.can_reserve_pieces || user.can_manage_stock),   // what the page shows; the database decides (ops_has_right)
+    canSell: !!user.can_post_sales };   // the same: the Cash Registry decides
 }
 
 async function requireManager(token: unknown): Promise<Session> {
@@ -609,7 +613,7 @@ if (body.filter_version === 2 || action === "facets") {
     const sold = s.canSeeClients ? { buyers, ...(sisters.length ? { fold_buyers: all } : {}) } : { buyers_count: piecesSold(buyers), ...(sisters.length ? { fold_buyers_count: piecesSold(all) } : {}) };
     const borrow: Record<string, unknown> = {};
     for (const a of lent) if (a.value && !borrow[a.key]) borrow[a.key] = attr(a);
-    return { model: { ...heldOut(model, reasons), ...(folds[id] ? { fold: folds[id] } : {}) }, variants: out, ...(asksPieces ? { can_reserve: s.canReserve } : {}), ...(sisters.length ? { borrow } : {}), expected, linked, reports, photos, ...sold,
+    return { model: { ...heldOut(model, reasons), ...(folds[id] ? { fold: folds[id] } : {}) }, variants: out, ...(asksPieces ? { can_reserve: s.canReserve, can_sell: s.canSell } : {}), ...(sisters.length ? { borrow } : {}), expected, linked, reports, photos, ...sold,
       photo_base: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/` };
   }
 

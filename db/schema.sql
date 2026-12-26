@@ -2,7 +2,7 @@
 -- indexes, and who may use what. Written by db/dev/refresh_baseline.sh from the local test database. What was
 -- checked when it was written: the fingerprint line of that database (qa/drift.sh) equalled
 -- db/checks/drift.expected, and that line equalled the row production gave to db/checks/drift.sql when it was
--- last read, on 2026-12-25 (db/checks/drift.production). Production itself was not read by the script.
+-- last read, on 2026-12-26 (db/checks/drift.production). Production itself was not read by the script.
 -- Do not edit by hand: a change is a migration in db/migrations/, and a function's text is changed in its file
 -- in db/functions/ (db/README.md).
 -- The schema "extensions" with pg_trgm, and the roles named here, must exist before this file is loaded
@@ -3287,12 +3287,24 @@ CREATE FUNCTION public.crm_add_note(p_id text, p_note text, p_actor text) RETURN
     LANGUAGE plpgsql
     SET search_path TO 'public', 'pg_temp'
     AS $$
-declare v_note text := crm_blank(p_note);
+declare v_note text := crm_blank(p_note); v_state text; v_kept text;
 begin
-  perform 1 from crm_clients where client_id = p_id;
+  -- the lock waits for a merge of this record that is still running (crm_merge holds the row)
+  select record_state into v_state from crm_clients where client_id = p_id for key share;
   if not found then perform crm_fail('No record with that reference.'); end if;
   if v_note is null or char_length(v_note) < 2 then perform crm_fail('Write the note first.'); end if;
   if char_length(v_note) > 1000 then perform crm_fail('Keep a note under 1,000 characters.'); end if;
+  -- wave 6.7: a merged record takes no note, it would be missing on the one that was kept: the end of the chain of merges.
+  -- A deleted record takes one.
+  if v_state = 'merged' then
+    with recursive chain as (
+      select c.client_id, c.record_state, c.merged_into from crm_clients c where c.client_id = p_id
+      union
+      select c.client_id, c.record_state, c.merged_into from chain h join crm_clients c on c.client_id = h.merged_into where h.record_state = 'merged'
+    )
+    select client_id into v_kept from chain where record_state <> 'merged';
+    perform crm_fail('This record was merged into ' || coalesce(v_kept, 'another one') || '. Write the note there.');
+  end if;
   insert into crm_events (client_id, actor, action, note) values (p_id, p_actor, 'note', v_note);
 end $$;
 
@@ -3754,7 +3766,7 @@ begin
       from buys b join mine m on m.client_id = b.client_id
      where b.rn = 1 and not m.do_not_contact and not m.related_party and (m.last_contact_on is null or m.last_contact_on < b.sold_at or (m.last_contact_on = b.sold_at and m.last_contact_channel = 'visit'))
   ), missed as (
-    select d.id, d.client_id, m.display_name, d.asked_at, d.kind, d.brand, d.excerpt
+    select d.id, d.client_id, m.display_name, d.asked_at, d.kind, d.brand, d.excerpt, m.do_not_contact   -- the request stays, and says so (wave 6, slice 6.7)
       from crm_missed_demand d join mine m on m.client_id = d.client_id where d.status = 'open'
   )
   select jsonb_build_object(
@@ -3776,7 +3788,7 @@ begin
     'follow_ups', coalesce((select jsonb_agg(jsonb_build_object('client_id', client_id, 'name', display_name, 'sold_at', sold_at, 'days_since', days_since,
                  'stage', stage, 'items', items, 'net', net) order by days_since, display_name) from follow), '[]'::jsonb),
     'missed', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'client_id', client_id, 'name', display_name, 'asked_at', asked_at, 'kind', kind,
-                 'brand', brand, 'excerpt', excerpt) order by asked_at desc) from missed), '[]'::jsonb))
+                 'brand', brand, 'excerpt', excerpt, 'do_not_contact', do_not_contact) order by asked_at desc) from missed), '[]'::jsonb))
     into v;
   return v;
 end $$;
@@ -13720,6 +13732,12 @@ begin
   if t.sensitive and t.owner is not null and v_changed && array['owner', 'sensitive']
      and not exists (select 1 from board_users u where u.id = t.owner_id and u.active and u.can_view_sensitive and u.can_use_backoffice_tasks) then
     raise exception 'That person cannot see sensitive tasks. Choose another person.';
+  end if;
+  -- the same for the person under "With" (wave 6, slice 6.7), asked when this save changes that name or the mark. The name is text with
+  -- no link: whom it means is asked as acc_switch_off does, and a name that is nobody here cannot see the task either.
+  if t.sensitive and t.helper is not null and v_changed && array['helper', 'sensitive']
+     and not exists (select 1 from board_users u where lower(btrim(u.name)) = lower(btrim(t.helper)) and u.active and u.can_view_sensitive and u.can_use_backoffice_tasks) then
+    raise exception 'The person under "With" cannot see sensitive tasks. Choose another person.';
   end if;
 
   update tsk_tasks set scope_id = t.scope_id, title = t.title, notes = t.notes, owner = t.owner, owner_id = t.owner_id, helper = t.helper, due_on = t.due_on, priority = t.priority,
