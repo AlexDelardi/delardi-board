@@ -28,6 +28,7 @@ others in the order of the table. A file of `css/` or a script that the build do
 | `floor.js` | the device (phone, touch), what is remembered on it, the browser's history (an open client, form or menu is a step; the client's number in the address), "Hide amounts" |
 | `typing.js` | what counts as unsaved typing, and the question before every way out |
 | `quick.js` | the shortcuts (on a phone in one line, "Quick lists"), the clients opened lately |
+| `reservations.js` | the Reservations tab (pieces reserved for the client now and before) and the Cockpit's "Reservations ending" |
 | `purchases.js` | the Purchases tab, a line's links to the Catalogue and to its ticket |
 | `sheet.js` | the forms that open as panels from the bottom on a phone |
 | `idle.js` | the idle lock and the "no connection" banner; the line back: said once, and the screen read again once |
@@ -74,6 +75,10 @@ The filter bar, the pills and the filter panel live in `list.js` and `listx.js`;
   database and shows as the line's tooltip when it differs. `crm-api` reads the lines from the view `crm_lines`.
 - **Ticket button.** A line sold through the Cash Registry has a button that opens its ticket there, for a login with
   Registry access; 2022 lines (before the ticket history) and logins without that right show none.
+- **Reservations.** The tab shows the pieces reserved for the client now (with their day, who reserved them, the note and
+  the price) and earlier ones with how each ended. They are set in the Catalogue or in Inventory; nothing is changed here.
+  `crm-api` reads them with `crm_client_reservations`; a page that gets none from an older service has no such tab. A client
+  with a piece reserved now cannot be deleted. "Reservations ending" in the Cockpit lists a rep's clients whose day has come.
 - **Delete.** A client with purchases cannot be deleted (the database refuses it): the page does not offer Delete, says
   why, and offers Set aside… and the merge. A record without purchases keeps Delete…, a plain button (no red on the
   page: a deleted record can be restored). A set-aside or deleted record says so, with its reason, to every login;

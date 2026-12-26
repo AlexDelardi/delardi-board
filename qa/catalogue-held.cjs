@@ -137,7 +137,7 @@ const WHY = /qty_damaged|qty_reserved|qty_booked_out|damaged|reserved|booked/i;
   for (const k of ["folds", "offered"]) { r = await f({ [k]: "true" }); check("facets: " + k + " that is not yes or no is refused", r.status === 400 && !sent(r)); }
 
   // ---- Reserved and Marketing
-  r = await ask({ action: "reference" }); check("reference: the service knows the pieces' labels", r.d.capabilities.piece_states === true);
+  r = await ask({ action: "reference" }); check("reference: the service knows the pieces' labels", r.d.capabilities.piece_states === true && r.d.capabilities.piece_change === true);
   r = await ask({ action: "model", model_id: "STK", held_reasons: true });
   check("model, pieces not asked: as before", r.status === 200 && !/piece_states|can_reserve|Zz note|DLD-0001/.test(r.text) && !r.reqs.some(([n]) => n.startsWith("ops_pieces")), r.text.slice(0, 300));
   for (const v of ["true", 1, null]) { r = await ask({ action: "model", model_id: "STK", piece_states: v }); check("model: piece_states " + JSON.stringify(v) + " is not a yes", !/piece_states|can_reserve/.test(r.text)); }
@@ -160,6 +160,7 @@ const WHY = /qty_damaged|qty_reserved|qty_booked_out|damaged|reserved|booked/i;
   r = await f({ piece_states: "true" }); check("filter: piece_states that is not yes or no is refused", r.status === 400);
   const set = (over) => ask({ action: "set_piece_state", piece_id: PID(1), from: "in_stock", since: "2026-12-25T10:00:00.123456+00:00", state: "reserved", until: "2026-12-28", client: " DLD-0001 ", note: " Zz ", ...over });
   r = await set({}); check("set: what reaches the database, in the signed-in person's name", r.status === 200 && r.d.ok && JSON.stringify(asked(r, "cat_set_piece_state")[0]) === JSON.stringify({ p_piece: PID(1), p_from: "in_stock", p_state: "reserved", p_actor: "Zz", p_note: "Zz", p_client: "DLD-0001", p_until: "2026-12-28", p_since: "2026-12-25T10:00:00.123456+00:00" }), asked(r, "cat_set_piece_state"));
+  r = await set({ from: "reserved" }); check("set: a reservation changed", r.status === 200 && asked(r, "cat_set_piece_state")[0].p_from === "reserved" && asked(r, "cat_set_piece_state")[0].p_state === "reserved");
   r = await set({ until: "", client: "", note: "", actor: "Zz Other", p_actor: "Zz Other" }); check("set: nothing typed is nothing, and nobody signs for another", asked(r, "cat_set_piece_state")[0].p_until === null && asked(r, "cat_set_piece_state")[0].p_client === null && asked(r, "cat_set_piece_state")[0].p_note === null && asked(r, "cat_set_piece_state")[0].p_actor === "Zz");
   for (const over of [{ piece_id: "x" }, { piece_id: null }, { state: "damaged" }, { state: "sold" }, { state: undefined }, { from: "damaged" }, { from: undefined }, { until: "2026-06-31" }, { until: "2026-13-45" }, { until: "tomorrow" }, { since: "x" }]) {
     r = await set(over); check("set: refused before the database: " + JSON.stringify(over), r.status === 400 && !asked(r, "cat_set_piece_state").length, [r.status, r.d]); }

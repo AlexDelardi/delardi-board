@@ -14,6 +14,7 @@
      list.js       the start screen, the ways in, the list and its cards
      filters.js    the list's filter panel
      model.js      the design page
+     crmclients.js Find client, for a reservation
      floor.js      client view, error reports, the idle lock, no connection
      selection.js  the selection, its message, its link and the printed sheet
      sheet.js      the panel of the selection's sheet (the PDF for the client)
@@ -756,6 +757,7 @@ function photoUrl(path) {
 // A locked page hands over to the home page's sign-in (ui/hub.js). The tool has no passcode of its own.
 function renderGate() { kitHubGate(TOOL_ID); }
 function lockDown() {
+  crmClients.drop();                                      // the CRM's session, and a client on screen
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.startErr = null; S.startBusy = false; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
@@ -975,7 +977,7 @@ async function v2List(o, offset, limit) {
   document.documentElement.lang = LANG;
   S.hide = store(HIDE_KEY) === "1";
   S.client = store(CLIENT_KEY) === "1";
-  kitHubAdopt(TOOL_ID, SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });   // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { local: true, crmKey: "sales_crm_session", idleKey: IDLE_KEY, active: activeNow });   // the home page's sign-in, taken as this tool's own (ui/hub.js)
   try {
     const raw = store(SESSION_KEY);
     const s = raw ? JSON.parse(raw) : null;
@@ -985,5 +987,6 @@ async function v2List(o, offset, limit) {
   if (S.session && idleExpired()) {
     S.session = null; store(SESSION_KEY, null); store(IDLE_KEY, null); store(CLIENT_KEY, null); S.client = false;
   }
+  if (S.session) crmClients.restore(); else crmClients.drop();   // the CRM's session, for Find client (crmclients.js)
   if (S.session) start(); else render();
 })();

@@ -60,6 +60,11 @@ begin
   ), missed as (
     select d.id, d.client_id, m.display_name, d.asked_at, d.kind, d.brand, d.excerpt, m.do_not_contact   -- the request stays, and says so (wave 6, slice 6.7)
       from crm_missed_demand d join mine m on m.client_id = d.client_id where d.status = 'open'
+  ), held as (   -- reserved for these clients, the day today or gone by (26 Dec 2026); nothing is released by itself
+    select o.piece_id, o.hold_client_id client_id, m.display_name, o.hold_until, o.brand, o.serial, o.size, o.article, o.model_id, o.variant_id, x.name_en, x.name_ru
+      from ops_pieces o join mine m on m.client_id = o.hold_client_id
+      left join lateral cat_txn_display(o.model_id, o.variant_id, null) x on true
+     where o.state = 'reserved' and o.hold_until <= p_today
   )
   select jsonb_build_object(
     'rep', v_label, 'as_of', p_today, 'days', v_days,
@@ -67,7 +72,8 @@ begin
       'clients', (select count(*) from mine), 'spend', (select coalesce(sum(lifetime_spend_uzs), 0) from mine),
       'contacted_30d', (select count(*) from mine where last_contact_on >= p_today - 30),
       'never_contacted', (select count(*) from due where reason = 'never'), 'overdue', (select count(*) from due where reason = 'overdue'),
-      'dates_next_30', (select count(*) from dates where in_days >= 0), 'follow_ups', (select count(*) from follow), 'missed_open', (select count(*) from missed)),
+      'dates_next_30', (select count(*) from dates where in_days >= 0), 'follow_ups', (select count(*) from follow), 'missed_open', (select count(*) from missed),
+      'reservations', (select count(*) from held)),
     'dates', coalesce((select jsonb_agg(jsonb_build_object('client_id', client_id, 'name', display_name, 'kind', kind, 'label', label, 'on', occ, 'in_days', in_days,
                  'confirmed', confirmed, 'years', case when yy is not null and extract(year from occ)::int > yy then extract(year from occ)::int - yy end,
                  'do_not_contact', do_not_contact) order by in_days, display_name, kind) from dates), '[]'::jsonb),
@@ -80,7 +86,10 @@ begin
     'follow_ups', coalesce((select jsonb_agg(jsonb_build_object('client_id', client_id, 'name', display_name, 'sold_at', sold_at, 'days_since', days_since,
                  'stage', stage, 'items', items, 'net', net) order by days_since, display_name) from follow), '[]'::jsonb),
     'missed', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'client_id', client_id, 'name', display_name, 'asked_at', asked_at, 'kind', kind,
-                 'brand', brand, 'excerpt', excerpt, 'do_not_contact', do_not_contact) order by asked_at desc) from missed), '[]'::jsonb))
+                 'brand', brand, 'excerpt', excerpt, 'do_not_contact', do_not_contact) order by asked_at desc) from missed), '[]'::jsonb),
+    'reservations', coalesce((select jsonb_agg(jsonb_build_object('piece_id', piece_id, 'client_id', client_id, 'name', display_name, 'until', hold_until,
+                 'in_days', hold_until - p_today, 'brand', brand, 'serial', serial, 'size', size, 'article', article, 'cat_model_id', model_id, 'cat_variant_id', variant_id,
+                 'cat_name_en', name_en, 'cat_name_ru', name_ru) order by hold_until, display_name, serial) from held), '[]'::jsonb))
     into v;
   return v;
 end $function$;

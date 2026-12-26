@@ -16,27 +16,9 @@
    that, so the page never calls the CRM's client_add during a sale.
    ========================================================================= */
 Object.assign(RU, {
-  "Find a client": "Найти клиента",
   "Client for this sale": "Клиент для продажи",
-  "Name, phone or DLD-…": "Имя, телефон или DLD-…",
-  "No client found for “{q}”.": "По запросу «{q}» клиентов нет.",
-  "Loading the client…": "Загружаем клиента…",
-  "Could not open this client: {e}": "Не удалось открыть клиента: {e}",
-  "Owner": "Ответственный",
   "View in CRM ↗": "Открыть в базе ↗",
   "Opens the client's card in the CRM": "Открывает карточку клиента в клиентской базе",
-  "Last purchase {d}": "Последняя покупка {d}",
-  "No purchases on file.": "Покупок нет.",
-  "Purchases": "Покупки",
-  "Opens the ticket": "Открывает чек",
-  "Notes": "Заметки",
-  "About the client": "О клиенте",
-  "Important dates": "Важные даты",
-  "Wedding anniversary": "Годовщина свадьбы",
-  "Partner's birthday": "День рождения партнёра",
-  "Child's birthday": "День рождения ребёнка",
-  "Use this client": "Выбрать этого клиента",
-  "+ New client": "+ Новый клиент",
   "The ticket for this purchase is not in the till.": "Чека этой покупки в кассе нет.",
   // wave 4.2b: the new client held with the sale
   "Saved in the CRM only when the sale is posted. Nothing is saved before that.":
@@ -47,59 +29,7 @@ Object.assign(RU, {
   "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
     "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
 });
-PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
-const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
-/* ------------------------------------------------------------- the panel */
-// It stands on the kit's controller (ui/layer.js), as the sheets of modal() do: cpLayer while it is open. Every way out
-// goes through closeClientPanel(); Escape and Lock close the layer, which clears S.cp and the search timer the same way.
-let cpTimer = null, cpLayer = null;
-function openClientPanel() {
-  if (!S.crm) return;
-  S.cp = { q: "", rows: null, busy: false, seq: 0, id: null, card: null, err: null, loading: false };
-  renderClientPanel();
-  const q = $("#client-q");
-  if (q && !touchDevice()) q.focus();
-}
-function closeClientPanel() {
-  clearTimeout(cpTimer);
-  S.cp = null;
-  const l = cpLayer;
-  cpLayer = null;
-  if (l) l.close();
-}
-async function cpSearch(q) {
-  const cp = S.cp;
-  if (!cp || S.locked) return;
-  const seq = ++cp.seq;
-  cp.busy = true;
-  try {
-    const r = await call("clients", { q, limit: 8 });
-    if (!S.cp || seq !== S.cp.seq) return;
-    cp.rows = r.rows || []; cp.err = null;
-  } catch (e) {
-    if (!S.cp || seq !== S.cp.seq) return;
-    cp.rows = null; cp.err = e.message;
-  }
-  cp.busy = false;
-  renderClientPanel();
-}
-async function cpOpen(id) {
-  const cp = S.cp;
-  if (!cp || S.locked) return;
-  cp.id = id; cp.card = null; cp.loading = true; cp.err = null;
-  renderClientPanel();
-  try {
-    const card = await call("client", { id });
-    if (!S.cp || S.cp.id !== id) return;
-    cp.card = card;
-  } catch (e) {
-    if (!S.cp || S.cp.id !== id) return;
-    cp.err = tr("Could not open this client: {e}", { e: e.message });
-  }
-  cp.loading = false;
-  renderClientPanel();
-}
 async function openPurchaseTicket(line_id) {
   try {
     const r = await api("ticket_by_line", { line_id });
@@ -109,47 +39,6 @@ async function openPurchaseTicket(line_id) {
     if (e.status === 404) toast(tr("The ticket for this purchase is not in the till."), true);
     else if (e.status !== 401) toast(e.message, true);
   }
-}
-function clientCard(card) {
-  const c = card.client || {}, roll = card.rollup || { lines: 0, net: 0 };
-  const id = c.client_id, name = cardName(card) || tr("Unnamed record");
-  const tx = card.transactions || [];
-  const last = c.last_purchase_at || (tx[0] && tx[0].sold_at) || null;
-  const canOpen = !!(S.rights.view || S.rights.post);   // wave 4.2b (backlog 17): the post right opens a ticket too
-  const purchase = (t) => {
-    const kids = [
-      el("span", { class: "pu-date", text: fmtDate(t.sold_at) }),
-      el("span", { class: "pu-item" }, [t.brand, (LANG === "ru" ? t.cat_name_ru : t.cat_name_en) || t.item].filter(Boolean).join(" · ")),
-      el("span", { class: "pu-net money", text: fmtUZS(t.net_uzs) }),
-    ];
-    return t.ticket_line_id && canOpen
-      ? el("button", { type: "button", class: "purchase link", title: tr("Opens the ticket"), onclick: () => openPurchaseTicket(t.ticket_line_id) }, kids)
-      : el("div", { class: "purchase" }, kids);
-  };
-  const notes = (card.events || []).filter((e) => e.action === "note" && !blank(e.note));
-  const about = card.personal && !blank(card.personal.about) ? card.personal.about : null;
-  const dates = card.important_dates || [];
-  return el("div", { class: "client-card", id: "client-card" },
-    el("div", { class: "cc-head" },
-      el("h4", { class: "cc-name" }, name, el("span", { class: "sr-only", text: " · " }), el("span", { class: "cid", text: id })),
-      crmLink(id)),
-    el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
-    el("div", { class: "cc-facts" },
-      el("span", {}, pl(roll.lines || 0, "purchase")),
-      el("span", { class: "money" }, fmtUZS(roll.net || 0) + " " + tr("so'm")),
-      last ? el("span", { text: tr("Last purchase {d}", { d: fmtDate(last) }) }) : null),
-    el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Purchases") }),
-      tx.length ? el("div", { class: "purchases" }, tx.map(purchase)) : el("p", { class: "small", text: tr("No purchases on file.") })),
-    notes.length || about ? el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Notes") }),
-      about ? el("p", { class: "cc-note" }, el("b", { text: tr("About the client") + ". " }), about) : null,
-      notes.map((e) => el("p", { class: "cc-note" }, el("span", { class: "when", text: fmtDate(e.at) + " · " + who(e.actor) + " — " }), e.note))) : null,
-    dates.length ? el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Important dates") }),
-      el("ul", { class: "cc-dates" }, dates.map((d) => {
-        const k = tr(CLIENT_DATE_KINDS[d.kind] || d.kind);
-        const what = d.kind === "other" ? (d.label || k) : k + (blank(d.label) ? "" : " (" + d.label + ")");
-        const when = d.day + " " + MONTHS[LANG === "ru" ? "ru" : "en"][d.month - 1] + (d.year ? " " + d.year : "");
-        return el("li", {}, el("span", { text: what }), el("span", { class: "money", text: when }));
-      }))) : null);
 }
 // "View in CRM ↗": the client's card in the CRM, in this tab (wave 4.2b). The CRM page offers Back (ui/back.js); the
 // sale on screen is set aside in this tab for the trip (keepSale, app.js) and is put back when the till opens again.
@@ -192,78 +81,22 @@ function editNewClient() {
 // The till's submit for the CRM's form (crm/src/addclient.js calls addSubmit by name), and the form's words for the till:
 // the button says the client goes on the sale, and the hint says when the record is saved.
 addSubmit = holdNewClient;
-const crmRenderAddClient = renderAddClient, crmCloseAddClient = closeAddClient;
-// The form on the kit's controller: what it draws afresh inside #addwrap stays one layer, and the control that had the focus
-// gets it back. Every close goes through closeAddClient; Lock and a tap of Escape that reaches the kit close the layer.
-let addLayer = null;
-closeAddClient = function (fromHistory, then) {
-  const l = addLayer;
-  addLayer = null;
-  if (l) l.close();
-  crmCloseAddClient(fromHistory, then);
-};
-renderAddClient = function () {
-  if (!S.add) return;
-  const was = $("#addwrap");
-  if (was) drawInside(was, crmRenderAddClient, () => was.querySelector(".addbox")); else crmRenderAddClient();
-  const box = $("#addwrap");
-  if (!box) return;
-  if (!was) addLayer = kitLayer(box, { focus: "#add-name", canClose: () => !S.addBusy, onClose: () => { addLayer = null; crmCloseAddClient(true); } });
-  const go = box.querySelector("form button[type=submit]");
-  if (go && !S.addBusy) go.textContent = tr("Use for this sale");
-  for (const p of box.querySelectorAll("p.hint")) {
-    if (p.textContent === tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.")) {
-      p.textContent = tr("Saved in the CRM only when the sale is posted. Nothing is saved before that.");
-      p.id = "add-when";
-    }
-  }
-};
 
-function renderClientPanel() {
-  const cp = S.cp;
-  if (!cp || S.locked) return;
-  const q = el("input", { type: "search", id: "client-q", autocomplete: "off", spellcheck: "false", value: cp.q,
-    placeholder: tr("Name, phone or DLD-…"), "aria-label": tr("Find a client"),
-    oninput: (ev) => {
-      cp.q = ev.target.value;
-      clearTimeout(cpTimer);
-      const t = cp.q.trim();
-      if (t.length < 2) { cp.seq++; cp.rows = null; cp.busy = false; renderClientPanel(); return; }
-      cpTimer = setTimeout(() => cpSearch(t), 300);
-    } });
-  let results = null;
-  if (cp.rows) {
-    results = cp.rows.length
-      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), "data-id": r.client_id, onclick: () => cpOpen(r.client_id) },
-          el("span", { class: "cl-name", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
-          el("span", { class: "cl-meta" }, [r.client_id, blank(r.client_owner) ? null : who(r.client_owner),
-            r.last_purchase_at ? tr("Last purchase {d}", { d: fmtDate(r.last_purchase_at) }) : null].filter(Boolean).join(" · "))))
-      : el("p", { class: "small", text: tr("No client found for “{q}”.", { q: cp.q.trim() }) });
-  } else if (cp.busy) results = el("p", { class: "small", text: tr("Searching…") });
-  const body = [];
-  if (cp.err) body.push(el("p", { class: "form-err", role: "alert", text: cp.err }));
-  if (cp.loading) body.push(el("p", { class: "small", text: tr("Loading the client…") }));
-  if (cp.card) body.push(clientCard(cp.card));
-  const box = el("section", { class: "panel cpbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "cp-title" },
-    el("div", { class: "cp-head" },
-      el("h3", { id: "cp-title", text: tr("Client for this sale") }),
-      el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
-    el("div", { class: "cp-body" },
-      el("div", { class: "cp-search" }, searchBox(q)),
-      results ? el("div", { id: "client-results", class: "cl-list" }, results) : el("div", { id: "client-results", class: "cl-list" }),
-      body),
-    el("div", { class: "cp-foot" },
-      canAdd() ? el("button", { type: "button", class: "btn", id: "new-client", onclick: openAddClient }, tr("+ New client")) : null,
-      el("button", { type: "button", class: "btn subtle", id: "panel-walk-in", onclick: () => { closeClientPanel(); setWalkIn(true); } }, walkInText()),
-      cp.card ? el("button", { type: "button", class: "btn primary cp-use", id: "use-client",
-        onclick: () => useClient(cp.card.client.client_id, cardName(cp.card)) }, tr("Use this client")) : null));
-  const kids = [el("div", { class: "panel-scrim", onclick: closeClientPanel }), box];
-  let host = $("#client-panel");
-  if (host) { drawInside(host, () => host.replaceChildren(...kids), () => box); return; }
-  host = el("div", { id: "client-panel", class: "panel-wrap" }, kids);
-  document.body.appendChild(host);
-  // the focus goes to the panel itself, not to its first button; openClientPanel gives it to the search, except on a touch
-  // screen, where that would open the keyboard
-  box.tabIndex = -1;
-  cpLayer = kitLayer(host, { focus: box, onClose: () => { cpLayer = null; closeClientPanel(); } });
-}
+/* ------------------------------------------------------ the panel, on a sale */
+const CLIENT_PANEL = {
+  title: () => tr("Client for this sale"),
+  use: useClient,
+  none: { id: "panel-walk-in", text: walkInText, act: () => setWalkIn(true) },
+  link: crmLink,
+  openTicket: () => (S.rights.view || S.rights.post ? openPurchaseTicket : null),   // wave 4.2b (backlog 17): the post right opens a ticket too
+  addWords(box) {
+    const go = box.querySelector("form button[type=submit]");
+    if (go && !S.addBusy) go.textContent = tr("Use for this sale");
+    for (const p of box.querySelectorAll("p.hint")) {
+      if (p.textContent === tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.")) {
+        p.textContent = tr("Saved in the CRM only when the sale is posted. Nothing is saved before that.");
+        p.id = "add-when";
+      }
+    }
+  },
+};

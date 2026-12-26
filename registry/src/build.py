@@ -21,13 +21,13 @@ t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 STYLES = ['base.css', 'sale.css', 'pay.css', 'outcome.css', 'receipt.css', 'tickets.css', 'admin.css', 'panels.css']
 assert sorted(f.name for f in (HERE / 'css').glob('*.css')) == sorted(STYLES), 'a file in css/ is not named in STYLES, or the other way round'
 assert t.count('/*__TOOL_CSS__*/') == 1, 'the marker of the tool\'s own styles must appear exactly once in template.html'
-t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8') for f in STYLES))
+t = t.replace('/*__TOOL_CSS__*/', (KIT / 'clients.css').read_text(encoding='utf-8') + '\n' + '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8') for f in STYLES))
 # In this order, before the init marker. The later ones arrive with Task 8;
 # whatever is not there yet is skipped, and the build says so.
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'sale.js', 'drafts.js', 'pay.js', 'outcome.js', 'outcome-view.js', 'attempt.js', 'comeback.js', 'sell.js', 'crmshim.js', '../../crm/src/addclient.js', 'slot.js', 'client.js', 'tickets.js', 'admin.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'sale.js', 'drafts.js', 'pay.js', 'outcome.js', 'outcome-view.js', 'attempt.js', 'comeback.js', 'sell.js', 'crmshim.js', '../../crm/src/addclient.js', '../../ui/clients.js', 'slot.js', 'client.js', 'tickets.js', 'admin.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':

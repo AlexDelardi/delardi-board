@@ -13,9 +13,6 @@
 .sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
 .sale-find .field-stack select { width: 100%; padding-right: 8px; }   /* the browser keeps the room of its arrow by itself */
 /* a search field with its magnifier (app.js searchBox): also in Tickets and in the client panel */
-.q-box { position: relative; display: block; }
-.q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
-.q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
 .sugg {
   position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
   background: var(--white); border: 1px solid var(--sky); border-top: 2px solid var(--navy);
@@ -99,18 +96,6 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 :is(#set-total-box, .line) .field-err { font-size: 13px; color: var(--alert); margin: 4px 0 0; }
 
 /* the client on the sale; on the payment too */
-.client-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.client-slot > .lbl { margin: 0; }
-.client-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.client-acts .btn { padding: 0 12px; }
-.client-chip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.client-chip + .client-acts { margin-left: 32px; gap: 0; }
-.client-chip + .client-acts .btn { padding: 0 8px; }   /* the quiet buttons' words start under the name */
-.client-ic { flex: none; width: 28px; height: 28px; color: var(--navy); }
-.client-ic svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; }
-.client-who { min-width: 0; }
-.client-who .item, .client-who .cid, .client-who .hint { display: block; }
-.client-who .cid { color: var(--slate); font: 13px/1.45 var(--sans); }
 .no-crm { font-size: 13px; color: var(--slate); padding: 4px 12px; border: 1px dashed var(--slate); }
 .new-client-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
 

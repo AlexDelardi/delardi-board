@@ -49,6 +49,7 @@
 .p-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: var(--slate); font-size: 13px; }
 .p-state .stock { font-size: 13px; }
 .p-note { color: var(--slate); font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-client { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin: -8px 0; color: var(--navy); text-underline-offset: 3px; }
 .p-act { display: flex; flex-wrap: wrap; gap: 8px; }
 .mp-pieces > .btn { margin-top: 8px; }
 

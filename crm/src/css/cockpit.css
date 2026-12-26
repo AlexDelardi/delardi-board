@@ -3,8 +3,10 @@
 .ck-pick .lbl { margin: 0; white-space: nowrap; }
 .ck-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 599px) { .ck-pick { flex-direction: column; align-items: stretch; gap: 4px; } }
-@media (min-width: 1400px) {   /* two tables side by side only where both are whole; the longest, Who to contact, beside the other three */
+@media (min-width: 1400px) {   /* two tables side by side only where both are whole; the longest, Who to contact, beside the others */
   .ck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; }
   .ck-grid > :has(#ck-contact) { grid-column: 2; grid-row: 1 / 4; }
+  .ck-grid:has(#ck-reservations) { grid-template-rows: auto auto auto 1fr; }
+  .ck-grid:has(#ck-reservations) > :has(#ck-contact) { grid-row: 1 / 5; }
   .ck-grid > .ck-wide { grid-column: 1 / -1; }
 }

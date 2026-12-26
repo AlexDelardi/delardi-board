@@ -25,6 +25,10 @@
 // Deploying is the only way it reaches Supabase, so the two are kept identical
 // and checked by md5 after every deploy.
 //
+// v18 — reservations (26 Dec 2026): the client card carries `reservations`, the pieces reserved for the client now and
+// before (crm_client_reservations, database step 20270122); who reserved each is shown as the page shows people.
+// Deploy AFTER that database step.
+//
 // v17 — the people slice 5.3c: the history lines of the client card leave out the link to the
 // person who did each (crm_events.actor_id), as the card leaves out the other person links.
 // Deploy BEFORE the 5.3c database step: the card reads every column of a history line.
@@ -518,7 +522,7 @@ async function requireEditor(token: unknown): Promise<Session> {
 const DUP_RE = /\b(?:DLD|PRS)-\d{3,4}\b/g;
 
 async function cardFor(id: string, sess?: Session) {
-  const [reps, clients, queue, tx, events, chats, missed, contacts, personal, dates] = await Promise.all([
+  const [reps, clients, queue, tx, events, chats, missed, contacts, personal, dates, reserved] = await Promise.all([
     repMap(),
     select(`crm_clients?client_id=eq.${id}&select=*`),
     select(`crm_queue?client_id=eq.${id}&select=${LIST_COLUMNS}`),
@@ -529,6 +533,7 @@ async function cardFor(id: string, sess?: Session) {
     select(`crm_contacts?client_id=eq.${id}&select=*&order=contacted_on.desc,id.desc&limit=200`),
     select(`crm_personal?client_id=eq.${id}&select=*`),
     select(`crm_important_dates?client_id=eq.${id}&select=*&order=month,day,id`),
+    rpc("crm_client_reservations", { p_id: id }) as Promise<{ now?: Array<Record<string, unknown>>; before?: Array<Record<string, unknown>> } | null>,
   ]);
   if (!clients?.length) throw new HttpErr(404, "No record with that reference.");
 
@@ -622,6 +627,8 @@ async function cardFor(id: string, sess?: Session) {
     id: d.id, kind: d.kind, label: d.label, month: d.month, day: d.day, year: d.year, added_by: actorLabel(reps, d.created_by),
   }));
 
+  const holds = (rows?: Array<Record<string, unknown>>) => (rows ?? []).map((r) => ({ ...r, by: actorLabel(reps, r.by) }));
+
   return {
     client: record,
     telegram,
@@ -630,6 +637,7 @@ async function cardFor(id: string, sess?: Session) {
     important_dates: dateRows,
     queue: queue?.[0] ? labelOwners(reps, queue[0]) : null,
     transactions: lines,
+    reservations: { now: holds(reserved?.now), before: holds(reserved?.before) },
     events: evs,
     field_meta: fieldMeta,
     duplicates,

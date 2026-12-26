@@ -20,6 +20,11 @@ begin
   if p_state = 'deleted' and exists (select 1 from crm_sale_facts t where t.client_id = p_id) then
     perform crm_fail('This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.');
   end if;
+  -- a piece reserved for this client (26 Dec 2026): it would stay held for nobody anyone can find. A reservation being
+  -- saved waits for the row lock above (cat_set_piece_state) and then sees the record deleted.
+  if p_state = 'deleted' and exists (select 1 from ops_pieces o where o.hold_client_id = p_id and o.state = 'reserved') then
+    perform crm_fail('A piece is reserved for this client, so the record cannot be deleted. Put the piece back in stock first.');
+  end if;
   if r.record_state in ('deleted','to_delete') and p_state <> 'open' then
     perform crm_fail('This record is deleted. Restore it before changing it.');
   end if;

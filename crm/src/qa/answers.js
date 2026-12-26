@@ -532,7 +532,7 @@ module.exports = async (run, browser) => {
       // it comes back by itself with the connection
       down = true; await page.evaluate((i) => { openCard(i); }, B); await page.waitForSelector("#drawer .err-box");
       down = false; await page.evaluate(() => { call("ping").catch(() => {}); }); await calm(page);
-      check(P + size.width + ": with the connection back it opens by itself", !(await page.$("#drawer .err-box")) && (await page.$$("#drawer .card-tab")).length === 4);
+      check(P + size.width + ": with the connection back it opens by itself", !(await page.$("#drawer .err-box")) && (await page.$$("#drawer .card-tab")).length === 5);
       await ctx.close();
     }
   });

@@ -28,10 +28,10 @@ async function pageSuite(browser) {
     await page.goto(PAGE_URL + "?season=off#DLD-0003");          // as ../crm/#DLD-0003 from the Registry, Inventory, Catalogue or Tasks
     await drawerIdle(page);
     const sh = await shape(page);
-    const tabsWant = ru ? ["Обзор", "Покупки", "Данные клиента", "История"] : ["Overview", "Purchases", "Details", "History"];
+    const tabsWant = ru ? ["Обзор", "Покупки", w < 721 ? "Резерв" : "Резервы", "Данные клиента", "История"] : ["Overview", "Purchases", w < 721 ? "Reserved" : "Reservations", "Details", "History"];
     check(P + w + "px: a link to #DLD-0003 opens the client's page", sh.open && (await page.evaluate(() => S.cardId)) === "DLD-0003" && /#DLD-0003$/.test(page.url()), JSON.stringify(sh));
     check(P + w + "px: the page takes the full width, the list is hidden", sh.left === 0 && sh.width === sh.vw && !sh.listShown && !sh.hscroll, JSON.stringify(sh));
-    check(P + w + "px: Back and the tabs are at least 44 px; the four tabs are there", sh.back[0] >= 44 && sh.back[1] >= 44 && sh.tabH >= 44
+    check(P + w + "px: Back and the tabs are at least 44 px; the five tabs are there", sh.back[0] >= 44 && sh.back[1] >= 44 && sh.tabH >= 44
       && JSON.stringify(sh.tabs) === JSON.stringify(tabsWant), JSON.stringify(sh));
     check(P + w + "px: square, no shadow, serif title not bold", sh.radius === "0px" && sh.shadow === "none" && sh.serif, JSON.stringify(sh));
     if (touch) {
@@ -41,10 +41,10 @@ async function pageSuite(browser) {
       const chipH = await page.$$eval("#drawer .drawer-head .chip", (ns) => ns.map((n) => Math.round(n.getBoundingClientRect().height)));
       check(P + w + "px: the status chips under the name are labels, not 44 px buttons", chipH.length > 0 && chipH.every((h) => h < 36), chipH.join());
     }
-    // all four tabs are seen whole, with nothing cut off at the right edge (Russian on a phone included)
+    // all five tabs are seen whole, with nothing cut off at the right edge (Russian on a phone included)
     const fit = await page.evaluate(() => { const row = document.querySelector("#drawer .card-tabs");
       return { sw: row.scrollWidth, cw: row.clientWidth, out: [...row.querySelectorAll(".card-tab")].filter((t) => { const r = t.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 0.5; }).map((t) => t.textContent) }; });
-    check(P + w + "px: the four tabs fit the width, none cut off", fit.sw <= fit.cw + 1 && fit.out.length === 0, JSON.stringify(fit));
+    check(P + w + "px: the five tabs fit the width, none cut off", fit.sw <= fit.cw + 1 && fit.out.length === 0, JSON.stringify(fit));
     check(P + w + "px: the kit's bar stays above the page", await page.isVisible("header.kit-head .kit-burger"));
     // scrolled down, the bar stays at the top and the tabs pin right under it
     // (the Overview is short since the redesign: the page is made tall enough to scroll, for this check alone)

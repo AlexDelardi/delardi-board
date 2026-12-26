@@ -662,3 +662,26 @@ on as they are.
 Undo: `db/rollback/tsk_w6_02_helper_crm_requests_rollback.sql`. Tests: `db/tests/tsk_t7_sensitive_helper.sql`, `db/tests/crm_t1_cockpit.sql`,
 `db/tests/crm_t6_note_merged.sql`, `db/tests/tool_t1_registry.sql`, `db/tests/tsk_t8_same_answers.sql` (the functions of before beside
 today's); `ops_t5_freeze_copy.sql` undoes this step first and applies it again.
+
+## Catalogue and CRM: a piece reserved for a client
+
+`20270122_cat_reserve_01_client.sql` (Alex, 26 Dec 2026). A reservation points to a client of the CRM, or to nobody, and shows on
+the client's page.
+
+- **`ops_piece_events.client_id`**: for whom a piece was reserved or lent, kept in its history (the history is append-only). It is
+  empty on every line from before: no piece was reserved that day, and the history did not say. The client named then stays;
+  a record merged since is read under the one that was kept.
+- **Change**: `cat_set_piece_state` also takes reserved to reserved (another day, client or note) and writes the reason
+  `reservation_changed`. `state_since` moves with it, so a page that saw the piece before is refused. A day gone by may stay
+  when it is not the thing that changes. When nothing differs, nothing is written. A deleted client is refused; a merged one
+  stands for the one that was kept (`ops_move_state`, `ops_edit_state`).
+- **`crm_client_reservations(client)`** answers `{now, before}` for the client's page. A reservation is an unbroken run of the
+  history in which the piece stands reserved for that client. How it ended: `bought` (the piece is sold to this client, also when it was
+  put back in stock first, because the till sells what is in stock), `sold`, `released`, `changed` (now for somebody else or nobody), `other`.
+- **Merge and delete**: `crm_merge` moves the pieces held for the duplicate; `crm_set_state` refuses to delete a client with a
+  piece reserved.
+- **The Cockpit** (`crm_cockpit`) gets `reservations`: the rep's clients' pieces whose day is today or gone by.
+
+Order: this migration, the merge, then crm-api and catalogue-api v27. The pages and the services from before work with it.
+Undo: `db/rollback/cat_reserve_01_client_rollback.sql` (the history keeps its clients). Test: `db/tests/cat_t13_reserve_client.sql`;
+`ops_t5_freeze_copy.sql` undoes this step first and applies it again.

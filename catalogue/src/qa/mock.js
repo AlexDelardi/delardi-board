@@ -32,11 +32,13 @@ let HELD = false;
 // Reserved and Marketing (25 Dec 2026). setPieces(true), after setHeld("new"): the service is catalogue-api v25, which knows
 // the pieces one by one (piece_states), the three labels as filters and set_piece_state. The pieces are made from the counts of
 // each HD colour, plus one in stock where the colour is; set_piece_state changes a piece and the counts with it.
-let PIECES = false, REFUSE = null, CAN_RESERVE = true, CAN_SELL = false, changes = 0;
+// o.change: v27, which says piece_change: a reservation can be changed.
+let PIECES = false, REFUSE = null, CAN_RESERVE = true, CAN_SELL = false, CAN_CHANGE = false, changes = 0;
+const { nameOf: crmName } = require("./crm");
 const mayReserve = (on) => { CAN_RESERVE = on; };   // the tick taken off while the page is open
 const uid = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 function setPieces(on, o = {}) {
-  CAN_RESERVE = o.can !== false; CAN_SELL = o.sell; REFUSE = null; PIECES = false;   // sell undefined: catalogue-api v25, which does not say
+  CAN_RESERVE = o.can !== false; CAN_SELL = o.sell; CAN_CHANGE = !!o.change; REFUSE = null; PIECES = false;   // sell undefined: catalogue-api v25, which does not say
   if (!on) return;
   let n = 0;
   PIECES = MODELS.filter((m) => m.model_id.startsWith("HD")).flatMap((m) => (m.colours || [{ ...m, variant_id: m.model_id }]).flatMap((c) => {
@@ -52,8 +54,9 @@ function setPieceState(b) {
   if (!CAN_RESERVE) return [409, { error: "Your account cannot reserve or lend pieces." }];
   if (!p) return [409, { error: "The piece was not found." }];
   if (p.state !== b.from || p.since !== b.since) return [409, { error: "The piece has changed meanwhile. Look again." }];
-  if (b.client && !/^DLD-000\d$/i.test(b.client)) return [409, { error: "No client with that reference." }];
-  Object.assign(p, { since: "s" + ++changes, state: b.state, until: b.until || null, client: b.client || null, client_name: b.client ? "Zz Pieces Client" : undefined, note: b.note || null });
+  if (b.from === "reserved" && b.state === "reserved" && !CAN_CHANGE) return [409, { error: "That change is not made in the Catalogue." }];
+  if (b.client && !/^(DLD-000|PRS-900)\d$/i.test(b.client)) return [409, { error: "No client with that reference." }];
+  Object.assign(p, { since: "s" + ++changes, state: b.state, until: b.until || null, client: b.client || null, client_name: b.client ? crmName(b.client) || "Zz Pieces Client" : undefined, note: b.note || null });
   const m = MODELS.find((x) => x.model_id === p.model_id), count = (rows, st) => rows.filter((x) => x.state === st).length;
   for (const c of [m, ...(m.colours || [])]) {
     const rows = PIECES.filter((x) => (c === m ? x.model_id === m.model_id : x.variant_id === c.variant_id));
@@ -234,7 +237,7 @@ function reference() {
     // the database still sends run; the page no longer reads it
     run: { id: 1, run_at: "2026-10-24T06:27:59Z", source_built: "2026-10-23 Colibri Stock Report", counts: {} },
     photo_base: PHOTO_BASE, can_manage: true, open_reports: REPORTS.filter((r) => r.status === "open").length,
-    capabilities: { filter_version: V2 ? 2 : 1, ...(HELD === "new" ? { held_reasons: true, ...(PIECES ? { piece_states: true } : {}) } : {}), ...(FOLDS ? { folds: FOLDS === "on" } : {}) },
+    capabilities: { filter_version: V2 ? 2 : 1, ...(HELD === "new" ? { held_reasons: true, ...(PIECES ? { piece_states: true, ...(CAN_CHANGE ? { piece_change: true } : {}) } : {}) } : {}), ...(FOLDS ? { folds: FOLDS === "on" } : {}) },
   };
 }
 

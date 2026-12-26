@@ -26,10 +26,11 @@ python3 build.py        # writes ../index.html
 | `attempt.js` | the one-time reference of a post (step B): `post_once`, the question `post_check` and its repeats, the fallback to a service of before (its words: `outcome-view.js`) | `css/outcome.css` | `qa/attempt.js` |
 | `comeback.js` | the sale that came back, not posted: its editable copy in the tab, across a reload and a sign-in | | `qa/attempt.js` ("back: …") |
 | `sell.js` | "Sell this" in the Catalogue: `#/sell/<serial>` puts that piece on the sale by the rules of a scan, then the address is `#/sale`; the way back to the design keeps the sale in the tab, and another person's sale is left alone | | `qa/sell.js` |
-| `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
-| `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `css/panels.css` | `qa/clients.js` |
+| `../../ui/clients.js` | "Find client", **shared with the Catalogue**: the CRM session, the search, the client's card, the CRM's add form opened over it. What a tool puts in it (title, "No client", what "Use this client" does) is its `CLIENT_PANEL` | `../../ui/clients.css` | `qa/clients.js` |
+| `crmshim.js` | the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
+| `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `../../ui/clients.css` | `qa/clients.js` |
 | `slot.js` | the client on the sale: the slot on the sale and the payment | `css/sale.css` | `qa/clients.js` |
-| `client.js` | the search and the client panel, the new client held with the sale (its checks are the form's own, `addCheck`: a name of two letters, each error under its field; what the server refused at Post stands at its field when the form is opened again) | `css/panels.css` | `qa/clients.js` |
+| `client.js` | what the till adds to the client panel (`ui/clients.js`, below): the client on the sale, the new client held with the sale (its checks are the form's own, `addCheck`: a name of two letters, each error under its field; what the server refused at Post stands at its field when the form is opened again) | `css/panels.css` | `qa/clients.js` |
 | `tickets.js` | the ticket list, one ticket, its receipt, and void | `css/tickets.css` | `qa/tickets.js` |
 | `admin.js` | `#/admin`: Training / Live, the go-live date, clearing test sales | `css/admin.css` | `qa/admin.js` |
 

@@ -196,6 +196,24 @@ const MISSED = {
   [RICH_ID]: [{ id: 901, status: "open", asked_at: "2026-09-05", kind: "awaiting", brand: "Messika", late: false, answered: true, first_reply_minutes: 14,
     excerpt: "А кольцо Move в розовом золоте когда будет?", status_by: null, status_at: null }],
 };
+// Pieces reserved for a client, now and before (crm_client_reservations). The days are counted from today: a page says of a
+// reservation whether its day has come.
+const dayOn = (n) => new Date(Date.now() + (5 + 24 * n) * 3600e3).toISOString().slice(0, 10);
+const resPiece = (n, more) => ({ piece_id: "00000000-0000-4000-8000-00000000070" + n, brand: "Zz Aurelle", article: "Q-0006-WG", item: "Zz Rivière", category: "Bracelet", serial: "ZZ-70" + n, size: null,
+  cat_model_id: "Q0006", cat_variant_id: "Q0006-WG", cat_name_en: "Aurelle Rivière bracelet, white gold", cat_name_ru: "Браслет Aurelle Rivière, белое золото", cat_thumb_url: null, ...more });
+const RESERVED = {
+  [RICH_ID]: {
+    now: [
+      resPiece(1, { until: dayOn(-2), note: "Zz will decide with her husband", price_uzs: 48200000, since: dayOn(-9) + "T09:00:00Z", by: REP_A, size: "17" }),
+      resPiece(2, { until: dayOn(3), note: null, price_uzs: 30000000, since: dayOn(-1) + "T09:00:00Z", by: REP_B }),
+      resPiece(3, { until: null, note: null, price_uzs: null, since: dayOn(0) + "T03:00:00Z", by: null, cat_model_id: null, cat_variant_id: null, cat_name_en: null, cat_name_ru: null, item: null, article: null, brand: null })],
+    before: [
+      resPiece(4, { since: "2026-11-12T09:00:00Z", to: "2026-11-15T09:00:00Z", by: REP_A, ended: "bought", sold_at: "2026-11-15T09:05:00Z", ticket_id: TICKET_1, ticket_no: "ZZ-T-101" }),
+      resPiece(5, { since: "2026-10-28T09:00:00Z", to: "2026-11-03T09:00:00Z", by: REP_B, ended: "released", sold_at: null, ticket_id: null, ticket_no: null }),
+      resPiece(6, { since: "2026-10-04T09:00:00Z", to: "2026-10-04T12:00:00Z", by: REP_B, ended: "changed", sold_at: null, ticket_id: null, ticket_no: null })],
+  },
+};
+const reservations = (id) => RESERVED[id] || { now: [], before: [] };
 const transactions = (id) => {
   if (id === RICH_ID) return RICH_LINES;
   if (id === BARE_ID) return [];
@@ -249,7 +267,7 @@ function card(id) {
     (by_category[l.category] ??= { lines: 0, net: 0 }); by_category[l.category].lines++; by_category[l.category].net += l.net_uzs;
   }
   return {
-    client: { ...c }, queue: q, transactions: lines,
+    client: { ...c }, queue: q, transactions: lines, reservations: reservations(id),
     contacts: CONTACTS.filter((x) => x.client_id === id).sort((a, b) => (a.contacted_on < b.contacted_on ? 1 : -1)),
     personal: PERSONAL[id] || null,
     important_dates: DATES.filter((d) => d.client_id === id),
@@ -416,6 +434,9 @@ function handle(body) {
     if (a === "set_state" && body.state === "deleted" && transactions(body.id).length) {
       return [409, { error: "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside." }];
     }
+    if (a === "set_state" && body.state === "deleted" && reservations(body.id).now.length) {
+      return [409, { error: "A piece is reserved for this client, so the record cannot be deleted. Put the piece back in stock first." }];
+    }
     if (a === "set_state") { c.record_state = body.state; c.state_by = actor; c.state_at = new Date().toISOString(); c.state_reason = body.reason || null; }
     else if (c.client_owner === body.owner) return [409, { error: "That is already the owner." }];
     else { c.client_owner = c.assigned_owner = body.owner; c.assigned_by = actor; }
@@ -478,12 +499,15 @@ function handle(body) {
     const mine = DB.map(queueRow).filter((r) => r.client_owner === rep && !["merged", "deleted"].includes(r.review_status));
     const id = (i) => (mine[i] || mine[0]).client_id, nm = (i) => (mine[i] || mine[0]).display_name;
     return [200, { rep, own, reps, can_pick: canPick, as_of: "2026-10-16", days: 230,
-      summary: { clients: mine.length, spend: mine.reduce((t, r) => t + (r.lifetime_spend_uzs || 0), 0), contacted_30d: 2, never_contacted: 3, overdue: 1, dates_next_30: 2, follow_ups: 2, missed_open: 1 },
+      summary: { clients: mine.length, spend: mine.reduce((t, r) => t + (r.lifetime_spend_uzs || 0), 0), contacted_30d: 2, never_contacted: 3, overdue: 1, dates_next_30: 2, reservations: 2, follow_ups: 2, missed_open: 1 },
       dates: [
         { client_id: id(1), name: nm(1), kind: "child_birthday", label: null, on: "2026-10-13", in_days: -3, confirmed: true, years: null, do_not_contact: false },
         { client_id: id(0), name: nm(0), kind: "birthday", label: null, on: "2026-10-16", in_days: 0, confirmed: true, years: 40, do_not_contact: false },
         { client_id: id(2), name: nm(2), kind: "anniversary", label: "Wedding", on: "2026-10-27", in_days: 11, confirmed: true, years: 12, do_not_contact: true },
         { client_id: id(3), name: nm(3), kind: "birthday", label: null, on: "2026-11-02", in_days: 17, confirmed: false, years: null, do_not_contact: false }],
+      reservations: [
+        { ...resPiece(8, { size: "54" }), client_id: id(1), name: nm(1), until: dayOn(-4), in_days: -4 },
+        { ...resPiece(9), client_id: id(0), name: nm(0), until: dayOn(0), in_days: 0 }],
       to_contact_total: 4,
       to_contact: [
         { client_id: id(0), name: nm(0), reason: "overdue", days_since: 301, last_contact_on: "2025-12-19", last_purchase_at: "2026-03-02", spend: 412000000, lifecycle: "At risk", abc: "A", record_type: "client" },
@@ -651,6 +675,7 @@ function fullCockpit(d) {
       { ...more, kind: "partner_birthday", label: null, on: "2026-11-06", in_days: 21, confirmed: true, years: null },
       { ...more, kind: "other", label: "Zz открытие галереи современного искусства", on: "2026-11-12", in_days: 27, confirmed: true, years: 5 }]),
     ["DLD-0013", "DLD-0801", "DLD-0007", "DLD-0019", "DLD-0802", "DLD-0803"]),
+    reservations: people(d.reservations, ["DLD-0801", "DLD-0001"]),
     to_contact_total: 57,
     to_contact: people(d.to_contact.concat(moreNames.map((name, i) => ({ reason: i % 2 ? "overdue" : "never", days_since: i % 2 ? 231 + i * 97 : null,
       last_contact_on: i % 2 ? "2026-0" + (1 + (i % 2)) + "-14" : null, last_purchase_at: "202" + (3 + (i % 3)) + "-0" + (1 + i) + "-21", spend: 1,
@@ -693,7 +718,7 @@ function handleFull(body) {
 }
 // The data as it was when this file was read, put back in place: the parts of a run (qa/test.js) share one stand-in, and what
 // one of them saves is not the next one's business.
-const STORES = [DB, DEMO, CONTACTS, PERSONAL, DATES, SUGGESTED, EVENTS, CHATS, MISSED], FRESH = structuredClone(STORES), first = nextPrs;
+const STORES = [DB, DEMO, CONTACTS, PERSONAL, DATES, SUGGESTED, EVENTS, CHATS, MISSED, RESERVED], FRESH = structuredClone(STORES), first = nextPrs;
 function reset() {
   structuredClone(FRESH).forEach((was, i) => {
     const now = STORES[i];
@@ -703,4 +728,4 @@ function reset() {
   nextPrs = first;
   SAVED.clear();
 }
-module.exports = { reset, handle, handleRich, handleFull, signIn, record: find, selfOf, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID, LONG_ID };
+module.exports = { reset, handle, handleRich, handleFull, signIn, record: find, selfOf, CONTACTS, DATES, SUGGESTED, RESERVED, RICH_ID, BARE_ID, LONG_ID };

@@ -24,7 +24,7 @@ const full = (m) => { m.handle = m.handleFull; };
 const paged = answers((h, b) => { const r = h(b); return b.action === "clients" && r[0] === 200 && !b.ids ? [200, { ...r[1], total: 312 }] : r; });
 const nobody = answers((h, b) => (b.action === "clients" ? [200, { rows: [], total: 0, limit: 50, offset: 0 }] : h(b)));
 const fails = (action, words) => answers((h, b) => (b.action === action ? [500, { error: words }] : h(b)));
-const quiet = answers((h, b) => { const r = h(b); return b.action === "cockpit" && r[0] === 200 ? [200, { ...r[1], dates: [], to_contact: [], to_contact_total: 0, follow_ups: [], missed: [] }] : r; });
+const quiet = answers((h, b) => { const r = h(b); return b.action === "cockpit" && r[0] === 200 ? [200, { ...r[1], dates: [], to_contact: [], to_contact_total: 0, follow_ups: [], reservations: [], missed: [] }] : r; });
 // one client's answer, changed: patch(document) on a copy
 const client = (id, patch) => answers((h, b) => { const r = h(b); if (b.action !== "client" || b.id !== id || r[0] !== 200) return r; const d = JSON.parse(JSON.stringify(r[1])); patch(d); return [200, d]; });
 const outcome = (record_state, reason, more) => client("DLD-0003", (d) => {
@@ -91,6 +91,8 @@ const STATES = [
   card("client-purchases-rich", "rich", "purchases"),
   card("client-purchases-category", "DLD-0001", "purchases", steps(run(() => { S.purView = "category"; renderDrawer(); }), pause(60))),
   card("client-purchases-none", "bare", "purchases"),
+  card("client-reservations-rich", "rich", "reservations"),
+  card("client-reservations-none", "bare", "reservations"),
   card("client-history-rich", "rich", "history"),
   card("client-history-none", "bare", "history"),
   card("client-details-rich", "rich", "cleanup"),

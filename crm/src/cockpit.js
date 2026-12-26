@@ -2,7 +2,7 @@
    The cockpit (24 Nov 2026)
    A sales rep's own cabinet beside the list of all clients: the dates coming up
    for her clients, who to contact (never approached, or not for 230 days),
-   purchases still to follow up, what clients asked for and did not get, and her
+   reservations whose day has come (reservations.js), purchases still to follow up, what clients asked for and did not get, and her
    clients by value. One document from crm-api `cockpit`, computed in the
    database. A login that is a rep sees its own; a login that is not a rep
    chooses whose to look at. Every row opens the client's card.
@@ -66,9 +66,9 @@ function ckRel(n) {
 }
 const ckName = (r) => blank(r.name || r.display_name) ? tr("Unnamed record") : (r.name || r.display_name);
 // One table whose rows open the client's card; the client leads the row, and the block it becomes in a frame of px or less.
-// heads: the other columns; right: the first of them that is a figure.
-function ckTable(id, px, title, heads, rows, cells, right) {
-  const t = kitTable(id, px, [tr("Client"), ...heads].map((label, i) => ({ label, r: i >= right })), rows.map((r) => ({ id: r.client_id, open: () => openCard(r.client_id),
+// heads: the other columns; right: the first of them that is a figure; open: what a row does instead.
+function ckTable(id, px, title, heads, rows, cells, right, open) {
+  const t = kitTable(id, px, [tr("Client"), ...heads].map((label, i) => ({ label, r: i >= right })), rows.map((r) => ({ id: r.client_id, open: () => (open ? open(r) : openCard(r.client_id)),
     name: tr("Open {id}", { id: r.client_id }) + " — " + ckName(r), cells: cells(r) })), title);
   t.id = id;
   return t;
@@ -173,5 +173,5 @@ function renderCockpit() {
     return;
   }
   host.setAttribute("aria-busy", k.loading ? "true" : "false");
-  host.append(head, ckKpis(d, own), el("div", { class: "ck-grid" }, [ckDates(d), ckContact(d), ckFollow(d), ckMissed(d), ckClients(d, own)]));
+  host.append(head, ckKpis(d, own), el("div", { class: "ck-grid" }, [ckDates(d), ckReservations(d), ckContact(d), ckFollow(d), ckMissed(d), ckClients(d, own)]));
 }

@@ -79,7 +79,7 @@ module.exports = async (run, browser) => {
       const P = `client's tabs, ${w} x ${h}: `, { ctx, page, errors } = await setup(browser, { width: w, height: h }, { touch: w < 1000 });
       await settled(page); await openIt(page, RICH_ID);
       const seen = await page.$$eval(".kit-tab", (ns) => ns.filter((n) => n.getClientRects().length).map((n) => [n.textContent.replace(/\d+$/, ""), n.getAttribute("aria-current")].join(":")));
-      check(P + "Overview, Purchases, Details, History, one marked, the views not among them", seen.join() === "Overview:page,Purchases:,Details:,History:", seen.join());
+      check(P + "Overview, Purchases, Reservations, Details, History, one marked, the views not among them", seen.join() === `Overview:page,Purchases:,${w < 721 ? "Reserved" : "Reservations"}:,Details:,History:`, seen.join());
       await page.evaluate(() => { document.querySelector("#drawer .drawer-body").style.minHeight = "3000px"; window.scrollTo(0, 1500); }); await page.waitForTimeout(120);
       const at = () => page.evaluate(() => ({ bar: Math.round(document.querySelector(".kit-head").getBoundingClientRect().bottom), tabs: Math.round(document.querySelector(".card-tabs").getBoundingClientRect().top) }));
       const p = await at(), goes = w < 600 || h < 520;
