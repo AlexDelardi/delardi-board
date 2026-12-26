@@ -21,7 +21,6 @@ Object.assign(RU, {
     "Продажу на экране начал(а) {who}. Проведите её, отложите или уберите из неё изделия, затем выберите изделие снова.",
 });
 const SELL_RE = /^#\/sell\/([^/?#]+)/;
-S.sellTrip = false;                                // opened from the Catalogue's button; kept with the sale (app.js keepSale)
 let sellAsking = false, sellLeft = false;          // sellLeft: the person chose to leave the sale behind
 let sellHold = null;                               // the check of a sale that was being suspended (keptSuspending)
 function sellSerial() {
@@ -40,7 +39,8 @@ const onSale = () => ["sale", "sell"].includes(route().name);
 async function sellFromAddress(note) {
   const serial = sellSerial();
   if (serial === null || S.locked || sellAsking) return;
-  S.sellTrip = true; sellAsking = true;
+  sellAsking = true;
+  try { history.replaceState(Object.assign({}, history.state, { sellAsked: true }), ""); } catch (e) { /* ignore */ }
   try { await sellPiece(serial, note); }
   finally { sellAsking = false; document.querySelectorAll("#sell-wait").forEach((n) => n.remove()); }
   if (!S.locked && sellSerial() !== null && sellSerial() !== serial) sellFromAddress(note);      // one more came meanwhile
@@ -54,23 +54,28 @@ async function sellPiece(serial, note) {
   try { found = (await api("search", { q: serial })).pieces || []; }
   catch (e) { if (e.status !== 401 && !S.locked) no(e.message); return; }
   // a sale on its way to the suspended ones takes no more pieces: the answer to that first
-  if (sellHold) await sellHold;
   while (suspending && !S.locked) await new Promise((go) => setTimeout(go, 50));
+  if (S.sale.suspend_asked && !S.locked) await (sellHold || keptSuspending());
   if (S.locked || unknown()) return;
+  if (S.sale.suspend_asked) { no(tr("It is not known whether the sale was suspended. Look in Suspended before you do it again.")); return; }
   if (!onSale()) { no(tr("The sale went on while the piece was looked up. Go back to the sale and choose the piece again.")); return; }
-  const by = S.sale.made_by, p = found.find((x) => sameSerial(x.serial, serial));
-  if (by && !sameName(by, S.name)) {
-    if (S.sale.lines.length) { no(tr("The sale on screen was begun by {who}. Post it, suspend it or take its pieces off, then choose the piece again.", { who: who(by) })); return; }
-    S.sale = newSale(); S.lastPct = null;          // no piece on it: what is left of it does not go to another person's sale
-  }
+  const by = S.sale.made_by, other = !!by && !sameName(by, S.name), p = found.find((x) => sameSerial(x.serial, serial));
+  if (other && S.sale.lines.length) { no(tr("The sale on screen was begun by {who}. Post it, suspend it or take its pieces off, then choose the piece again.", { who: who(by) })); return; }
   if (!p) { no(tr("It was not found among the pieces in the house.")); return; }
   if (!inSale(p) && !p.sellable) { no(tr("It cannot be sold: {why}.", { why: stateWords(p) })); return; }
+  if (other) { S.sale = newSale(); S.lastPct = null; }     // no piece on it: what is left of it does not go to another person's sale
   const had = S.sale.lines.length;
   sellAddressDone(serial);
+  S.sale.trip = true;                              // kept when the page is left, as long as it is this sale
   addPiece(p, false);
   if (had && S.sale.lines.length > had) toast(tr("Added to the sale in progress: {n}.", { n: pl(S.sale.lines.length, "piece") }));
 }
-window.addEventListener("hashchange", () => { sellSteps(); sellFromAddress(); });
+// Back to an address that was asked about before the person went on: not a new choice.
+window.addEventListener("hashchange", () => {
+  sellSteps();
+  if (sellSerial() !== null && !sellAsking && history.state && history.state.sellAsked) { sellAddressDone(sellSerial()); renderAll(); return; }
+  sellFromAddress();
+});
 const sellWaits = () => (sellSerial() === null || !S.rights.post || S.attempt ? null : el("p", { class: "small", id: "sell-wait", role: "status", text: tr("Looking up {s}…", { s: sellSerial() }) }));
 
 /* The way back, on the sale screen of such a trip. ui/back.js writes it into the history entry the page was opened on; the
@@ -85,26 +90,50 @@ function sellSteps() {
   return sellAt;
 }
 function sellBack() {
-  if (!S.sellTrip || !sellSteps() || history.length <= sellAt) return null;
+  if (!sellSteps() || history.length <= sellAt) return null;
   return el("button", { type: "button", class: "btn quiet", id: "sell-back", onclick: () => {
-    kitUnsavedAsk(LANG).then((ok) => { if (ok) { kitUnsavedLeaving(); history.go(-sellAt); } }); } },
+    kitUnsavedAsk(LANG).then((ok) => {
+      if (!ok || !sellSteps()) return;
+      S.sale.trip = true;                          // also a sale begun here by a scan
+      kitUnsavedLeaving(); history.go(-sellAt);
+    }); } },
     el("span", { "aria-hidden": "true", text: "← " }), kitBackLabel(LANG, { from: "catalogue", thing: "model" }));
 }
-// Before the start draws the page: a reload or a sign-in comes back to the same entry.
-function sellBoot() { if (sellSteps() && onSale()) S.sellTrip = true; }
-// Left by the button, or by the browser's own Back. A page with the sale sent and not answered keeps that by itself.
-window.addEventListener("pagehide", () => { if (S.sellTrip && !sellLeft && !S.locked && !S.attempt) keepSale(); });
+// Left by the button, or by the browser's own Back. A page with the sale sent and not answered keeps that by itself. The copy
+// of a sale that this page set aside and then suspended, posted or replaced is not left behind.
+window.addEventListener("pagehide", () => {
+  if (S.locked) return;
+  if (keptOf && keptOf !== S.sale) { sstore(KEPT_KEY, null); keptOf = null; }
+  if (S.sale.trip && !sellLeft && !S.attempt) keepSale();
+});
 window.addEventListener("pageshow", (e) => { if (e.persisted) sellLeft = false; });
 
-// The sale was set aside while it was being suspended, so it may be among the suspended ones: then that is where it is.
+// With the kept sale (app.js keepSale, takeKeptSale). A lock comes back to the same history entry, but ui/back.js carries
+// only its own mark over the sign-in: the steps go with the sale.
+const sellKeep = () => (S.locked && sellAt ? { steps: sellAt, len: history.length } : undefined);
+function sellKept(k) {
+  const b = k.back;
+  if (b && !sellSteps() && b.len === history.length && b.steps > 0 && b.steps < b.len) { sellAt = b.steps; try { history.replaceState(Object.assign({}, history.state, { sellSteps: sellAt }), ""); } catch (e) { sellAt = 0; } }
+  if (S.sale.suspend_asked) keptSuspending();
+}
+// Is the tab's copy one that a later page of the till set aside on such a trip? (app.js pageshow)
+function sellNewer() {
+  const k = readJSON(KEPT_KEY);
+  return !!(k && k.sale && k.sale.trip && Array.isArray(k.sale.lines) && k.mode === S.mode);
+}
+
+// Suspend was asked for this sale and its answer never came (s.suspend_asked): is it among the suspended ones? Then that is
+// where it is. A list that could not be read says nothing, and the mark stays.
 function keptSuspending() {
   const s = S.sale;
   sellHold = loadDrafts().then((list) => {
     if (!list || S.sale !== s || S.locked) return;
     const pieces = (x) => x.lines.map((l) => l.piece_id).sort().join(), d = list.find((x) => x.draft_id !== s.draft_id && pieces(x) === pieces(s));
+    s.suspend_asked = undefined;
     if (!d) return;
     S.sale = newSale(); S.lastPct = null;
     if (onSale()) renderAll(); else go("#/sale");
     toast(tr("Sale suspended as #{n}.", { n: d.draft_id }));
   }).finally(() => { sellHold = null; });
+  return sellHold;
 }

@@ -123,6 +123,7 @@ async function suspendSale() {
   const sale = suspendBody(s);
   suspending = true;
   if (S.back) { S.back.suspending = true; saveBack(); }   // comeback.js: a reload before the answer finds out
+  else s.suspend_asked = true;                            // sell.js: the same for a sale the tab sets aside
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
     S.sale = newSale(); S.lastPct = null;
@@ -132,6 +133,7 @@ async function suspendSale() {
     loadDrafts();
   } catch (e) {
     // refused: it is not suspended. No answer (the connection, the time limit, a reload), a failed server: not known, and the mark stays
+    if (!notKnown(e)) s.suspend_asked = undefined;
     if (!notKnown(e) && S.back && S.back.suspending) { S.back.suspending = undefined; saveBack(); }
     if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (notKnown(e)) {

@@ -583,9 +583,10 @@ function askLeaveFrozen() {
 // only once the way out goes on, so Stay on the till's own question keeps it.
 function beforeLeave(href) {
   const go = () => { dropTyping(); return true; };
-  if (S.locked || !href || (!S.sale.lines.length && !S.attempt)) return Promise.resolve(go());
+  if (S.locked || !href || (!S.sale.lines.length && !S.attempt && !S.sale.trip)) return Promise.resolve(go());
   let same = false;
   try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
+  if (!same && !S.sale.lines.length && !S.attempt) { sellLeft = true; return Promise.resolve(go()); }   // no piece on it: as any other
   if (same) return leavingFrozen(href) ? askLeaveFrozen().then((ok) => (ok ? go() : false)) : Promise.resolve(go());
   // U1-1: a sale with unknown status is kept in this tab only
   if (S.attempt) return kitConfirm({ title: tr("Leave the till?"), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG,
@@ -624,14 +625,14 @@ function renderHeader() {
    The same for "View in CRM" during a sale (wave 4.2b, client.js crmLink): the CRM's card opens in this tab, and Back
    (or any way back to the till in this tab) brings the sale back. */
 const KEPT_KEY = "sales_kept_sale";       // sessionStorage: this tab only, gone when it closes
-let keptHere = false;                     // this page set its sale aside when it was left (pageshow, below)
+let keptOf = null;                        // the sale this page set aside (sell.js: the copy of one that is over goes)
 function keepSale() {
   // a sale that came back is kept for its account (comeback.js). When the tab cannot write its latest changes, the copy
   // before them stays and the person has been told: never here, where the next seller to sign in would get it
   if (S.back) { saveBack(); if (S.back) { sstore(KEPT_KEY, null); return; } }
   if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
-  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, by: S.sale.made_by || S.name, trip: S.sellTrip || undefined, suspending: suspending || undefined, sale: S.sale, lastPct: S.lastPct }));
-  keptHere = true;
+  sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, by: S.sale.made_by || S.name, back: sellKeep(), sale: S.sale, lastPct: S.lastPct }));
+  keptOf = S.sale;
 }
 function takeKeptSale() {
   let k = null;
@@ -640,8 +641,7 @@ function takeKeptSale() {
   if (!k || !k.sale || !Array.isArray(k.sale.lines) || k.mode !== S.mode) return 0;
   S.sale = Object.assign(newSale(), k.sale);
   if (k.by) S.sale.made_by = k.by;                 // sell.js: whose sale it is
-  if (k.trip) S.sellTrip = true;
-  if (k.suspending) keptSuspending();             // sell.js: it may be suspended by now
+  sellKept(k);                                    // sell.js: its way back; and it may be suspended by now
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   return S.sale.lines.length;
 }
@@ -704,15 +704,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-// A page brought back whole from the browser's cache (Back from the CRM's card) has the sale it was left with. The tab's copy
-// is the newer one: another page of the till may have taken it meanwhile and added a piece ("Sell this"), or posted it, and
-// then there is none. So the copy is taken, and dropped, so that a later reload cannot bring it back again. A page on which the till
+// A page brought back whole from the browser's cache (Back from the CRM's card) still has its sale: what was set aside for
+// the trip is dropped, so a later reload cannot bring back a sale that was posted or changed since. Only a sale of the
+// Catalogue's button is taken from the tab: the page that set it aside was the later one, and may have added a piece. A page on which the till
 // never opened (startPage) has no sale: what the tab keeps is all there is of it, and stays.
 window.addEventListener("pageshow", (e) => { 
   if (!e.persisted) return;
-  if (S.ref && keptHere && !S.locked && !S.attempt && !S.back) { S.sale = newSale(); S.lastPct = null; takeKeptSale(); renderAll(); }
+  if (S.ref && !S.locked && !S.attempt && !S.back && sellNewer()) { takeKeptSale(); renderAll(); }
   else if (S.ref) sstore(KEPT_KEY, null);
-  keptHere = false;
   idleCheck();
 });
 
@@ -814,7 +813,7 @@ function restoreSession() {
 
 (function boot() {
   kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
-  sellBoot();       // sell.js: from the Catalogue's button?
+  sellSteps();      // sell.js: the way back to the design, before the address changes
   document.documentElement.lang = LANG;
   kitUnsaved(setTotalDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });

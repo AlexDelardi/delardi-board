@@ -75,7 +75,7 @@ module.exports = async (run, browser) => {
     // the design page of the test is the till itself: what it took back from the tab is put aside again, as the Catalogue would leave it
     const kept = await page.evaluate(() => { keepSale(); return JSON.parse(sessionStorage.getItem("sales_kept_sale")); });
     check("sell: the sale was kept on the way back, with whose it is", kept && kept.sale.lines.length === 1 && !!kept.by, JSON.stringify(kept && kept.by));
-    await page.evaluate(() => { S.sellTrip = false; });
+    await page.evaluate(() => { S.sale.trip = undefined; });
     await fromCatalogue(page, "ZZ.00.40001"); await page.waitForFunction(() => S.sale.lines.length === 2);
     check("sell: the second piece joins the sale and the till says so", await serials(page) === "ZZ.00.30001,ZZ.00.40001" && /Added to the sale in progress: 2 pieces\./.test(await toast(page)), await toast(page));
     check("sell: no script errors on the trip", !errors.length, errors.join());
@@ -179,8 +179,8 @@ module.exports = async (run, browser) => {
     // the page was left before the answer to Suspend: the server has the sale, and so has the tab
     await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
     await addLine(page, "ZZ.00.40001");
-    await page.evaluate(async () => { const s = S.sale; suspending = true; keepSale(); suspending = false; await api("suspend", { sale: suspendBody(s), expect_mode: S.mode }); S.sellTrip = false; });
-    const was = await page.evaluate(() => sessionStorage.getItem("sales_kept_sale")); check("sell: the copy says that it was being suspended", JSON.parse(was).suspending === true);
+    await page.evaluate(async () => { const s = S.sale; s.suspend_asked = true; keepSale(); await api("suspend", { sale: suspendBody(s), expect_mode: S.mode }); S.sale = newSale(); keptOf = null; });
+    const was = await page.evaluate(() => sessionStorage.getItem("sales_kept_sale")); check("sell: the copy says that it was being suspended", JSON.parse(was).sale.suspend_asked === true);
     await page.reload(); await said(page, "Sale suspended as #");
     check("sell: found among the suspended ones, it is not on screen as well", !await serials(page));
     await ctx.close();
@@ -190,10 +190,12 @@ module.exports = async (run, browser) => {
     const { ctx, page } = await setup(browser, V); const back = () => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
     await addLine(page, "ZZ.00.30001"); await page.evaluate(() => keepSale());
     // another page of the till took the copy and added a piece
-    await page.evaluate(() => { const k = JSON.parse(sessionStorage.getItem("sales_kept_sale")); k.sale.lines.push({ ...k.sale.lines[0], piece_id: "zz", serial: "ZZ-2" }); sessionStorage.setItem("sales_kept_sale", JSON.stringify(k)); });
+    await page.evaluate(() => { const k = JSON.parse(sessionStorage.getItem("sales_kept_sale")); k.sale.trip = true; k.sale.lines.push({ ...k.sale.lines[0], piece_id: "zz", serial: "ZZ-2" }); sessionStorage.setItem("sales_kept_sale", JSON.stringify(k)); });
     await back(); check("sell: it takes the newer sale", await serials(page) === "ZZ.00.30001,ZZ-2" && await page.evaluate(() => sessionStorage.getItem("sales_kept_sale") === null), await serials(page));
+    await page.evaluate(() => { S.sale.trip = undefined; keepSale(); });
+    await back(); check("sell: an ordinary sale set aside for a trip stays as the page has it", await serials(page) === "ZZ.00.30001,ZZ-2" && await page.evaluate(() => sessionStorage.getItem("sales_kept_sale") === null));
     await page.evaluate(() => { keepSale(); sessionStorage.removeItem("sales_kept_sale"); });
-    await back(); check("sell: posted from the other page, it is not here either", !await serials(page));
+    await back(); check("sell: without a copy in the tab too", await serials(page) === "ZZ.00.30001,ZZ-2", await serials(page));
     await ctx.close();
   });
 
@@ -203,6 +205,51 @@ module.exports = async (run, browser) => {
     check("sell: a refusal says the start's notice too", /was not added\..*Zz another sale is kept\.$/.test(await toast(page)), await toast(page));
     await page.goto(PAGE_URL + "?y=1#/sell/%E0%A4%A"); await said(page, "was not found");
     check("sell: a damaged address leaves a working till", !!await page.$("#q") && await hash(page) === "#/sale" && !errors.length, errors.join());
+    await ctx.close();
+  });
+
+  await run("sell: the trip ends with its sale", async () => {
+    const { ctx, page } = await setup(browser, V, { hash: at("ZZ.00.30001") });
+    const hide = () => page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent("pagehide")); return sessionStorage.getItem("sales_kept_sale"); });
+    await page.waitForSelector("#lines .line"); await page.evaluate(() => keepSale());
+    await page.click("#suspend"); await page.waitForFunction(() => !S.sale.lines.length);
+    await page.evaluate(() => { useClient("DLD-9001", "Zz"); });
+    check("sell: the next sale's client is not kept, nor the copy of the one that is over", await hide() === null);
+    await page.reload(); await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref);
+    check("sell: a reload clears it, as before", await page.evaluate(() => !S.sale.client_id));
+    // a trip's sale emptied of its pieces, left by the menu
+    await page.evaluate((h) => { location.hash = h; }, at("ZZ.00.80001")); await page.waitForSelector("#lines .line");
+    await page.click("#lines .l-x"); await page.evaluate(() => { useClient("DLD-9001", "Zz"); }); await page.evaluate(() => beforeLeave("../crm/"));
+    check("sell: left by the menu without a piece, its client is not kept", await hide() === null);
+    await ctx.close();
+  });
+
+  await run("sell: Suspend without an answer", async () => {
+    const { ctx, page } = await setup(browser, V, { hash: at("ZZ.00.30001") }); await page.waitForSelector("#lines .line");
+    let how = "lost";
+    await page.route("**/functions/v1/sales-api", async (r) => { const b = JSON.parse(r.request().postData() || "{}");
+      if (b.action === "suspend" && how === "lost") { mock.handle(b); return r.abort(); }
+      if (b.action === "drafts" && how !== "read") return r.abort(); return r.fallback(); });
+    await page.click("#suspend"); await said(page, "not known whether the sale was suspended");
+    await page.evaluate((h) => { location.hash = h; }, at("ZZ.00.40001")); await said(page, "ZZ.00.40001 was not added");
+    check("sell: while that is not known no piece joins the sale", await serials(page) === "ZZ.00.30001" && /not known whether the sale was suspended/.test(await toast(page)), await toast(page));
+    await page.reload(); await page.waitForSelector("#lines .line");
+    check("sell: a reload does not forget it", await page.evaluate(() => S.sale.suspend_asked === true));
+    how = "read"; await page.evaluate((h) => { location.hash = h; }, at("ZZ.00.40001")); await page.waitForFunction(() => S.sale.lines.length === 1 && S.sale.lines[0].serial === "ZZ.00.40001");
+    check("sell: once the list is read the sale is where it is, and the piece begins the next", await page.evaluate(() => !S.sale.suspend_asked));
+    await ctx.close();
+  });
+
+  await run("sell: the lock on a later step, and an old address", async () => {
+    const { ctx, page } = await setup(browser, V, { hash: "#/tickets" });
+    await fromCatalogue(page, "ZZ.00.30001"); await page.waitForSelector("#sell-back");
+    await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForSelector("#screen-tickets");
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#sell-back");
+    await page.evaluate(() => { lockDown(); history.replaceState(null, "", location.href); }); await login(page); await page.waitForSelector("#lines .line");
+    check("sell: the way back is there after the sign-in, with its steps", !!await page.$("#sell-back") && await page.evaluate(() => sellSteps()) === 3);
+    await page.evaluate((h) => { history.pushState({ sellAsked: true }, "", h); history.pushState(null, "", "#/pay"); history.back(); }, at("ZZ.00.40001"));
+    await page.waitForFunction(() => location.hash === "#/sale"); await settle(page);
+    check("sell: Back to an address already answered adds nothing", await serials(page) === "ZZ.00.30001", await serials(page));
     await ctx.close();
   });
 };
