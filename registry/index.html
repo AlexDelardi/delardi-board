@@ -263,6 +263,106 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   select, .kit-choice-sel { padding-left: 8px; }
 }
 
+.q-box { position: relative; display: block; }
+.q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
+.q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
+.client-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.client-slot > .lbl { margin: 0; }
+.client-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.client-acts .btn { padding: 0 12px; }
+.client-chip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.client-chip + .client-acts { margin-left: 32px; gap: 0; }
+.client-chip + .client-acts .btn { padding: 0 8px; }
+.client-ic { flex: none; width: 28px; height: 28px; color: var(--navy); }
+.client-ic svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.client-who { min-width: 0; }
+.client-who .item, .client-who .cid, .client-who .hint { display: block; }
+.client-who .cid { color: var(--slate); font: 13px/1.45 var(--sans); }
+.panel.cpbox { display: flex; flex-direction: column; gap: 16px; padding: 0; }
+.cp-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
+.cp-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
+.cp-head .close { width: var(--tap); min-width: var(--tap); padding: 0; font-size: 21px; line-height: 1; }
+.cp-body { padding: 0 24px; display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; }
+.cp-body p { margin: 0; }
+.cp-foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; background: var(--white); border-top: 1px solid var(--mist); }
+.cp-foot .cp-use { margin-left: auto; }
+.cp-search input { width: 100%; min-height: var(--tap); }
+.cl-list { display: flex; flex-direction: column; }
+.cl-list:not(:empty) { border: 1px solid var(--sky); }
+.cl-row {
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; text-align: left; width: 100%;
+  border: 0; border-top: 1px solid var(--mist); border-left: 3px solid transparent; background: var(--white); padding: 10px 12px 10px 13px; min-height: 60px; color: var(--navy-deep); cursor: pointer;
+}
+.cl-row:first-child { border-top: 0; }
+.cl-row:hover, .cl-row.on { background: var(--card); }
+.cl-row.on { border-left-color: var(--navy); }
+.cl-row:focus-visible { outline-offset: -2px; }
+.cl-name { font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.cl-meta { font: 13px/1.45 var(--sans); color: var(--slate); overflow-wrap: anywhere; }
+.cl-list > .small { margin: 0; padding: 12px; }
+.client-card { display: flex; flex-direction: column; gap: 12px; }
+.cc-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.cc-name { margin: 0; font: normal 24px/1.3 var(--serif); color: var(--navy); min-width: 0; overflow-wrap: anywhere; }
+.cc-name .cid { display: block; color: var(--slate); font: 13px/1.45 var(--sans); }
+.cc-crm { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; color: var(--navy); }
+.cc-owner { font-size: 13px; color: var(--slate); }
+.cc-owner b { font-weight: 400; color: var(--slate); }
+.cc-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--slate); }
+.cc-sec h5 { display: block; margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
+.purchases { display: flex; flex-direction: column; }
+.purchase {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%;
+  min-height: 48px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--mist); background: none; text-align: left; font: 13px/1.45 var(--sans); color: var(--slate);
+}
+.purchase:nth-child(even) { background: var(--card); }
+.purchase.link { cursor: pointer; }
+.purchase.link .pu-item { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sky); }
+.purchase.link:hover { background: var(--mist); }
+.pu-date { color: var(--slate); font-variant-numeric: tabular-nums; }
+.pu-item { overflow-wrap: anywhere; font: normal 16px/1.35 var(--serif); color: var(--navy-deep); }
+.pu-net { text-align: right; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.cc-note { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }
+.cc-note .when { color: var(--slate); font-size: 13px; }
+.cc-dates { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+.cc-dates li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
+.addwrap { position: fixed; inset: 0; z-index: 105; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.add-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); }
+.addbox { position: relative; width: min(560px, 100%); max-height: 100%; overflow-y: auto; background: var(--white); border: 1px solid var(--mist); border-top: 3px solid var(--navy); }
+.addbox:focus { outline: none; }
+.addbox .sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
+.addbox .sheet-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); }
+.editor { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px 0; font-size: 15px; }
+.editor fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.editor legend, .editor .lbl { display: block; margin: 0 0 4px; padding: 0; color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.editor > .lbl { margin-bottom: -8px; }
+.editor :is(input[type=text], input[type=tel], select, textarea) { width: 100%; font-size: 16px; }
+.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; }
+.editor .opt { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 8px 9px; border: 1px solid var(--sky); line-height: 1.35; cursor: pointer; }
+.editor .opt:hover { border-color: var(--navy); }
+.editor .opt:has(> input:checked) { border-color: var(--navy); outline: 1px solid var(--navy); outline-offset: -2px; }
+.editor .opt input { flex: none; width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--navy); }
+.editor .hint { margin: 0; color: var(--slate); font-size: 13px; line-height: 1.45; }
+.addbox .form-actions { position: sticky; bottom: 0; z-index: 1; margin: 4px -24px 0; padding: 12px 24px; background: var(--white); border-top: 1px solid var(--mist); }
+.addbox .editor :is(input, select, .opt, button) { scroll-margin: 72px 0; }
+.add-dup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font-size: 13px; }
+
+@media (max-width: 599px) {
+  .cp-head { padding-left: 16px; }
+  .cp-body { padding: 0 16px; }
+  .cp-foot { padding: 12px 16px; }
+  .cp-foot .cp-use { flex: 1 0 100%; margin-left: 0; order: -1; }
+  .purchase { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .purchase .pu-date { grid-row: 2; }
+}
+@media (max-width: 720px) {
+  .addwrap { padding: 0; align-items: flex-end; }
+  .addbox { display: flex; flex-direction: column; width: 100%; height: 100%; border-width: 3px 0 0; }
+  .addbox .sheet-head { padding-left: 16px; }
+  .addbox .editor { flex: 1 0 auto; padding: 12px 16px 0; }
+  .addbox .form-actions { margin: auto -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .addbox .form-actions .btn { flex: 1; }
+}
+
 body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 html { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -363,9 +463,6 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .sale-find .search { flex: 1 1 auto; min-width: 0; }
 .sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
 .sale-find .field-stack select { width: 100%; padding-right: 8px; }
-.q-box { position: relative; display: block; }
-.q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
-.q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
 .sugg {
   position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
   background: var(--white); border: 1px solid var(--sky); border-top: 2px solid var(--navy);
@@ -444,18 +541,6 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .line > .l-err { grid-column: 2 / -1; }
 :is(#set-total-box, .line) .field-err { font-size: 13px; color: var(--alert); margin: 4px 0 0; }
 
-.client-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.client-slot > .lbl { margin: 0; }
-.client-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.client-acts .btn { padding: 0 12px; }
-.client-chip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.client-chip + .client-acts { margin-left: 32px; gap: 0; }
-.client-chip + .client-acts .btn { padding: 0 8px; }
-.client-ic { flex: none; width: 28px; height: 28px; color: var(--navy); }
-.client-ic svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; }
-.client-who { min-width: 0; }
-.client-who .item, .client-who .cid, .client-who .hint { display: block; }
-.client-who .cid { color: var(--slate); font: 13px/1.45 var(--sans); }
 .no-crm { font-size: 13px; color: var(--slate); padding: 4px 12px; border: 1px dashed var(--slate); }
 .new-client-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--slate); }
 
@@ -862,74 +947,6 @@ a.tk-no:has(+ .tk-no2) { align-items: flex-end; }
 .seg .btn { border: 0; min-width: 120px; }
 .seg .btn + .btn { border-left: 1px solid var(--navy); }
 
-.panel.cpbox { display: flex; flex-direction: column; gap: 16px; padding: 0; }
-.cp-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
-.cp-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
-.cp-head .close { width: var(--tap); min-width: var(--tap); padding: 0; font-size: 21px; line-height: 1; }
-.cp-body { padding: 0 24px; display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; }
-.cp-body p { margin: 0; }
-.cp-foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; background: var(--white); border-top: 1px solid var(--mist); }
-.cp-foot .cp-use { margin-left: auto; }
-.cp-search input { width: 100%; min-height: var(--tap); }
-.cl-list { display: flex; flex-direction: column; }
-.cl-list:not(:empty) { border: 1px solid var(--sky); }
-.cl-row {
-  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; text-align: left; width: 100%;
-  border: 0; border-top: 1px solid var(--mist); border-left: 3px solid transparent; background: var(--white); padding: 10px 12px 10px 13px; min-height: 60px; color: var(--navy-deep); cursor: pointer;
-}
-.cl-row:first-child { border-top: 0; }
-.cl-row:hover, .cl-row.on { background: var(--card); }
-.cl-row.on { border-left-color: var(--navy); }
-.cl-row:focus-visible { outline-offset: -2px; }
-.cl-name { font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
-.cl-meta { font: 13px/1.45 var(--sans); color: var(--slate); overflow-wrap: anywhere; }
-.cl-list > .small { margin: 0; padding: 12px; }
-.client-card { display: flex; flex-direction: column; gap: 12px; }
-.cc-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.cc-name { margin: 0; font: normal 24px/1.3 var(--serif); color: var(--navy); min-width: 0; overflow-wrap: anywhere; }
-.cc-name .cid { display: block; color: var(--slate); font: 13px/1.45 var(--sans); }
-.cc-crm { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; color: var(--navy); }
-.cc-owner { font-size: 13px; color: var(--slate); }
-.cc-owner b { font-weight: 400; color: var(--slate); }
-.cc-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--slate); }
-.cc-sec h5 { display: block; margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
-.purchases { display: flex; flex-direction: column; }
-.purchase {
-  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%;
-  min-height: 48px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--mist); background: none; text-align: left; font: 13px/1.45 var(--sans); color: var(--slate);
-}
-.purchase:nth-child(even) { background: var(--card); }
-.purchase.link { cursor: pointer; }
-.purchase.link .pu-item { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sky); }
-.purchase.link:hover { background: var(--mist); }
-.pu-date { color: var(--slate); font-variant-numeric: tabular-nums; }
-.pu-item { overflow-wrap: anywhere; font: normal 16px/1.35 var(--serif); color: var(--navy-deep); }
-.pu-net { text-align: right; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
-.cc-note { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }
-.cc-note .when { color: var(--slate); font-size: 13px; }
-.cc-dates { list-style: none; margin: 0; padding: 0; font-size: 15px; }
-.cc-dates li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
-.addwrap { position: fixed; inset: 0; z-index: 105; display: flex; align-items: center; justify-content: center; padding: 24px; }
-.add-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); }
-.addbox { position: relative; width: min(560px, 100%); max-height: 100%; overflow-y: auto; background: var(--white); border: 1px solid var(--mist); border-top: 3px solid var(--navy); }
-.addbox:focus { outline: none; }
-.addbox .sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
-.addbox .sheet-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); }
-.editor { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px 0; font-size: 15px; }
-.editor fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.editor legend, .editor .lbl { display: block; margin: 0 0 4px; padding: 0; color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
-.editor > .lbl { margin-bottom: -8px; }
-.editor :is(input[type=text], input[type=tel], select, textarea) { width: 100%; font-size: 16px; }
-.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; }
-.editor .opt { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 8px 9px; border: 1px solid var(--sky); line-height: 1.35; cursor: pointer; }
-.editor .opt:hover { border-color: var(--navy); }
-.editor .opt:has(> input:checked) { border-color: var(--navy); outline: 1px solid var(--navy); outline-offset: -2px; }
-.editor .opt input { flex: none; width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--navy); }
-.editor .hint { margin: 0; color: var(--slate); font-size: 13px; line-height: 1.45; }
-.addbox .form-actions { position: sticky; bottom: 0; z-index: 1; margin: 4px -24px 0; padding: 12px 24px; background: var(--white); border-top: 1px solid var(--mist); }
-.addbox .editor :is(input, select, .opt, button) { scroll-margin: 72px 0; }
-.add-dup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font-size: 13px; }
-
 .draft { border: 1px solid var(--sky); border-top: 3px solid var(--navy); padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
 .draft + .draft { margin-top: 16px; }
 .draft-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
@@ -950,22 +967,8 @@ a.tk-no:has(+ .tk-no2) { align-items: flex-end; }
 .draft-held { margin: 0; color: var(--alert); font-weight: 700; }
 
 @media (max-width: 599px) {
-  .cp-head { padding-left: 16px; }
-  .cp-body { padding: 0 16px; }
-  .cp-foot { padding: 12px 16px; }
-  .cp-foot .cp-use { flex: 1 0 100%; margin-left: 0; order: -1; }
-  .purchase { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
-  .purchase .pu-date { grid-row: 2; }
   .draft { padding: 12px; }
   .drafts .modal-body { padding: 16px; }
-}
-@media (max-width: 720px) {
-  .addwrap { padding: 0; align-items: flex-end; }
-  .addbox { display: flex; flex-direction: column; width: 100%; height: 100%; border-width: 3px 0 0; }
-  .addbox .sheet-head { padding-left: 16px; }
-  .addbox .editor { flex: 1 0 auto; padding: 12px 16px 0; }
-  .addbox .form-actions { margin: auto -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
-  .addbox .form-actions .btn { flex: 1; }
 }
 
 </style>
@@ -5844,59 +5847,11 @@ function keptSuspending() {
   return sellHold;
 }
 
-const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
-const CRM_KEY = "sales_crm_session";
-S.crm = null;
-
 Object.assign(RU, {
   "No CRM access — Walk-in only": "Нет доступа к клиентской базе — только «Без карты клиента»",
   "The CRM session has ended. Lock the till and sign in again to search clients.":
     "Сеанс клиентской базы закончился. Заблокируйте кассу и войдите снова, чтобы искать клиентов.",
-  "Name": "Имя",
-  "Female": "Женский",
-  "Male": "Мужской",
-  "Date of birth": "Дата рождения",
-  "Owner": "Ответственный",
-  "Note (optional)": "Заметка (необязательно)",
-  "Saving…": "Сохраняем…",
-  "Cancel": "Отмена",
-  "Close": "Закрыть",
-  "Unnamed record": "Без имени",
-  "dd.mm.yyyy": "дд.мм.гггг",
-  "Me ({name})": "Я ({name})",
-  "Shared (store)": "Общий список (бутик)",
-  "Telegram": "Telegram",
-  "Other": "Другое",
-  "Write the client's name.": "Напишите имя клиента.",
-  "Enter the date as dd.mm.yyyy, for example 14.03.1988.": "Введите дату в формате дд.мм.гггг, например 14.03.1988.",
-  "Enter the phone number, for example +998 90 123 45 67.": "Введите номер, например +998 90 123 45 67.",
-  "Your account can view client records but not change them.": "Ваша учётная запись может просматривать данные клиентов, но не изменять их.",
-  "This account does not have access to the CRM.": "У этой учётной записи нет доступа к клиентской базе.",
 });
-
-function crmStore(v) {
-  try {
-    if (v === undefined) return JSON.parse(sessionStorage.getItem(CRM_KEY) || "null");
-    if (v === null) sessionStorage.removeItem(CRM_KEY);
-    else sessionStorage.setItem(CRM_KEY, JSON.stringify({ token: v.token, can_edit: v.can_edit, name: v.name, expires_at: v.expires_at }));
-  } catch (e) { }
-  return null;
-}
-async function crmLoadRef() {
-  if (!S.crm) return;
-  try {
-    const r = await call("reference");
-    if (S.crm) S.crm.ref = { my_rep: r.my_rep || null, sales_reps: r.sales_reps || [] };
-    if (S.ref) Object.assign(S.ref, crmRefFields());
-  } catch (e) { }
-}
-const crmRefFields = () => (S.crm && S.crm.ref) ? { my_rep: S.crm.ref.my_rep, sales_reps: S.crm.ref.sales_reps } : { my_rep: null, sales_reps: [] };
-function crmRestore() {
-  const s = crmStore();
-  if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) { S.crm = Object.assign({ ref: null }, s); crmLoadRef(); }
-  else S.crm = null;
-}
-function crmDrop() { S.crm = null; crmStore(null); }
 
 async function call(action, payload = {}) {
   if (!S.crm) throw new Error(tr("No CRM access — Walk-in only"));
@@ -5917,32 +5872,6 @@ async function call(action, payload = {}) {
   return data;
 }
 function canEdit() { return !!(S.crm && S.crm.can_edit && S.rights && S.rights.crm_edit === true); }
-const SHARED = "Shared (store)";
-const isShared = (o) => o === SHARED || o === "Unassigned";
-function who(v) {
-  if (blank(v)) return v;
-  const m = /^Sales rep (\d+)$/.exec(String(v));
-  if (m) return LANG === "ru" ? "Продавец " + m[1] : String(v);
-  return tr(String(v));
-}
-function radio(name, value, checked, label, onpick, extra) {
-  return el("label", { class: "opt" }, [
-    el("input", { type: "radio", name, value, checked: checked ? true : null, onchange: () => onpick(value) }),
-    el("span", {}, [label, extra || null]),
-  ]);
-}
-function maskDmy(v) {
-  const d = String(v || "").replace(/\D/g, "").slice(0, 8);
-  return d.slice(0, 2) + (d.length > 2 ? "." + d.slice(2, 4) : "") + (d.length > 4 ? "." + d.slice(4) : "");
-}
-function dmyToIso(t) {
-  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(t || ""));
-  if (!m) return null;
-  const [dd, mm, yy] = [+m[1], +m[2], +m[3]];
-  const x = new Date(Date.UTC(yy, mm - 1, dd));
-  if (x.getUTCFullYear() !== yy || x.getUTCMonth() !== mm - 1 || x.getUTCDate() !== dd) return null;
-  return `${m[3]}-${m[2]}-${m[1]}`;
-}
 function pushOverlay() { }
 function popOverlay(name, then) { if (then) then(); return false; }
 function askThen(go) { go(); }
@@ -5958,10 +5887,6 @@ async function openCard(id) {
   } catch (e) { }
 }
 function refreshBehind() { }
-function cardName(card) {
-  const c = (card && card.client) || {}, q = (card && card.queue) || {};
-  return q.display_name || c.name_confirmed || c.name_colibri || c.name_marketing || null;
-}
 
 Object.assign(RU, {
   "Add a client": "Добавить клиента",
@@ -6220,6 +6145,262 @@ function addClientButton() {
     [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
 }
 
+const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
+const CRM_KEY = "sales_crm_session";
+S.crm = null;
+
+Object.assign(RU, {
+  "Find a client": "Найти клиента",
+  "Name, phone or DLD-…": "Имя, телефон или DLD-…",
+  "No client found for “{q}”.": "По запросу «{q}» клиентов нет.",
+  "Loading the client…": "Загружаем клиента…",
+  "Could not open this client: {e}": "Не удалось открыть клиента: {e}",
+  "Owner": "Ответственный",
+  "Last purchase {d}": "Последняя покупка {d}",
+  "No purchases on file.": "Покупок нет.",
+  "Purchases": "Покупки",
+  "Opens the ticket": "Открывает чек",
+  "Notes": "Заметки",
+  "About the client": "О клиенте",
+  "Important dates": "Важные даты",
+  "Wedding anniversary": "Годовщина свадьбы",
+  "Partner's birthday": "День рождения партнёра",
+  "Child's birthday": "День рождения ребёнка",
+  "Use this client": "Выбрать этого клиента",
+  "+ New client": "+ Новый клиент",
+  "Name": "Имя",
+  "Female": "Женский",
+  "Male": "Мужской",
+  "Date of birth": "Дата рождения",
+  "Owner": "Ответственный",
+  "Note (optional)": "Заметка (необязательно)",
+  "Saving…": "Сохраняем…",
+  "Cancel": "Отмена",
+  "Close": "Закрыть",
+  "Unnamed record": "Без имени",
+  "dd.mm.yyyy": "дд.мм.гггг",
+  "Me ({name})": "Я ({name})",
+  "Shared (store)": "Общий список (бутик)",
+  "Telegram": "Telegram",
+  "Other": "Другое",
+  "Write the client's name.": "Напишите имя клиента.",
+  "Enter the date as dd.mm.yyyy, for example 14.03.1988.": "Введите дату в формате дд.мм.гггг, например 14.03.1988.",
+  "Enter the phone number, for example +998 90 123 45 67.": "Введите номер, например +998 90 123 45 67.",
+  "Your account can view client records but not change them.": "Ваша учётная запись может просматривать данные клиентов, но не изменять их.",
+  "This account does not have access to the CRM.": "У этой учётной записи нет доступа к клиентской базе.",
+});
+PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
+const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
+
+function crmStore(v) {
+  try {
+    if (v === undefined) return JSON.parse(sessionStorage.getItem(CRM_KEY) || "null");
+    if (v === null) sessionStorage.removeItem(CRM_KEY);
+    else sessionStorage.setItem(CRM_KEY, JSON.stringify({ token: v.token, can_edit: v.can_edit, name: v.name, expires_at: v.expires_at }));
+  } catch (e) { }
+  return null;
+}
+async function crmLoadRef() {
+  if (!S.crm) return;
+  try {
+    const r = await call("reference");
+    if (S.crm) S.crm.ref = { my_rep: r.my_rep || null, sales_reps: r.sales_reps || [] };
+    if (S.ref) Object.assign(S.ref, crmRefFields());
+  } catch (e) { }
+}
+const crmRefFields = () => (S.crm && S.crm.ref) ? { my_rep: S.crm.ref.my_rep, sales_reps: S.crm.ref.sales_reps } : { my_rep: null, sales_reps: [] };
+function crmRestore() {
+  const s = crmStore();
+  if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) { S.crm = Object.assign({ ref: null }, s); crmLoadRef(); }
+  else S.crm = null;
+}
+function crmDrop() { S.crm = null; crmStore(null); }
+
+
+const SHARED = "Shared (store)";
+const isShared = (o) => o === SHARED || o === "Unassigned";
+function who(v) {
+  if (blank(v)) return v;
+  const m = /^Sales rep (\d+)$/.exec(String(v));
+  if (m) return LANG === "ru" ? "Продавец " + m[1] : String(v);
+  return tr(String(v));
+}
+function radio(name, value, checked, label, onpick, extra) {
+  return el("label", { class: "opt" }, [
+    el("input", { type: "radio", name, value, checked: checked ? true : null, onchange: () => onpick(value) }),
+    el("span", {}, [label, extra || null]),
+  ]);
+}
+function maskDmy(v) {
+  const d = String(v || "").replace(/\D/g, "").slice(0, 8);
+  return d.slice(0, 2) + (d.length > 2 ? "." + d.slice(2, 4) : "") + (d.length > 4 ? "." + d.slice(4) : "");
+}
+function dmyToIso(t) {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(t || ""));
+  if (!m) return null;
+  const [dd, mm, yy] = [+m[1], +m[2], +m[3]];
+  const x = new Date(Date.UTC(yy, mm - 1, dd));
+  if (x.getUTCFullYear() !== yy || x.getUTCMonth() !== mm - 1 || x.getUTCDate() !== dd) return null;
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+function cardName(card) {
+  const c = (card && card.client) || {}, q = (card && card.queue) || {};
+  return q.display_name || c.name_confirmed || c.name_colibri || c.name_marketing || null;
+}
+
+let cpTimer = null, cpLayer = null;
+function openClientPanel() {
+  if (!S.crm) return;
+  S.cp = { q: "", rows: null, busy: false, seq: 0, id: null, card: null, err: null, loading: false };
+  renderClientPanel();
+  const q = $("#client-q");
+  if (q && !touchDevice()) q.focus();
+}
+function closeClientPanel() {
+  clearTimeout(cpTimer);
+  S.cp = null;
+  const l = cpLayer;
+  cpLayer = null;
+  if (l) l.close();
+}
+async function cpSearch(q) {
+  const cp = S.cp;
+  if (!cp || S.locked) return;
+  const seq = ++cp.seq;
+  cp.busy = true;
+  try {
+    const r = await call("clients", { q, limit: 8 });
+    if (!S.cp || seq !== S.cp.seq) return;
+    cp.rows = r.rows || []; cp.err = null;
+  } catch (e) {
+    if (!S.cp || seq !== S.cp.seq) return;
+    cp.rows = null; cp.err = e.message;
+  }
+  cp.busy = false;
+  renderClientPanel();
+}
+async function cpOpen(id) {
+  const cp = S.cp;
+  if (!cp || S.locked) return;
+  cp.id = id; cp.card = null; cp.loading = true; cp.err = null;
+  renderClientPanel();
+  try {
+    const card = await call("client", { id });
+    if (!S.cp || S.cp.id !== id) return;
+    cp.card = card;
+  } catch (e) {
+    if (!S.cp || S.cp.id !== id) return;
+    cp.err = tr("Could not open this client: {e}", { e: e.message });
+  }
+  cp.loading = false;
+  renderClientPanel();
+}
+function clientCard(card) {
+  const c = card.client || {}, roll = card.rollup || { lines: 0, net: 0 };
+  const id = c.client_id, name = cardName(card) || tr("Unnamed record");
+  const tx = card.transactions || [];
+  const last = c.last_purchase_at || (tx[0] && tx[0].sold_at) || null;
+  const purchase = (t) => {
+    const kids = [
+      el("span", { class: "pu-date", text: fmtDate(t.sold_at) }),
+      el("span", { class: "pu-item" }, [t.brand, (LANG === "ru" ? t.cat_name_ru : t.cat_name_en) || t.item].filter(Boolean).join(" · ")),
+      el("span", { class: "pu-net money", text: fmtUZS(t.net_uzs) }),
+    ];
+    return t.ticket_line_id && CLIENT_PANEL.openTicket()
+      ? el("button", { type: "button", class: "purchase link", title: tr("Opens the ticket"), onclick: () => CLIENT_PANEL.openTicket()(t.ticket_line_id) }, kids)
+      : el("div", { class: "purchase" }, kids);
+  };
+  const notes = (card.events || []).filter((e) => e.action === "note" && !blank(e.note));
+  const about = card.personal && !blank(card.personal.about) ? card.personal.about : null;
+  const dates = card.important_dates || [];
+  return el("div", { class: "client-card", id: "client-card" },
+    el("div", { class: "cc-head" },
+      el("h4", { class: "cc-name" }, name, el("span", { class: "sr-only", text: " · " }), el("span", { class: "cid", text: id })),
+      CLIENT_PANEL.link(id)),
+    el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
+    el("div", { class: "cc-facts" },
+      el("span", {}, pl(roll.lines || 0, "purchase")),
+      el("span", { class: "money" }, fmtUZS(roll.net || 0) + " " + tr("so'm")),
+      last ? el("span", { text: tr("Last purchase {d}", { d: fmtDate(last) }) }) : null),
+    el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Purchases") }),
+      tx.length ? el("div", { class: "purchases" }, tx.map(purchase)) : el("p", { class: "small", text: tr("No purchases on file.") })),
+    notes.length || about ? el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Notes") }),
+      about ? el("p", { class: "cc-note" }, el("b", { text: tr("About the client") + ". " }), about) : null,
+      notes.map((e) => el("p", { class: "cc-note" }, el("span", { class: "when", text: fmtDate(e.at) + " · " + who(e.actor) + " — " }), e.note))) : null,
+    dates.length ? el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Important dates") }),
+      el("ul", { class: "cc-dates" }, dates.map((d) => {
+        const k = tr(CLIENT_DATE_KINDS[d.kind] || d.kind);
+        const what = d.kind === "other" ? (d.label || k) : k + (blank(d.label) ? "" : " (" + d.label + ")");
+        const when = d.day + " " + MONTHS[LANG === "ru" ? "ru" : "en"][d.month - 1] + (d.year ? " " + d.year : "");
+        return el("li", {}, el("span", { text: what }), el("span", { class: "money", text: when }));
+      }))) : null);
+}
+
+function renderClientPanel() {
+  const cp = S.cp;
+  if (!cp || S.locked) return;
+  const q = el("input", { type: "search", id: "client-q", autocomplete: "off", spellcheck: "false", value: cp.q,
+    placeholder: tr("Name, phone or DLD-…"), "aria-label": tr("Find a client"),
+    oninput: (ev) => {
+      cp.q = ev.target.value;
+      clearTimeout(cpTimer);
+      const t = cp.q.trim();
+      if (t.length < 2) { cp.seq++; cp.rows = null; cp.busy = false; renderClientPanel(); return; }
+      cpTimer = setTimeout(() => cpSearch(t), 300);
+    } });
+  let results = null;
+  if (cp.rows) {
+    results = cp.rows.length
+      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), "data-id": r.client_id, onclick: () => cpOpen(r.client_id) },
+          el("span", { class: "cl-name", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
+          el("span", { class: "cl-meta" }, [r.client_id, blank(r.client_owner) ? null : who(r.client_owner),
+            r.last_purchase_at ? tr("Last purchase {d}", { d: fmtDate(r.last_purchase_at) }) : null].filter(Boolean).join(" · "))))
+      : el("p", { class: "small", text: tr("No client found for “{q}”.", { q: cp.q.trim() }) });
+  } else if (cp.busy) results = el("p", { class: "small", text: tr("Searching…") });
+  const body = [];
+  if (cp.err) body.push(el("p", { class: "form-err", role: "alert", text: cp.err }));
+  if (cp.loading) body.push(el("p", { class: "small", text: tr("Loading the client…") }));
+  if (cp.card) body.push(clientCard(cp.card));
+  const box = el("section", { class: "panel cpbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "cp-title" },
+    el("div", { class: "cp-head" },
+      el("h3", { id: "cp-title", text: CLIENT_PANEL.title() }),
+      el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
+    el("div", { class: "cp-body" },
+      el("div", { class: "cp-search" }, searchBox(q)),
+      results ? el("div", { id: "client-results", class: "cl-list" }, results) : el("div", { id: "client-results", class: "cl-list" }),
+      body),
+    el("div", { class: "cp-foot" },
+      canAdd() ? el("button", { type: "button", class: "btn", id: "new-client", onclick: openAddClient }, tr("+ New client")) : null,
+      el("button", { type: "button", class: "btn subtle", id: CLIENT_PANEL.none.id, onclick: () => { closeClientPanel(); CLIENT_PANEL.none.act(); } }, CLIENT_PANEL.none.text()),
+      cp.card ? el("button", { type: "button", class: "btn primary cp-use", id: "use-client",
+        onclick: () => CLIENT_PANEL.use(cp.card.client.client_id, cardName(cp.card)) }, tr("Use this client")) : null));
+  const kids = [el("div", { class: "panel-scrim", onclick: closeClientPanel }), box];
+  let host = $("#client-panel");
+  if (host) { drawInside(host, () => host.replaceChildren(...kids), () => box); return; }
+  host = el("div", { id: "client-panel", class: "panel-wrap" }, kids);
+  document.body.appendChild(host);
+  box.tabIndex = -1;
+  cpLayer = kitLayer(host, { focus: box, onClose: () => { cpLayer = null; closeClientPanel(); } });
+}
+
+const crmRenderAddClient = renderAddClient, crmCloseAddClient = closeAddClient;
+let addLayer = null;
+closeAddClient = function (fromHistory, then) {
+  const l = addLayer;
+  addLayer = null;
+  if (l) l.close();
+  crmCloseAddClient(fromHistory, then);
+};
+renderAddClient = function () {
+  if (!S.add) return;
+  const was = $("#addwrap");
+  if (was) drawInside(was, crmRenderAddClient, () => was.querySelector(".addbox")); else crmRenderAddClient();
+  const box = $("#addwrap");
+  if (!box) return;
+  if (!was) addLayer = kitLayer(box, { focus: "#add-name", canClose: () => !S.addBusy && (!CLIENT_PANEL.addLeave || CLIENT_PANEL.addLeave()), onClose: () => { addLayer = null; crmCloseAddClient(true); } });
+  if (CLIENT_PANEL.addWords) CLIENT_PANEL.addWords(box);
+};
+
 Object.assign(RU, {
   "Find client": "Найти клиента",
   "Change client": "Сменить клиента",
@@ -6281,27 +6462,9 @@ function useClient(id, name) {
 }
 
 Object.assign(RU, {
-  "Find a client": "Найти клиента",
   "Client for this sale": "Клиент для продажи",
-  "Name, phone or DLD-…": "Имя, телефон или DLD-…",
-  "No client found for “{q}”.": "По запросу «{q}» клиентов нет.",
-  "Loading the client…": "Загружаем клиента…",
-  "Could not open this client: {e}": "Не удалось открыть клиента: {e}",
-  "Owner": "Ответственный",
   "View in CRM ↗": "Открыть в базе ↗",
   "Opens the client's card in the CRM": "Открывает карточку клиента в клиентской базе",
-  "Last purchase {d}": "Последняя покупка {d}",
-  "No purchases on file.": "Покупок нет.",
-  "Purchases": "Покупки",
-  "Opens the ticket": "Открывает чек",
-  "Notes": "Заметки",
-  "About the client": "О клиенте",
-  "Important dates": "Важные даты",
-  "Wedding anniversary": "Годовщина свадьбы",
-  "Partner's birthday": "День рождения партнёра",
-  "Child's birthday": "День рождения ребёнка",
-  "Use this client": "Выбрать этого клиента",
-  "+ New client": "+ Новый клиент",
   "The ticket for this purchase is not in the till.": "Чека этой покупки в кассе нет.",
   "Saved in the CRM only when the sale is posted. Nothing is saved before that.":
     "Клиент сохранится в клиентской базе только при проведении продажи. До этого ничего не сохраняется.",
@@ -6311,56 +6474,7 @@ Object.assign(RU, {
   "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
     "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
 });
-PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
-const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
-let cpTimer = null, cpLayer = null;
-function openClientPanel() {
-  if (!S.crm) return;
-  S.cp = { q: "", rows: null, busy: false, seq: 0, id: null, card: null, err: null, loading: false };
-  renderClientPanel();
-  const q = $("#client-q");
-  if (q && !touchDevice()) q.focus();
-}
-function closeClientPanel() {
-  clearTimeout(cpTimer);
-  S.cp = null;
-  const l = cpLayer;
-  cpLayer = null;
-  if (l) l.close();
-}
-async function cpSearch(q) {
-  const cp = S.cp;
-  if (!cp || S.locked) return;
-  const seq = ++cp.seq;
-  cp.busy = true;
-  try {
-    const r = await call("clients", { q, limit: 8 });
-    if (!S.cp || seq !== S.cp.seq) return;
-    cp.rows = r.rows || []; cp.err = null;
-  } catch (e) {
-    if (!S.cp || seq !== S.cp.seq) return;
-    cp.rows = null; cp.err = e.message;
-  }
-  cp.busy = false;
-  renderClientPanel();
-}
-async function cpOpen(id) {
-  const cp = S.cp;
-  if (!cp || S.locked) return;
-  cp.id = id; cp.card = null; cp.loading = true; cp.err = null;
-  renderClientPanel();
-  try {
-    const card = await call("client", { id });
-    if (!S.cp || S.cp.id !== id) return;
-    cp.card = card;
-  } catch (e) {
-    if (!S.cp || S.cp.id !== id) return;
-    cp.err = tr("Could not open this client: {e}", { e: e.message });
-  }
-  cp.loading = false;
-  renderClientPanel();
-}
 async function openPurchaseTicket(line_id) {
   try {
     const r = await api("ticket_by_line", { line_id });
@@ -6370,47 +6484,6 @@ async function openPurchaseTicket(line_id) {
     if (e.status === 404) toast(tr("The ticket for this purchase is not in the till."), true);
     else if (e.status !== 401) toast(e.message, true);
   }
-}
-function clientCard(card) {
-  const c = card.client || {}, roll = card.rollup || { lines: 0, net: 0 };
-  const id = c.client_id, name = cardName(card) || tr("Unnamed record");
-  const tx = card.transactions || [];
-  const last = c.last_purchase_at || (tx[0] && tx[0].sold_at) || null;
-  const canOpen = !!(S.rights.view || S.rights.post);
-  const purchase = (t) => {
-    const kids = [
-      el("span", { class: "pu-date", text: fmtDate(t.sold_at) }),
-      el("span", { class: "pu-item" }, [t.brand, (LANG === "ru" ? t.cat_name_ru : t.cat_name_en) || t.item].filter(Boolean).join(" · ")),
-      el("span", { class: "pu-net money", text: fmtUZS(t.net_uzs) }),
-    ];
-    return t.ticket_line_id && canOpen
-      ? el("button", { type: "button", class: "purchase link", title: tr("Opens the ticket"), onclick: () => openPurchaseTicket(t.ticket_line_id) }, kids)
-      : el("div", { class: "purchase" }, kids);
-  };
-  const notes = (card.events || []).filter((e) => e.action === "note" && !blank(e.note));
-  const about = card.personal && !blank(card.personal.about) ? card.personal.about : null;
-  const dates = card.important_dates || [];
-  return el("div", { class: "client-card", id: "client-card" },
-    el("div", { class: "cc-head" },
-      el("h4", { class: "cc-name" }, name, el("span", { class: "sr-only", text: " · " }), el("span", { class: "cid", text: id })),
-      crmLink(id)),
-    el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
-    el("div", { class: "cc-facts" },
-      el("span", {}, pl(roll.lines || 0, "purchase")),
-      el("span", { class: "money" }, fmtUZS(roll.net || 0) + " " + tr("so'm")),
-      last ? el("span", { text: tr("Last purchase {d}", { d: fmtDate(last) }) }) : null),
-    el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Purchases") }),
-      tx.length ? el("div", { class: "purchases" }, tx.map(purchase)) : el("p", { class: "small", text: tr("No purchases on file.") })),
-    notes.length || about ? el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Notes") }),
-      about ? el("p", { class: "cc-note" }, el("b", { text: tr("About the client") + ". " }), about) : null,
-      notes.map((e) => el("p", { class: "cc-note" }, el("span", { class: "when", text: fmtDate(e.at) + " · " + who(e.actor) + " — " }), e.note))) : null,
-    dates.length ? el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Important dates") }),
-      el("ul", { class: "cc-dates" }, dates.map((d) => {
-        const k = tr(CLIENT_DATE_KINDS[d.kind] || d.kind);
-        const what = d.kind === "other" ? (d.label || k) : k + (blank(d.label) ? "" : " (" + d.label + ")");
-        const when = d.day + " " + MONTHS[LANG === "ru" ? "ru" : "en"][d.month - 1] + (d.year ? " " + d.year : "");
-        return el("li", {}, el("span", { text: what }), el("span", { class: "money", text: when }));
-      }))) : null);
 }
 function crmLink(id) {
   const href = (typeof kitToolHref === "function" && kitToolHref("crm", "#" + encodeURIComponent(id))) || "../crm/#" + encodeURIComponent(id);
@@ -6444,77 +6517,24 @@ function editNewClient() {
   if (last) addShowBad(last); else renderAddClient();
 }
 addSubmit = holdNewClient;
-const crmRenderAddClient = renderAddClient, crmCloseAddClient = closeAddClient;
-let addLayer = null;
-closeAddClient = function (fromHistory, then) {
-  const l = addLayer;
-  addLayer = null;
-  if (l) l.close();
-  crmCloseAddClient(fromHistory, then);
-};
-renderAddClient = function () {
-  if (!S.add) return;
-  const was = $("#addwrap");
-  if (was) drawInside(was, crmRenderAddClient, () => was.querySelector(".addbox")); else crmRenderAddClient();
-  const box = $("#addwrap");
-  if (!box) return;
-  if (!was) addLayer = kitLayer(box, { focus: "#add-name", canClose: () => !S.addBusy, onClose: () => { addLayer = null; crmCloseAddClient(true); } });
-  const go = box.querySelector("form button[type=submit]");
-  if (go && !S.addBusy) go.textContent = tr("Use for this sale");
-  for (const p of box.querySelectorAll("p.hint")) {
-    if (p.textContent === tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.")) {
-      p.textContent = tr("Saved in the CRM only when the sale is posted. Nothing is saved before that.");
-      p.id = "add-when";
-    }
-  }
-};
 
-function renderClientPanel() {
-  const cp = S.cp;
-  if (!cp || S.locked) return;
-  const q = el("input", { type: "search", id: "client-q", autocomplete: "off", spellcheck: "false", value: cp.q,
-    placeholder: tr("Name, phone or DLD-…"), "aria-label": tr("Find a client"),
-    oninput: (ev) => {
-      cp.q = ev.target.value;
-      clearTimeout(cpTimer);
-      const t = cp.q.trim();
-      if (t.length < 2) { cp.seq++; cp.rows = null; cp.busy = false; renderClientPanel(); return; }
-      cpTimer = setTimeout(() => cpSearch(t), 300);
-    } });
-  let results = null;
-  if (cp.rows) {
-    results = cp.rows.length
-      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), "data-id": r.client_id, onclick: () => cpOpen(r.client_id) },
-          el("span", { class: "cl-name", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
-          el("span", { class: "cl-meta" }, [r.client_id, blank(r.client_owner) ? null : who(r.client_owner),
-            r.last_purchase_at ? tr("Last purchase {d}", { d: fmtDate(r.last_purchase_at) }) : null].filter(Boolean).join(" · "))))
-      : el("p", { class: "small", text: tr("No client found for “{q}”.", { q: cp.q.trim() }) });
-  } else if (cp.busy) results = el("p", { class: "small", text: tr("Searching…") });
-  const body = [];
-  if (cp.err) body.push(el("p", { class: "form-err", role: "alert", text: cp.err }));
-  if (cp.loading) body.push(el("p", { class: "small", text: tr("Loading the client…") }));
-  if (cp.card) body.push(clientCard(cp.card));
-  const box = el("section", { class: "panel cpbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "cp-title" },
-    el("div", { class: "cp-head" },
-      el("h3", { id: "cp-title", text: tr("Client for this sale") }),
-      el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
-    el("div", { class: "cp-body" },
-      el("div", { class: "cp-search" }, searchBox(q)),
-      results ? el("div", { id: "client-results", class: "cl-list" }, results) : el("div", { id: "client-results", class: "cl-list" }),
-      body),
-    el("div", { class: "cp-foot" },
-      canAdd() ? el("button", { type: "button", class: "btn", id: "new-client", onclick: openAddClient }, tr("+ New client")) : null,
-      el("button", { type: "button", class: "btn subtle", id: "panel-walk-in", onclick: () => { closeClientPanel(); setWalkIn(true); } }, walkInText()),
-      cp.card ? el("button", { type: "button", class: "btn primary cp-use", id: "use-client",
-        onclick: () => useClient(cp.card.client.client_id, cardName(cp.card)) }, tr("Use this client")) : null));
-  const kids = [el("div", { class: "panel-scrim", onclick: closeClientPanel }), box];
-  let host = $("#client-panel");
-  if (host) { drawInside(host, () => host.replaceChildren(...kids), () => box); return; }
-  host = el("div", { id: "client-panel", class: "panel-wrap" }, kids);
-  document.body.appendChild(host);
-  box.tabIndex = -1;
-  cpLayer = kitLayer(host, { focus: box, onClose: () => { cpLayer = null; closeClientPanel(); } });
-}
+const CLIENT_PANEL = {
+  title: () => tr("Client for this sale"),
+  use: useClient,
+  none: { id: "panel-walk-in", text: walkInText, act: () => setWalkIn(true) },
+  link: crmLink,
+  openTicket: () => (S.rights.view || S.rights.post ? openPurchaseTicket : null),
+  addWords(box) {
+    const go = box.querySelector("form button[type=submit]");
+    if (go && !S.addBusy) go.textContent = tr("Use for this sale");
+    for (const p of box.querySelectorAll("p.hint")) {
+      if (p.textContent === tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.")) {
+        p.textContent = tr("Saved in the CRM only when the sale is posted. Nothing is saved before that.");
+        p.id = "add-when";
+      }
+    }
+  },
+};
 
 Object.assign(RU, {
   "Search: ticket no., client, serial, article, brand": "Поиск: № чека, клиент, серийный номер, артикул, бренд",

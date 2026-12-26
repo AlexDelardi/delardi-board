@@ -20,6 +20,17 @@
 .check input { flex: none; width: 20px; height: 20px; }
 .sheet textarea { display: block; min-height: 144px; }
 .piece-form textarea { min-height: 96px; }
+.piece-form .client-chip { padding: 12px; border: 1px solid var(--sky); }
+.piece-form .client-chip + .client-acts { gap: 8px; margin: 8px 0 0; }
+.piece-form .client-chip + .client-acts .btn { padding: 0 12px; }
+.client-ic svg { width: 28px; height: 28px; }
+/* Find client and the CRM's add form (ui/clients.css, above): what the till's base gives them there */
+.cpbox .q-box svg { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: var(--slate); pointer-events: none; }
+.cpbox .small, .cpbox .small.muted { color: var(--slate); font-size: 13px; }
+.cpbox .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cpbox .form-err, .addbox .form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
+.addbox .form-actions, .addbox .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.addbox .linkish { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--navy); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 599px) { .sheet header, .sheet footer { padding-left: 16px; padding-right: 16px; } .sheet .scroll { padding: 0 16px 16px; } }
 
 /* --------------------------------------------------- the reports' page */

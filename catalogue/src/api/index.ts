@@ -109,6 +109,10 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // v26 — 26 Dec 2026. "Sell this". A model page asked with `piece_states: true` also says `can_sell`: whether the person may
 // make sales. The page then links each piece in stock to the Cash Registry, which decides by itself.
 //
+// v27 — 26 Dec 2026. A reservation can be changed: `set_piece_state` from reserved to reserved gives it another day, client
+// or note (the reference says capabilities.piece_change). For whom, the page finds through crm-api, with the person's own
+// right to the clients; here only the reference arrives, as before. Needs 20270122_cat_reserve_01_client.sql.
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
@@ -512,7 +516,7 @@ if (body.filter_version === 2 || action === "facets") {
       openReports = Number((headers.get("content-range") ?? "/0").split("/")[1]) || 0;
     }
     const { folds: _on, ...rest } = ref ?? {};
-    return { ...rest, capabilities: { filter_version: FILTER_V2_ENABLED ? 2 : 1, held_reasons: true, piece_states: true, folds: ref?.folds === true }, can_manage: s.canManage, open_reports: openReports,
+    return { ...rest, capabilities: { filter_version: FILTER_V2_ENABLED ? 2 : 1, held_reasons: true, piece_states: true, piece_change: true, folds: ref?.folds === true }, can_manage: s.canManage, open_reports: openReports,
       photo_base: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/` };
   }
 
@@ -638,7 +642,7 @@ if (body.filter_version === 2 || action === "facets") {
     return { ok: true, id: rows?.[0]?.id };
   }
 
-  // Reserved, Marketing (the database's "booked_out") or back in stock. `from` and `since` are what the person saw: when the
+  // Reserved, Marketing (the database's "booked_out") or back in stock; reserved to reserved changes the reservation. `from` and `since` are what the person saw: when the
   // piece has changed since, or stands reserved anew for somebody else, the database refuses.
   if (action === "set_piece_state") {
     const s = await requireSession(body.token);

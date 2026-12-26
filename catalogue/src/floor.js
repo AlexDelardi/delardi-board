@@ -166,6 +166,7 @@ function layerClosed(navHash) {
 }
 // The open panel goes at once, and with it a question it was asking. Its step in the history is the caller's.
 function closeAllLayers(refocus) {
+  crmClients.close();   // Find client stands over a panel
   if (!S.panel) return;
   if (kitUnsavedAsking()) kitConfirmCancel();
   if (S.panel) S.panel.close(!!refocus, "page");
@@ -181,6 +182,8 @@ window.addEventListener("popstate", () => {
     S.layerPushed = false;
     // Back would lose what is typed in the panel: its step is put back and the question asked (once: a Back while it is
     // open is held the same way). A Back over more steps than the panel's has left the page: nothing to hold.
+    // Find client over the panel: Back closes that, and the panel stays
+    if (crmClients.isOpen() && location.href === S.layerAt) { layerStep(); crmClients.back(); return; }
     if (S.panel && S.panel.holds() && location.href === S.layerAt) { layerStep(); S.panel.leave("back"); return; }
     closeAllLayers(true); return;
   }
@@ -198,7 +201,7 @@ function reportButton() {
 }
 // What is typed is not lost without a question (Escape, a tap beside the panel, Close, Cancel, Back); a lock asks nothing.
 const reportTyped = () => !!(S.report && S.report.message.trim());
-kitUnsaved(() => reportTyped() || pieceTyped());   // the tool has one say: a label's form too (pieces.js)
+kitUnsaved(() => reportTyped() || pieceTyped() || crmClients.typed());   // the tool has one say: a label's form too (pieces.js), and a new client's
 function openReport() {
   const { model: m, variants } = S.model.data, v = colourShown(variants, parseHash().params.get("v"));
   // the design and the colour the report is about are the ones on the screen now

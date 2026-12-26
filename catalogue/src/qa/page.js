@@ -2,6 +2,7 @@
 // (invented data), the session, the counter, and the few things done by hand again and again. See test.js.
 const path = require("path");
 const mock = require("./mock");
+const crm = require("./crm");
 const { handle, signIn, MODELS, facetsGate } = mock;
 
 const ROOT = path.resolve(__dirname, "..", "..");   // the catalogue folder: the built page and its files
@@ -50,13 +51,15 @@ async function open(browser, opts = {}) {
     if (gate.edit) gate.edit(json);
     await route.fulfill({ status, contentType: "application/json", headers, body: JSON.stringify(json) }).catch(() => {});
   });
+  await crm.route(page);
   await page.goto(PAGE + (opts.hash || ""));
   return { ctx, page, log, errors };
 }
 // Signs in as the home page would have, then loads the page again: the session is kept on the device.
 async function unlock(page, pass = "1234") {
   const s = signIn(pass);
-  await page.evaluate((v) => localStorage.setItem("cat_session", v), JSON.stringify(s));
+  await page.evaluate(([v, c]) => { localStorage.setItem("cat_session", v); if (c) sessionStorage.setItem("sales_crm_session", c); else sessionStorage.removeItem("sales_crm_session"); },
+    [JSON.stringify(s), crm.signedIn() ? JSON.stringify(crm.signedIn()) : null]);
   await page.reload();
   await page.waitForFunction(() => typeof S !== "undefined" && (!S.locked || S.startErr || (window.__gates || []).length > 0));
 }

@@ -515,6 +515,7 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .p-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: var(--slate); font-size: 13px; }
 .p-state .stock { font-size: 13px; }
 .p-note { color: var(--slate); font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-client { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; margin: -8px 0; color: var(--navy); text-underline-offset: 3px; }
 .p-act { display: flex; flex-wrap: wrap; gap: 8px; }
 .mp-pieces > .btn { margin-top: 8px; }
 
@@ -718,6 +719,106 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
   .ps-by { color: #001A4A; font-size: 9pt; }
 }
 
+.q-box { position: relative; display: block; }
+.q-box input { font-size: 16px; padding-left: 40px; text-overflow: ellipsis; }
+.q-box .glass { position: absolute; left: 12px; top: 13px; width: 18px; height: 18px; color: var(--slate); pointer-events: none; }
+.client-slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.client-slot > .lbl { margin: 0; }
+.client-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.client-acts .btn { padding: 0 12px; }
+.client-chip { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.client-chip + .client-acts { margin-left: 32px; gap: 0; }
+.client-chip + .client-acts .btn { padding: 0 8px; }
+.client-ic { flex: none; width: 28px; height: 28px; color: var(--navy); }
+.client-ic svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.client-who { min-width: 0; }
+.client-who .item, .client-who .cid, .client-who .hint { display: block; }
+.client-who .cid { color: var(--slate); font: 13px/1.45 var(--sans); }
+.panel.cpbox { display: flex; flex-direction: column; gap: 16px; padding: 0; }
+.cp-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
+.cp-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
+.cp-head .close { width: var(--tap); min-width: var(--tap); padding: 0; font-size: 21px; line-height: 1; }
+.cp-body { padding: 0 24px; display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; }
+.cp-body p { margin: 0; }
+.cp-foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; background: var(--white); border-top: 1px solid var(--mist); }
+.cp-foot .cp-use { margin-left: auto; }
+.cp-search input { width: 100%; min-height: var(--tap); }
+.cl-list { display: flex; flex-direction: column; }
+.cl-list:not(:empty) { border: 1px solid var(--sky); }
+.cl-row {
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; text-align: left; width: 100%;
+  border: 0; border-top: 1px solid var(--mist); border-left: 3px solid transparent; background: var(--white); padding: 10px 12px 10px 13px; min-height: 60px; color: var(--navy-deep); cursor: pointer;
+}
+.cl-row:first-child { border-top: 0; }
+.cl-row:hover, .cl-row.on { background: var(--card); }
+.cl-row.on { border-left-color: var(--navy); }
+.cl-row:focus-visible { outline-offset: -2px; }
+.cl-name { font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.cl-meta { font: 13px/1.45 var(--sans); color: var(--slate); overflow-wrap: anywhere; }
+.cl-list > .small { margin: 0; padding: 12px; }
+.client-card { display: flex; flex-direction: column; gap: 12px; }
+.cc-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.cc-name { margin: 0; font: normal 24px/1.3 var(--serif); color: var(--navy); min-width: 0; overflow-wrap: anywhere; }
+.cc-name .cid { display: block; color: var(--slate); font: 13px/1.45 var(--sans); }
+.cc-crm { display: inline-flex; align-items: center; min-height: var(--tap); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; color: var(--navy); }
+.cc-owner { font-size: 13px; color: var(--slate); }
+.cc-owner b { font-weight: 400; color: var(--slate); }
+.cc-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--slate); }
+.cc-sec h5 { display: block; margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
+.purchases { display: flex; flex-direction: column; }
+.purchase {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%;
+  min-height: 48px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--mist); background: none; text-align: left; font: 13px/1.45 var(--sans); color: var(--slate);
+}
+.purchase:nth-child(even) { background: var(--card); }
+.purchase.link { cursor: pointer; }
+.purchase.link .pu-item { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sky); }
+.purchase.link:hover { background: var(--mist); }
+.pu-date { color: var(--slate); font-variant-numeric: tabular-nums; }
+.pu-item { overflow-wrap: anywhere; font: normal 16px/1.35 var(--serif); color: var(--navy-deep); }
+.pu-net { text-align: right; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.cc-note { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }
+.cc-note .when { color: var(--slate); font-size: 13px; }
+.cc-dates { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+.cc-dates li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
+.addwrap { position: fixed; inset: 0; z-index: 105; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.add-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); }
+.addbox { position: relative; width: min(560px, 100%); max-height: 100%; overflow-y: auto; background: var(--white); border: 1px solid var(--mist); border-top: 3px solid var(--navy); }
+.addbox:focus { outline: none; }
+.addbox .sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
+.addbox .sheet-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); }
+.editor { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px 0; font-size: 15px; }
+.editor fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.editor legend, .editor .lbl { display: block; margin: 0 0 4px; padding: 0; color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.editor > .lbl { margin-bottom: -8px; }
+.editor :is(input[type=text], input[type=tel], select, textarea) { width: 100%; font-size: 16px; }
+.editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; }
+.editor .opt { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 8px 9px; border: 1px solid var(--sky); line-height: 1.35; cursor: pointer; }
+.editor .opt:hover { border-color: var(--navy); }
+.editor .opt:has(> input:checked) { border-color: var(--navy); outline: 1px solid var(--navy); outline-offset: -2px; }
+.editor .opt input { flex: none; width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--navy); }
+.editor .hint { margin: 0; color: var(--slate); font-size: 13px; line-height: 1.45; }
+.addbox .form-actions { position: sticky; bottom: 0; z-index: 1; margin: 4px -24px 0; padding: 12px 24px; background: var(--white); border-top: 1px solid var(--mist); }
+.addbox .editor :is(input, select, .opt, button) { scroll-margin: 72px 0; }
+.add-dup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; background: var(--card); border: 1px solid var(--mist); color: var(--navy); font-size: 13px; }
+
+@media (max-width: 599px) {
+  .cp-head { padding-left: 16px; }
+  .cp-body { padding: 0 16px; }
+  .cp-foot { padding: 12px 16px; }
+  .cp-foot .cp-use { flex: 1 0 100%; margin-left: 0; order: -1; }
+  .purchase { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .purchase .pu-date { grid-row: 2; }
+}
+@media (max-width: 720px) {
+  .addwrap { padding: 0; align-items: flex-end; }
+  .addbox { display: flex; flex-direction: column; width: 100%; height: 100%; border-width: 3px 0 0; }
+  .addbox .sheet-head { padding-left: 16px; }
+  .addbox .editor { flex: 1 0 auto; padding: 12px 16px 0; }
+  .addbox .form-actions { margin: auto -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .addbox .form-actions .btn { flex: 1; }
+}
+
 .sheet { display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 0; overflow: hidden; }
 .sheet:focus { outline: none; }
 .sheet header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--mist); }
@@ -737,6 +838,16 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .check input { flex: none; width: 20px; height: 20px; }
 .sheet textarea { display: block; min-height: 144px; }
 .piece-form textarea { min-height: 96px; }
+.piece-form .client-chip { padding: 12px; border: 1px solid var(--sky); }
+.piece-form .client-chip + .client-acts { gap: 8px; margin: 8px 0 0; }
+.piece-form .client-chip + .client-acts .btn { padding: 0 12px; }
+.client-ic svg { width: 28px; height: 28px; }
+.cpbox .q-box svg { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: var(--slate); pointer-events: none; }
+.cpbox .small, .cpbox .small.muted { color: var(--slate); font-size: 13px; }
+.cpbox .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cpbox .form-err, .addbox .form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
+.addbox .form-actions, .addbox .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.addbox .linkish { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--navy); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 599px) { .sheet header, .sheet footer { padding-left: 16px; padding-right: 16px; } .sheet .scroll { padding: 0 16px 16px; } }
 
 .reports-link { margin-top: 12px; }
@@ -1389,6 +1500,7 @@ function photoUrl(path) {
 }
 function renderGate() { kitHubGate(TOOL_ID); }
 function lockDown() {
+  crmClients.drop();
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.startErr = null; S.startBusy = false; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
@@ -4630,6 +4742,635 @@ async function clearNew(m, btn) {
   render();
 }
 
+const crmClients = (function (PAGE, pageTr, say) {
+  const RU = {
+    "Client for this reservation": "Клиент для резерва",
+    "No client": "Без клиента",
+    "Searching…": "Ищем…",
+    "so'm": "сум",
+    "Saved: {id}.": "Сохранено: {id}.",
+    "The CRM session has ended. Lock the Catalogue and sign in again to search clients.":
+      "Сеанс клиентской базы закончился. Заблокируйте каталог и войдите снова, чтобы искать клиентов.",
+    "Your account can view client records but not change them.": "Ваша учётная запись может просматривать данные клиентов, но не изменять их.",
+    "That is not a phone number.": "Это не номер телефона.",
+    "Keep the note under 500 characters.": "Заметка — не длиннее 500 символов.",
+    "That date of birth is outside the plausible range.": "Такая дата рождения невозможна.",
+    "Choose a current sales rep or the shared list.": "Выберите действующего продавца или общий список.",
+  };
+  const PL = {}, MONTHS = KIT_MONTHS;
+  const S = { crm: null, cp: null, ref: {}, get locked() { return PAGE.locked; }, get session() { return PAGE.session; } };
+  let use = null, refAsked = false;
+
+  const tr = (s, vars) => (LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, s) ? RU[s].replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)) : pageTr(s, vars));
+  const blank = (v) => v === null || v === undefined || String(v).trim() === "";
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === "class") { if (v) n.className = v; }
+      else if (k === "text") n.textContent = v;
+      else if (k === "value") n.value = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v === true ? "" : v);
+    }
+    n.append(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false).map((x) => (typeof x === "number" ? String(x) : x)));
+    return n;
+  }
+  function pl(n, key) {
+    const f = PL[key][LANG], a = Math.abs(n) % 10, b = Math.abs(n) % 100;
+    return n + " " + (LANG !== "ru" ? f[n === 1 ? 0 : 1] : f[a === 1 && b !== 11 ? 0 : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 1 : 2]);
+  }
+  const fmtUZS = (n) => (PAGE.hide ? "•••" : (Number(n) < 0 ? "\u2212" : "") + String(Math.abs(Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0"));
+  const searchBox = (input) => el("span", { class: "q-box" }, svg(ICON.search), input);
+  const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
+  const toast = (msg, isErr) => say(msg, isErr), toastStay = (msg) => say(msg, true);
+  function drawInside(host, draw, box) {
+    const at = document.activeElement, held = at && at !== host && host.contains(at);
+    const sel = !held ? null : at.id ? "#" + CSS.escape(at.id) : at.dataset.id ? '[data-id="' + CSS.escape(at.dataset.id) + '"]' : null;
+    const caret = held && at.tagName === "INPUT" ? at.selectionStart : null;
+    draw();
+    if (!held || host.contains(document.activeElement)) return;
+    const n = (sel && host.querySelector(sel)) || box();
+    if (n === box()) n.tabIndex = -1;
+    n.focus({ preventScroll: true });
+    if (typeof caret === "number" && n.setSelectionRange) { try { n.setSelectionRange(caret, caret); } catch (e) { } }
+  }
+
+  async function call(action, payload = {}) {
+    const crm = S.crm;
+    if (!crm) throw new Error(tr("This account does not have access to the CRM."));
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), apiLimit());
+    let res, data = {};
+    try {
+      res = await fetch(CRM_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...payload, token: crm.token }), signal: ctl.signal });
+      try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
+    } catch (e) {
+      const slow = ctl.signal.aborted;
+      throw Object.assign(new Error(pageTr(slow ? "The server did not answer. Try again." : "No connection. Check the Wi-Fi and try again.")), { status: 0, slow });
+    } finally { clearTimeout(timer); }
+    if (res.ok) return data;
+    if ((res.status === 401 || (res.status === 403 && action !== "client_add")) && S.crm === crm) {
+      crmDrop();
+      toast(tr("The CRM session has ended. Lock the Catalogue and sign in again to search clients."), true);
+      const ended = use;
+      close();
+      if (ended) ended.ended();
+    }
+    throw Object.assign(new Error(data.error ? tr(data.error) : pageTr("Request failed ({n})", { n: res.status })), { status: res.status, raw: data.error });
+  }
+  const canEdit = () => !!(S.crm && S.crm.can_edit);
+  function pushOverlay() { }
+  function popOverlay(name, then) { if (then) then(); return false; }
+  const typed = () => { const e = S.add; return !!e && !S.addBusy && [e.name, e.phone, e.dobText, e.gender, e.how, e.note].some((v) => !blank(v)); };
+  function askThen(go) { if (typed()) kitUnsavedAsk(LANG).then((ok) => { if (ok && S.add) go(); }); else go(); }
+  async function openCard(id) {
+    const to = use;
+    if (!id || !to) return;
+    closeClientPanel();
+    to.use(id, null);
+    try { to.use(id, cardName(await call("client", { id })), true); } catch (e) { }
+  }
+  function refreshBehind() { }
+
+Object.assign(RU, {
+  "Add a client": "Добавить клиента",
+  "Add client": "Добавить",
+  "New client": "Новый клиент",
+  "Added by the team": "Добавлен командой",
+  "Added by the team: a prospect until Colibri brings a purchase.": "Добавлен командой: потенциальный клиент, пока Colibri не покажет покупку.",
+  "added by the team": "добавлены командой",
+  "typed in by the team": "введено командой",
+  "Surname, name, patronymic": "Фамилия, имя, отчество",
+  "No answer: the new client may or may not be saved. Search for them before adding them again.": "Нет ответа: новый клиент, возможно, сохранён, возможно, нет. Поищите его, прежде чем добавлять снова.",
+  "Phone number": "Номер телефона",
+  "Who they are": "Кто это",
+  "How we met": "Как познакомились",
+  "Walk-in": "Пришёл(ла) в бутик",
+  "Referral": "По рекомендации",
+  "Instagram": "Instagram",
+  "Event": "Мероприятие",
+  "E.g. looking for a gift": "Например: ищет подарок",
+  "Keep the name under 120 characters.": "Имя — не длиннее 120 символов.",
+  "Gender must be M or F.": "Пол — М или Ж.",
+  "Keep how you met under 80 characters.": "«Как познакомились» — не длиннее 80 символов.",
+  "That is not a date.": "Это не дата.",
+  "Write at least two letters of the name.": "Напишите имя: не меньше двух букв.",
+  "Give the date of birth as YYYY-MM-DD.": "Дата рождения — в формате ГГГГ-ММ-ДД.",
+  "Already on file": "Уже есть в базе",
+  "Checking…": "Проверяем…",
+  "Open {id}": "Открыть {id}",
+  "This is a different person, add anyway": "Это другой человек, всё равно добавить",
+  "Client added. Fill in the rest on the card.": "Клиент добавлен. Остальное заполните в его записи.",
+  "A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.":
+    "Новая запись — потенциальный клиент, пока не появится первая покупка. Остальное можно заполнить в его записи.",
+  "Added by the team, {d}": "Добавлено командой, {d}",
+  "Added by {by}, {d}": "Добавил(а) {by}, {d}",
+  "Not in the questionnaire. This record was added by the team at the counter.":
+    "Анкеты нет. Эту запись команда добавила вручную.",
+  "Added to the file by hand": "Запись добавлена вручную",
+});
+
+const HOW_MET = [["Walk-in", "Walk-in"], ["Referral", "Referral"], ["Instagram", "Instagram"],
+  ["Telegram", "Telegram"], ["Event", "Event"], ["Other", "Other"]];
+Object.assign(S, { add: null, addBusy: false, addErr: null, addBad: {}, addDup: null, addLook: 0 });
+const canAdd = () => canEdit();
+
+function openAddClient() {
+  if (!canAdd() || S.add) return;
+  const mine = S.ref && S.ref.my_rep;
+  S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, ownerWas: mine || SHARED, how: "", note: "", force: false };
+  S.addErr = null; S.addBad = {};
+  addLookupOff();
+  pushOverlay("add");
+  renderAddClient();
+  const f = $("#add-name");
+  if (f) f.focus();
+}
+function closeAddAsk(then) { askThen(() => closeAddClient(false, then)); }
+function closeAddClient(fromHistory, then) {
+  if (!S.add) { if (then) then(); return; }
+  S.add = null; S.addErr = null; S.addBad = {}; S.addBusy = false;
+  addLookupOff();
+  const host = $("#addwrap");
+  if (host) host.remove();
+  if (!fromHistory) popOverlay("add", then); else if (then) then();
+}
+async function addLookup() {
+  const e = S.add;
+  if (!e) return;
+  const digits = String(e.phone || "").replace(/\D/g, "");
+  const seq = ++S.addLook;
+  if (digits.length < 7) { S.addDup = null; renderAddClient(); return; }
+  S.addDup = { loading: true, rows: [] };
+  renderAddClient();
+  try {
+    const r = await call("clients", { q: digits, status: "all", limit: 3 });
+    if (seq !== S.addLook || !S.add) return;
+    S.addDup = { loading: false, rows: r.rows || [] };
+  } catch (x) {
+    if (seq !== S.addLook) return;
+    S.addDup = null;
+  }
+  renderAddClient();
+}
+let addTimer = null;
+function addLookupOff() { clearTimeout(addTimer); ++S.addLook; S.addDup = null; }
+function addOwnerOptions() {
+  const mine = S.ref && S.ref.my_rep;
+  const reps = ((S.ref && S.ref.sales_reps) || []).filter((r) => r.active && !isShared(r.label));
+  const out = [];
+  if (mine) out.push([mine, tr("Me ({name})", { name: who(mine) })]);
+  for (const r of reps) if (r.label !== mine) out.push([r.label, who(r.label)]);
+  out.push([SHARED, tr(SHARED)]);
+  return out;
+}
+const NO_ANSWER = "No answer: the new client may or may not be saved. Search for them before adding them again.";
+const ADD_NAME = "Write at least two letters of the name.";
+const ADD_FIELDS = ["name", "phone", "dob", "owner"];
+function addCheck() {
+  const e = S.add, bad = {};
+  if (!/\p{L}[^]*\p{L}/u.test(String(e.name || ""))) bad.name = ADD_NAME;
+  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) bad.phone = "Enter the phone number, for example +998 90 123 45 67.";
+  if (!blank(e.dobText) && !e.dob) bad.dob = "Enter the date as dd.mm.yyyy, for example 14.03.1988.";
+  return bad;
+}
+const ADD_SERVER = { name: /^(Write the client's|Keep the) name/, phone: /phone number/, dob: /not a date|date of birth/, owner: /current sales rep or/ };
+function addServerBad(raw) {
+  const f = ADD_FIELDS.find((x) => ADD_SERVER[x].test(raw || ""));
+  return f ? { [f]: /^Write/.test(raw) ? ADD_NAME : raw } : null;
+}
+function addShowBad(bad, err) {
+  S.addBad = bad || {}; S.addErr = err || null;
+  renderAddClient();
+  const field = ADD_FIELDS.find((f) => S.addBad[f]);
+  const n = $(field ? "#add-" + field : "#add-err");
+  if (!n) return;
+  n.focus({ preventScroll: true });
+  if (field) n.scrollIntoView({ block: "center" });
+  else { const box = n.closest(".addbox"); box.scrollTop = box.scrollHeight; }
+}
+function addTidy(field) {
+  if (!S.addBad[field] || addCheck()[field]) return;
+  delete S.addBad[field];
+  const n = $("#add-" + field);
+  n.nextElementSibling.remove();
+  n.removeAttribute("aria-invalid");
+  n.removeAttribute("aria-describedby");
+}
+function addField(field, n) {
+  const id = "add-" + field;
+  n.id = id;
+  if (!S.addBad[field]) return [n];
+  n.setAttribute("aria-invalid", "true");
+  n.setAttribute("aria-describedby", id + "-err");
+  return [n, el("p", { class: "form-err", id: id + "-err", text: tr(S.addBad[field]) })];
+}
+
+async function addSubmit(force) {
+  const e = S.add;
+  if (!e || S.addBusy) return;
+  const bad = addCheck();
+  if (Object.keys(bad).length) { addShowBad(bad); return; }
+  const session = S.session;
+  S.addBusy = true; S.addErr = null; S.addBad = {};
+  renderAddClient();
+  try {
+    const data = await call("client_add", {
+      name: e.name.trim(), phone: e.phone, gender: e.gender || null, dob: e.dob || null,
+      owner: e.owner, how_met: e.how, note: e.note, force: force === true,
+    });
+    const id = data.client && data.client.client_id;
+    if (S.locked || S.session !== session) return;
+    if (!id) throw new Error(tr(NO_ANSWER));
+    if (S.add !== e) { toast(tr("Saved: {id}.", { id })); refreshBehind(); return; }
+    if (kitUnsavedAsking()) kitConfirmCancel();
+    S.addBusy = false;
+    closeAddClient(false, () => {
+      if (id) { S.cardTab = "overview"; openCard(id); }
+      refreshBehind();
+    });
+    toast(tr("Client added. Fill in the rest on the card."));
+  } catch (x) {
+    if (S.locked || S.session !== session) return;
+    const refs = String(x.message || "").match(/\b(?:DLD|PRS)-\d{3,4}\b/g), why = refs ? tr("Already on file") + ": " + refs.join(", ") : x.message;
+    const lost = !refs && !x.unsent && (!x.status || x.status >= 500);
+    if (S.add !== e) { toastStay(lost ? tr(NO_ANSWER) : tr("Add a client") + ": " + why); return; }
+    S.addBusy = false;
+    S.add.onFile = refs && refs.length ? refs : null;
+    const about = refs ? null : addServerBad(x.raw);
+    addShowBad(about, about ? null : x.slow ? tr(NO_ANSWER) : why);
+  }
+}
+function renderAddClient() {
+  if (!S.add) return;
+  let host = $("#addwrap");
+  if (!host) {
+    host = el("div", { id: "addwrap", class: "addwrap" });
+    document.body.appendChild(host);
+  }
+  const e = S.add;
+  const at = document.activeElement;
+  const held = at !== host && host.contains(at);
+  const keep = !held ? null : at.id ? "#" + CSS.escape(at.id) : at.type === "radio" ? `[name="${at.name}"][value="${at.value}"]` : at.dataset.open ? `[data-open="${at.dataset.open}"]` : null;
+  const pos = keep && at.tagName === "INPUT" ? at.selectionStart : null;
+  const was = host.querySelector(".addbox"), down = was ? was.scrollTop : 0;
+  host.innerHTML = "";
+  const owner = el("select", { onchange: (ev) => { e.owner = ev.target.value; addTidy("owner"); } },
+    addOwnerOptions().map(([v, t]) => el("option", { value: v, text: t })));
+  owner.value = e.owner;
+  const dup = [];
+  if (S.addDup && S.addDup.loading) dup.push(el("p", { class: "hint", text: tr("Checking…") }));
+  else if (S.addDup && S.addDup.rows.length) {
+    dup.push(el("div", { class: "add-dup" }, [
+      el("b", { text: tr("Already on file") + ": " }),
+      ...S.addDup.rows.map((r) => el("button", { type: "button", class: "linkish", "data-open": r.client_id,
+        onclick: () => { const id = r.client_id; closeAddAsk(() => openCard(id)); },
+        text: r.client_id + " · " + (blank(r.display_name) ? tr("Unnamed record") : r.display_name) })),
+    ]));
+  }
+  const box = el("section", { class: "addbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "add-title" }, [
+    el("div", { class: "sheet-head" }, [
+      el("h3", { id: "add-title", text: tr("Add a client") }),
+      el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.addBusy ? true : null,
+        id: "add-close", onclick: () => closeAddAsk(), text: "×" }),
+    ]),
+    el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
+      el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
+      ...addField("name", el("input", { type: "text", maxlength: "120", value: e.name, autocomplete: "off",
+        placeholder: tr("Surname, name, patronymic"),
+        oninput: (ev) => { e.name = ev.target.value; addTidy("name"); } })),
+      el("label", { for: "add-phone", class: "lbl", text: tr("Phone number") }),
+      ...addField("phone", el("input", { type: "tel", inputmode: "tel", maxlength: "24", value: e.phone, autocomplete: "off",
+        placeholder: "+998 90 123 45 67",
+        oninput: (ev) => { e.phone = ev.target.value; addTidy("phone"); clearTimeout(addTimer); addTimer = setTimeout(addLookup, 450); } })),
+      ...dup,
+      el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("Who they are") }),
+        radio("add-g", "F", e.gender === "F", tr("Female"), (v) => { e.gender = v; }),
+        radio("add-g", "M", e.gender === "M", tr("Male"), (v) => { e.gender = v; })]),
+      el("label", { for: "add-dob", class: "lbl", text: tr("Date of birth") }),
+      ...addField("dob", el("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: "10",
+        placeholder: tr("dd.mm.yyyy"), value: e.dobText,
+        oninput: (ev) => { const t = maskDmy(ev.target.value); if (t !== ev.target.value) ev.target.value = t;
+          e.dobText = t; e.dob = dmyToIso(t) || ""; addTidy("dob"); } })),
+      el("label", { for: "add-owner", class: "lbl", text: tr("Owner") }), ...addField("owner", owner),
+      el("fieldset", { class: "opt-grid" }, [el("legend", { text: tr("How we met") }),
+        ...HOW_MET.map(([v, l]) => radio("add-how", v, e.how === v, tr(l), (x) => { e.how = x; }))]),
+      el("label", { for: "add-note", class: "lbl", text: tr("Note (optional)") }),
+      el("input", { type: "text", id: "add-note", maxlength: "500", value: e.note,
+        placeholder: tr("E.g. looking for a gift"),
+        oninput: (ev) => { e.note = ev.target.value; } }),
+      el("p", { class: "hint", text: tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.") }),
+      S.addErr ? el("p", { class: "form-err", id: "add-err", role: "alert", tabindex: "-1", text: S.addErr }) : null,
+      e.onFile ? el("div", { class: "actions" }, [
+        ...e.onFile.map((id) => el("button", { type: "button", class: "btn sm subtle", "data-open": id,
+          onclick: () => closeAddAsk(() => openCard(id)), text: tr("Open {id}", { id }) })),
+        el("button", { type: "button", class: "btn sm", "data-act": "add-force", disabled: S.addBusy ? true : null,
+          onclick: () => addSubmit(true), text: tr("This is a different person, add anyway") }),
+      ]) : null,
+      el("div", { class: "form-actions" }, [
+        el("button", { class: "btn primary", id: "add-ok", type: "submit", disabled: S.addBusy ? true : null,
+          text: S.addBusy ? tr("Saving…") : tr("Add client") }),
+        el("button", { class: "btn subtle", id: "add-cancel", type: "button", disabled: S.addBusy ? true : null,
+          onclick: () => closeAddClient(), text: tr("Cancel") }),
+      ]),
+    ]),
+  ]);
+  host.append(el("div", { class: "add-scrim", onclick: () => { if (!S.addBusy) closeAddAsk(); } }), box);
+  box.scrollTop = down;
+  const again = keep && host.querySelector(keep);
+  if (again) { again.focus({ preventScroll: true }); if (pos !== null) { try { again.setSelectionRange(pos, pos); } catch (x) { } } }
+  if (held && !box.contains(document.activeElement)) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
+}
+
+function addClientButton() {
+  if (!canAdd()) return null;
+  return el("button", { class: "btn primary add-client", type: "button", "data-act": "add-client",
+    "aria-label": tr("Add a client"), title: tr("Add a client"), onclick: openAddClient },
+    [el("span", { "aria-hidden": "true", text: "+ " }), tr("Add a client")]);
+}
+
+const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
+const CRM_KEY = "sales_crm_session";
+S.crm = null;
+
+Object.assign(RU, {
+  "Find a client": "Найти клиента",
+  "Name, phone or DLD-…": "Имя, телефон или DLD-…",
+  "No client found for “{q}”.": "По запросу «{q}» клиентов нет.",
+  "Loading the client…": "Загружаем клиента…",
+  "Could not open this client: {e}": "Не удалось открыть клиента: {e}",
+  "Owner": "Ответственный",
+  "Last purchase {d}": "Последняя покупка {d}",
+  "No purchases on file.": "Покупок нет.",
+  "Purchases": "Покупки",
+  "Opens the ticket": "Открывает чек",
+  "Notes": "Заметки",
+  "About the client": "О клиенте",
+  "Important dates": "Важные даты",
+  "Wedding anniversary": "Годовщина свадьбы",
+  "Partner's birthday": "День рождения партнёра",
+  "Child's birthday": "День рождения ребёнка",
+  "Use this client": "Выбрать этого клиента",
+  "+ New client": "+ Новый клиент",
+  "Name": "Имя",
+  "Female": "Женский",
+  "Male": "Мужской",
+  "Date of birth": "Дата рождения",
+  "Owner": "Ответственный",
+  "Note (optional)": "Заметка (необязательно)",
+  "Saving…": "Сохраняем…",
+  "Cancel": "Отмена",
+  "Close": "Закрыть",
+  "Unnamed record": "Без имени",
+  "dd.mm.yyyy": "дд.мм.гггг",
+  "Me ({name})": "Я ({name})",
+  "Shared (store)": "Общий список (бутик)",
+  "Telegram": "Telegram",
+  "Other": "Другое",
+  "Write the client's name.": "Напишите имя клиента.",
+  "Enter the date as dd.mm.yyyy, for example 14.03.1988.": "Введите дату в формате дд.мм.гггг, например 14.03.1988.",
+  "Enter the phone number, for example +998 90 123 45 67.": "Введите номер, например +998 90 123 45 67.",
+  "Your account can view client records but not change them.": "Ваша учётная запись может просматривать данные клиентов, но не изменять их.",
+  "This account does not have access to the CRM.": "У этой учётной записи нет доступа к клиентской базе.",
+});
+PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
+const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
+
+function crmStore(v) {
+  try {
+    if (v === undefined) return JSON.parse(sessionStorage.getItem(CRM_KEY) || "null");
+    if (v === null) sessionStorage.removeItem(CRM_KEY);
+    else sessionStorage.setItem(CRM_KEY, JSON.stringify({ token: v.token, can_edit: v.can_edit, name: v.name, expires_at: v.expires_at }));
+  } catch (e) { }
+  return null;
+}
+async function crmLoadRef() {
+  if (!S.crm) return;
+  try {
+    const r = await call("reference");
+    if (S.crm) S.crm.ref = { my_rep: r.my_rep || null, sales_reps: r.sales_reps || [] };
+    if (S.ref) Object.assign(S.ref, crmRefFields());
+  } catch (e) { }
+}
+const crmRefFields = () => (S.crm && S.crm.ref) ? { my_rep: S.crm.ref.my_rep, sales_reps: S.crm.ref.sales_reps } : { my_rep: null, sales_reps: [] };
+function crmRestore() {
+  const s = crmStore();
+  if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) { S.crm = Object.assign({ ref: null }, s); crmLoadRef(); }
+  else S.crm = null;
+}
+function crmDrop() { S.crm = null; crmStore(null); }
+
+
+const SHARED = "Shared (store)";
+const isShared = (o) => o === SHARED || o === "Unassigned";
+function who(v) {
+  if (blank(v)) return v;
+  const m = /^Sales rep (\d+)$/.exec(String(v));
+  if (m) return LANG === "ru" ? "Продавец " + m[1] : String(v);
+  return tr(String(v));
+}
+function radio(name, value, checked, label, onpick, extra) {
+  return el("label", { class: "opt" }, [
+    el("input", { type: "radio", name, value, checked: checked ? true : null, onchange: () => onpick(value) }),
+    el("span", {}, [label, extra || null]),
+  ]);
+}
+function maskDmy(v) {
+  const d = String(v || "").replace(/\D/g, "").slice(0, 8);
+  return d.slice(0, 2) + (d.length > 2 ? "." + d.slice(2, 4) : "") + (d.length > 4 ? "." + d.slice(4) : "");
+}
+function dmyToIso(t) {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(t || ""));
+  if (!m) return null;
+  const [dd, mm, yy] = [+m[1], +m[2], +m[3]];
+  const x = new Date(Date.UTC(yy, mm - 1, dd));
+  if (x.getUTCFullYear() !== yy || x.getUTCMonth() !== mm - 1 || x.getUTCDate() !== dd) return null;
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+function cardName(card) {
+  const c = (card && card.client) || {}, q = (card && card.queue) || {};
+  return q.display_name || c.name_confirmed || c.name_colibri || c.name_marketing || null;
+}
+
+let cpTimer = null, cpLayer = null;
+function openClientPanel() {
+  if (!S.crm) return;
+  S.cp = { q: "", rows: null, busy: false, seq: 0, id: null, card: null, err: null, loading: false };
+  renderClientPanel();
+  const q = $("#client-q");
+  if (q && !touchDevice()) q.focus();
+}
+function closeClientPanel() {
+  clearTimeout(cpTimer);
+  S.cp = null;
+  const l = cpLayer;
+  cpLayer = null;
+  if (l) l.close();
+}
+async function cpSearch(q) {
+  const cp = S.cp;
+  if (!cp || S.locked) return;
+  const seq = ++cp.seq;
+  cp.busy = true;
+  try {
+    const r = await call("clients", { q, limit: 8 });
+    if (!S.cp || seq !== S.cp.seq) return;
+    cp.rows = r.rows || []; cp.err = null;
+  } catch (e) {
+    if (!S.cp || seq !== S.cp.seq) return;
+    cp.rows = null; cp.err = e.message;
+  }
+  cp.busy = false;
+  renderClientPanel();
+}
+async function cpOpen(id) {
+  const cp = S.cp;
+  if (!cp || S.locked) return;
+  cp.id = id; cp.card = null; cp.loading = true; cp.err = null;
+  renderClientPanel();
+  try {
+    const card = await call("client", { id });
+    if (!S.cp || S.cp.id !== id) return;
+    cp.card = card;
+  } catch (e) {
+    if (!S.cp || S.cp.id !== id) return;
+    cp.err = tr("Could not open this client: {e}", { e: e.message });
+  }
+  cp.loading = false;
+  renderClientPanel();
+}
+function clientCard(card) {
+  const c = card.client || {}, roll = card.rollup || { lines: 0, net: 0 };
+  const id = c.client_id, name = cardName(card) || tr("Unnamed record");
+  const tx = card.transactions || [];
+  const last = c.last_purchase_at || (tx[0] && tx[0].sold_at) || null;
+  const purchase = (t) => {
+    const kids = [
+      el("span", { class: "pu-date", text: fmtDate(t.sold_at) }),
+      el("span", { class: "pu-item" }, [t.brand, (LANG === "ru" ? t.cat_name_ru : t.cat_name_en) || t.item].filter(Boolean).join(" · ")),
+      el("span", { class: "pu-net money", text: fmtUZS(t.net_uzs) }),
+    ];
+    return t.ticket_line_id && CLIENT_PANEL.openTicket()
+      ? el("button", { type: "button", class: "purchase link", title: tr("Opens the ticket"), onclick: () => CLIENT_PANEL.openTicket()(t.ticket_line_id) }, kids)
+      : el("div", { class: "purchase" }, kids);
+  };
+  const notes = (card.events || []).filter((e) => e.action === "note" && !blank(e.note));
+  const about = card.personal && !blank(card.personal.about) ? card.personal.about : null;
+  const dates = card.important_dates || [];
+  return el("div", { class: "client-card", id: "client-card" },
+    el("div", { class: "cc-head" },
+      el("h4", { class: "cc-name" }, name, el("span", { class: "sr-only", text: " · " }), el("span", { class: "cid", text: id })),
+      CLIENT_PANEL.link(id)),
+    el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
+    el("div", { class: "cc-facts" },
+      el("span", {}, pl(roll.lines || 0, "purchase")),
+      el("span", { class: "money" }, fmtUZS(roll.net || 0) + " " + tr("so'm")),
+      last ? el("span", { text: tr("Last purchase {d}", { d: fmtDate(last) }) }) : null),
+    el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Purchases") }),
+      tx.length ? el("div", { class: "purchases" }, tx.map(purchase)) : el("p", { class: "small", text: tr("No purchases on file.") })),
+    notes.length || about ? el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Notes") }),
+      about ? el("p", { class: "cc-note" }, el("b", { text: tr("About the client") + ". " }), about) : null,
+      notes.map((e) => el("p", { class: "cc-note" }, el("span", { class: "when", text: fmtDate(e.at) + " · " + who(e.actor) + " — " }), e.note))) : null,
+    dates.length ? el("div", { class: "cc-sec" }, el("h5", { class: "lbl", text: tr("Important dates") }),
+      el("ul", { class: "cc-dates" }, dates.map((d) => {
+        const k = tr(CLIENT_DATE_KINDS[d.kind] || d.kind);
+        const what = d.kind === "other" ? (d.label || k) : k + (blank(d.label) ? "" : " (" + d.label + ")");
+        const when = d.day + " " + MONTHS[LANG === "ru" ? "ru" : "en"][d.month - 1] + (d.year ? " " + d.year : "");
+        return el("li", {}, el("span", { text: what }), el("span", { class: "money", text: when }));
+      }))) : null);
+}
+
+function renderClientPanel() {
+  const cp = S.cp;
+  if (!cp || S.locked) return;
+  const q = el("input", { type: "search", id: "client-q", autocomplete: "off", spellcheck: "false", value: cp.q,
+    placeholder: tr("Name, phone or DLD-…"), "aria-label": tr("Find a client"),
+    oninput: (ev) => {
+      cp.q = ev.target.value;
+      clearTimeout(cpTimer);
+      const t = cp.q.trim();
+      if (t.length < 2) { cp.seq++; cp.rows = null; cp.busy = false; renderClientPanel(); return; }
+      cpTimer = setTimeout(() => cpSearch(t), 300);
+    } });
+  let results = null;
+  if (cp.rows) {
+    results = cp.rows.length
+      ? cp.rows.map((r) => el("button", { type: "button", class: "cl-row" + (r.client_id === cp.id ? " on" : ""), "data-id": r.client_id, onclick: () => cpOpen(r.client_id) },
+          el("span", { class: "cl-name", text: blank(r.display_name) ? tr("Unnamed record") : r.display_name }),
+          el("span", { class: "cl-meta" }, [r.client_id, blank(r.client_owner) ? null : who(r.client_owner),
+            r.last_purchase_at ? tr("Last purchase {d}", { d: fmtDate(r.last_purchase_at) }) : null].filter(Boolean).join(" · "))))
+      : el("p", { class: "small", text: tr("No client found for “{q}”.", { q: cp.q.trim() }) });
+  } else if (cp.busy) results = el("p", { class: "small", text: tr("Searching…") });
+  const body = [];
+  if (cp.err) body.push(el("p", { class: "form-err", role: "alert", text: cp.err }));
+  if (cp.loading) body.push(el("p", { class: "small", text: tr("Loading the client…") }));
+  if (cp.card) body.push(clientCard(cp.card));
+  const box = el("section", { class: "panel cpbox", role: "dialog", "aria-modal": "true", "aria-labelledby": "cp-title" },
+    el("div", { class: "cp-head" },
+      el("h3", { id: "cp-title", text: CLIENT_PANEL.title() }),
+      el("button", { class: "btn subtle close", type: "button", id: "client-close", "aria-label": tr("Close"), onclick: closeClientPanel, text: "×" })),
+    el("div", { class: "cp-body" },
+      el("div", { class: "cp-search" }, searchBox(q)),
+      results ? el("div", { id: "client-results", class: "cl-list" }, results) : el("div", { id: "client-results", class: "cl-list" }),
+      body),
+    el("div", { class: "cp-foot" },
+      canAdd() ? el("button", { type: "button", class: "btn", id: "new-client", onclick: openAddClient }, tr("+ New client")) : null,
+      el("button", { type: "button", class: "btn subtle", id: CLIENT_PANEL.none.id, onclick: () => { closeClientPanel(); CLIENT_PANEL.none.act(); } }, CLIENT_PANEL.none.text()),
+      cp.card ? el("button", { type: "button", class: "btn primary cp-use", id: "use-client",
+        onclick: () => CLIENT_PANEL.use(cp.card.client.client_id, cardName(cp.card)) }, tr("Use this client")) : null));
+  const kids = [el("div", { class: "panel-scrim", onclick: closeClientPanel }), box];
+  let host = $("#client-panel");
+  if (host) { drawInside(host, () => host.replaceChildren(...kids), () => box); return; }
+  host = el("div", { id: "client-panel", class: "panel-wrap" }, kids);
+  document.body.appendChild(host);
+  box.tabIndex = -1;
+  cpLayer = kitLayer(host, { focus: box, onClose: () => { cpLayer = null; closeClientPanel(); } });
+}
+
+const crmRenderAddClient = renderAddClient, crmCloseAddClient = closeAddClient;
+let addLayer = null;
+closeAddClient = function (fromHistory, then) {
+  const l = addLayer;
+  addLayer = null;
+  if (l) l.close();
+  crmCloseAddClient(fromHistory, then);
+};
+renderAddClient = function () {
+  if (!S.add) return;
+  const was = $("#addwrap");
+  if (was) drawInside(was, crmRenderAddClient, () => was.querySelector(".addbox")); else crmRenderAddClient();
+  const box = $("#addwrap");
+  if (!box) return;
+  if (!was) addLayer = kitLayer(box, { focus: "#add-name", canClose: () => !S.addBusy && (!CLIENT_PANEL.addLeave || CLIENT_PANEL.addLeave()), onClose: () => { addLayer = null; crmCloseAddClient(true); } });
+  if (CLIENT_PANEL.addWords) CLIENT_PANEL.addWords(box);
+};
+
+
+  const CLIENT_PANEL = {
+    title: () => tr("Client for this reservation"),
+    use: (id, name) => { const to = use; closeClientPanel(); if (to) to.use(id, name); },
+    none: { id: "panel-no-client", text: () => tr("No client"), act: () => { if (use) use.use(null, null); } },
+    link: () => null,
+    openTicket: () => null,
+    addLeave: () => !typed() || kitUnsavedAsk(LANG),
+  };
+  function close() { closeAddClient(true); closeClientPanel(); use = null; }
+
+  return {
+    on: () => !!S.crm && new Date(S.crm.expires_at).getTime() > Date.now(),
+    restore() { const s = crmStore(); S.crm = s && s.token ? Object.assign({ ref: null }, s) : null; },
+    drop() { close(); crmDrop(); S.ref = {}; refAsked = false; },
+    open(to) {
+      use = to;
+      if (!refAsked) { refAsked = true; crmLoadRef(); }
+      openClientPanel();
+    },
+    isOpen: () => !!(S.cp || S.add),
+    typed,
+    back() { if (S.add) { if (!S.addBusy) closeAddAsk(); } else closeClientPanel(); },
+    close,
+  };
+})(S, tr, (msg, isErr) => staffToast(msg, isErr));
+
 Object.assign(RU, {
   "Pieces": "Изделия",
   "No serial number": "Без серийного номера",
@@ -4650,6 +5391,16 @@ Object.assign(RU, {
   "Until when": "До какого дня",
   "Return date": "Когда вернут",
   "Client reference": "Номер клиента",
+  "Client": "Клиент",
+  "Find client": "Найти клиента",
+  "Change client": "Сменить клиента",
+  "No client": "Без клиента",
+  "Change": "Изменить",
+  "Change the reservation: {p}": "Изменить резерв: {p}",
+  "Change the reservation": "Изменить резерв",
+  "The reservation is changed.": "Резерв изменён.",
+  "The piece is shown on the client's page in the CRM, under Reservations.": "Изделие будет видно на странице клиента в базе, в разделе «Резервы».",
+  "The whole team can read this. The client goes in the field above, not here.": "Это видит вся команда. Клиента указывайте в поле выше, а не здесь.",
   "Who has it and why": "У кого и зачем",
   "Note": "Заметка",
   "Optional": "Необязательно",
@@ -4681,11 +5432,19 @@ const PIECE_KEY = { in_stock: "in", reserved: "reserved", booked_out: "booked", 
 const dayFrom = (n) => new Date(Date.now() + (5 + 24 * n) * 3600e3).toISOString().slice(0, 10);
 const PIECE_MONTHS = { en: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), ru: "янв фев мар апр мая июн июл авг сен окт ноя дек".split(" ") };
 const dayText = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return d + " " + PIECE_MONTHS[LANG === "ru" ? "ru" : "en"][m - 1] + " " + y; };
+const changeOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.piece_change);
 const pieceName = (p) => p.serial || tr("No serial number");
 const pieceLine = (p) => [pieceName(p), p.size ? tr("Size {s}", { s: p.size }) : null].filter(Boolean).join(" · ");
 const pieceDay = (p) => (!p.until ? null : tr(p.until < dayFrom(0) ? "was until {d}" : p.state === "booked_out" ? "back {d}" : "until {d}", { d: dayText(p.until) }));
 
 const sellLink = (p) => xtLink(el("a", { class: "btn", href: kitToolHref("registry", "#/sell/" + encodeURIComponent(p.serial)), "aria-label": tr("Sell this: {p}", { p: pieceName(p) }), text: tr("Sell this") }));
+
+function forWhom(p) {
+  if (!p.client) return null;
+  if (!p.client_name) return el("div", { class: "p-note", text: tr("For {who}", { who: p.client }) });
+  const [before, after] = tr("For {who}", { who: "\n" }).split("\n");
+  return el("div", { class: "p-note" }, [before, xtLink(el("a", { class: "p-client", href: "../crm/#" + encodeURIComponent(p.client), text: p.client_name })), after]);
+}
 
 function piecesBlock(d, v) {
   const all = v.piece_states;
@@ -4697,16 +5456,16 @@ function piecesBlock(d, v) {
     const sell = p.state === "in_stock" && d.can_sell && p.serial ? sellLink(p) : null, may = d.can_reserve && p.state !== "damaged";
     const own = !may ? [] : p.state === "in_stock"
       ? [button(p, "Reserve", "Reserve {p}", () => openPiece(p, "reserved")), button(p, "Marketing", "Marketing: {p}", () => openPiece(p, "booked_out"))]
-      : [button(p, "Back in stock", "Back in stock: {p}", () => pieceBack(p))];
+      : [p.state === "reserved" && changeOn() ? button(p, "Change", "Change the reservation: {p}", () => openPiece(p, "reserved")) : null, button(p, "Back in stock", "Back in stock: {p}", () => pieceBack(p))];
     return sell || own.length ? el("div", { class: "p-act" }, [sell, ...own]) : null;
   };
   const row = (p) => {
-    const day = pieceDay(p), who = p.client_name || p.client;
+    const day = pieceDay(p);
     return el("li", { class: "piece", "data-piece": p.piece_id }, [
       el("div", { class: "p-main" }, [
         el("div", { class: "p-name", text: pieceLine(p) }),
         el("div", { class: "p-state" }, [stockWord(PIECE_KEY[p.state]), day ? el("span", { class: "p-day", text: day }) : null]),
-        who ? el("div", { class: "p-note", text: tr("For {who}", { who }) }) : null,
+        forWhom(p),
         p.note ? el("div", { class: "p-note", text: p.note }) : null,
       ]),
       acts(p),
@@ -4731,17 +5490,19 @@ function pieceFocus() {
 }
 
 const halfDate = (P) => { const v = P.els && P.els.until.validity; return !!v && v.badInput; };
-const pieceTyped = () => !!(S.piece && !S.piece.sending && !S.piece.done && (S.piece.until !== S.piece.until0 || halfDate(S.piece) || S.piece.client.trim() || S.piece.note.trim()));
+const pieceTyped = () => !!(S.piece && !S.piece.sending && !S.piece.done && (pieceDiffers(S.piece) || halfDate(S.piece)));
+const pieceDiffers = (P) => P.until !== P.until0 || P.client.trim() !== P.client0 || P.note.trim() !== P.note0;
 function openPiece(p, state) {
-  const until0 = state === "reserved" ? dayFrom(RESERVE_DAYS) : "";
-  const P = S.piece = { p, state, until: until0, until0, client: "", note: "", sending: false, done: false, wrong: null, error: null, design: S.model.id };
+  const change = p.state === "reserved", until0 = change ? p.until || "" : state === "reserved" ? dayFrom(RESERVE_DAYS) : "";
+  const client0 = (change && p.client) || "", note0 = (change && p.note) || "";
+  const P = S.piece = { p, state, change, until: until0, until0, client: client0, client0, clientName: (change && p.client_name) || null, note: note0, note0, find: state === "reserved" && crmClients.on(), sending: false, done: false, wrong: null, error: null, design: S.model.id };
   P.form = el("form", { class: "panel sheet piece-form", role: "dialog", "aria-modal": "true", novalidate: "novalidate", onsubmit: (e) => { e.preventDefault(); savePiece(P); } });
   renderPieceForm();
   openPanel(P.form, { focus: state === "reserved" ? "#pc-until" : "#pc-note", opener: '.piece[data-piece="' + p.piece_id + '"] button', closed: () => { S.piece = null; }, holds: pieceTyped });
 }
 function pieceWrong(P) {
   if (halfDate(P)) return ["until", "That is not a date."];
-  if (P.until && P.until < dayFrom(0)) return ["until", "The date is in the past."];
+  if (P.until && P.until < dayFrom(0) && !(P.change && P.until === P.until0)) return ["until", "The date is in the past."];
   if (P.state === "booked_out" && !P.note.trim()) return ["note", "Write who has it and why."];
   return null;
 }
@@ -4749,6 +5510,7 @@ async function savePiece(P) {
   if (P.sending) return;
   P.wrong = pieceWrong(P); P.error = null;
   if (P.wrong) { syncPiece(P); P.els[P.wrong[0]].focus(); return; }
+  if (P.change && !pieceDiffers(P)) { S.panel.close(true, "same"); return; }
   P.sending = true; syncPiece(P);
   const failed = await setPiece(P.design, { piece_id: P.p.piece_id, from: P.p.state, since: P.p.since, state: P.state, until: P.until || null, client: P.state === "reserved" ? P.client.trim() || null : null, note: P.note.trim() || null }, () => { P.done = true; });
   P.sending = false;
@@ -4758,7 +5520,7 @@ async function savePiece(P) {
     P.error = failed; syncPiece(P); return;
   }
   if (S.piece === P) { kitConfirmCancel(); S.panel.close(true, "sent"); }
-  staffToast(tr(P.state === "reserved" ? "Reserved." : "Lent to marketing."));
+  staffToast(tr(P.change ? "The reservation is changed." : P.state === "reserved" ? "Reserved." : "Lent to marketing."));
 }
 const pieceBusy = new Set();
 let pieceAsking = false;
@@ -4792,38 +5554,65 @@ function renderPieceForm() {
   if (!P) return;
   if (P.lang === LANG) { syncPiece(P); return; }
   P.lang = LANG;
-  const reserve = P.state === "reserved", title = tr(reserve ? "Reserve a piece" : "Lend to marketing");
+  const reserve = P.state === "reserved", title = tr(P.change ? "Change the reservation" : reserve ? "Reserve a piece" : "Lend to marketing");
   const typed = (key) => (e) => { P[key] = e.target.value; if (P.wrong && P.wrong[0] === key) { P.wrong = null; syncPiece(P); } };
   const until = el("input", { type: "date", id: "pc-until", min: dayFrom(0), "aria-describedby": "pc-until-err", oninput: typed("until"), onchange: typed("until") });
-  const client = reserve ? el("input", { type: "text", id: "pc-client", maxlength: "20", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "DLD-…", oninput: typed("client") }) : null;
+  const client = reserve && !P.find ? el("input", { type: "text", id: "pc-client", maxlength: "20", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "DLD-…", oninput: typed("client") }) : null;
   const note = el("textarea", { id: "pc-note", rows: "3", maxlength: "500", "aria-required": reserve ? null : "true", "aria-describedby": "pc-note-err pc-note-hint", oninput: typed("note") });
   until.value = P.until; note.value = P.note; if (client) client.value = P.client;
   const err = (id) => el("p", { class: "err", id, role: "alert" });
   const untilErr = err("pc-until-err"), noteErr = err("pc-note-err"), fail = el("div"), send = el("button", { class: "btn primary", type: "submit" });
   const label = (id, text, optional) => el("label", { class: "lbl", for: id, text: tr(text) + (optional ? " · " + tr("Optional") : "") });
-  P.els = { until, client, note, untilErr, noteErr, fail, send };
+  const slot = reserve && P.find ? el("div", { class: "client-slot", id: "pc-slot", role: "group", "aria-labelledby": "pc-client-lbl" }) : null;
+  P.els = { until, client, slot, note, untilErr, noteErr, fail, send };
   const when = el("div", { class: "grp" }, [label("pc-until", reserve ? "Until when" : "Return date", true), until, untilErr,
     reserve ? el("p", { class: "hint", text: tr("After this day the piece stays reserved until somebody puts it back in stock.") }) : null]);
   const why = el("div", { class: "grp" }, [label("pc-note", reserve ? "Note" : "Who has it and why", reserve), note, noteErr,
-    el("p", { class: "hint", id: "pc-note-hint", text: tr("The whole team can read this. Write the client's reference, not the name.") })]);
+    el("p", { class: "hint", id: "pc-note-hint", text: tr(slot ? "The whole team can read this. The client goes in the field above, not here." : "The whole team can read this. Write the client's reference, not the name.") })]);
+  const forClient = slot ? el("div", { class: "grp" }, [el("div", { class: "lbl", id: "pc-client-lbl", text: tr("Client") + " · " + tr("Optional") }), slot,
+    el("p", { class: "hint", text: tr("The piece is shown on the client's page in the CRM, under Reservations.") })])
+    : reserve ? el("div", { class: "grp" }, [label("pc-client", "Client reference", true), client]) : null;
   P.form.setAttribute("aria-label", title);
   P.form.replaceChildren(panelHead(title),
     el("div", { class: "scroll" }, [el("p", { class: "page-sub", text: pieceLine(P.p) }),
-      ...(reserve ? [when, el("div", { class: "grp" }, [label("pc-client", "Client reference", true), client]), why] : [why, when]), fail]),
+      ...(reserve ? [when, forClient, why] : [why, when]), fail]),
     el("footer", {}, [el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Cancel") }), send]));
-  P.said = undefined;
+  P.said = P.slotSaid = undefined;
   syncPiece(P);
+}
+function drawClientSlot(P) {
+  const { slot } = P.els, said = [P.client, P.clientName, LANG].join("|");
+  if (P.slotSaid === said) return;
+  P.slotSaid = said;
+  const had = slot.contains(document.activeElement), find = el("button", { class: "btn", type: "button", id: "pc-find", onclick: () => findClient(P), text: tr(P.client ? "Change client" : "Find client") });
+  slot.replaceChildren(...[P.client ? el("div", { class: "client-chip", id: "pc-chip" }, [el("span", { class: "client-ic", "aria-hidden": "true" }, [svg(ICON.person)]),
+    el("div", { class: "client-who" }, [el("span", { class: "item", text: P.clientName || P.client }), P.clientName ? el("span", { class: "cid", text: P.client }) : null])]) : null,
+  el("div", { class: "client-acts" }, [find, P.client ? el("button", { class: "btn", type: "button", id: "pc-nobody", onclick: () => setPieceClient(P, null, null), text: tr("No client") }) : null])].filter(Boolean));
+  if (had) find.focus({ preventScroll: true });
+}
+function setPieceClient(P, id, name) {
+  if (S.piece !== P || P.sending) return;
+  P.client = id || ""; P.clientName = name || null;
+  drawClientSlot(P);
+}
+function findClient(P) {
+  if (P.sending) return;
+  crmClients.open({
+    use: (id, name, later) => { if (!later || P.client === id) setPieceClient(P, id, name); },
+    ended: () => { if (S.piece !== P) return; P.find = false; P.lang = null; renderPieceForm(); if (P.els.client) P.els.client.focus(); },
+  });
 }
 function syncPiece(P) {
   const { until, client, note, untilErr, noteErr, fail, send } = P.els;
   for (const n of [until, client, note]) if (n) n.readOnly = P.sending;
+  if (P.els.slot) drawClientSlot(P);
   for (const [key, n, line] of [["until", until, untilErr], ["note", note, noteErr]]) {
     const bad = !!P.wrong && P.wrong[0] === key, text = bad ? tr(P.wrong[1]) : "";
     if (bad) n.setAttribute("aria-invalid", "true"); else n.removeAttribute("aria-invalid");
     if (line.textContent !== text) line.textContent = text;
   }
   if (P.said !== P.error) { P.said = P.error; fail.replaceChildren(...(P.error ? [errorPanel(tr(P.error.title), tr(...P.error.text))] : [])); if (P.error) fail.scrollIntoView({ block: "nearest" }); }
-  send.textContent = tr(P.sending ? "Saving…" : P.state === "reserved" ? "Reserve" : "Save");
+  send.textContent = tr(P.sending ? "Saving…" : P.state === "reserved" && !P.change ? "Reserve" : "Save");
   if (P.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
 }
 
@@ -4952,6 +5741,7 @@ function layerClosed(navHash) {
   } else if (navHash) go(navHash);
 }
 function closeAllLayers(refocus) {
+  crmClients.close();
   if (!S.panel) return;
   if (kitUnsavedAsking()) kitConfirmCancel();
   if (S.panel) S.panel.close(!!refocus, "page");
@@ -4964,6 +5754,7 @@ window.addEventListener("resize", syncSticky);
 window.addEventListener("popstate", () => {
   if (S.layerPushed) {
     S.layerPushed = false;
+    if (crmClients.isOpen() && location.href === S.layerAt) { layerStep(); crmClients.back(); return; }
     if (S.panel && S.panel.holds() && location.href === S.layerAt) { layerStep(); S.panel.leave("back"); return; }
     closeAllLayers(true); return;
   }
@@ -4976,7 +5767,7 @@ function reportButton() {
   return el("button", { class: "btn report-btn", id: "report-btn", type: "button", onclick: openReport }, [svg(["M4 21V4h13l-2 4 2 4H4"]), tr("Report an error")]);
 }
 const reportTyped = () => !!(S.report && S.report.message.trim());
-kitUnsaved(() => reportTyped() || pieceTyped());
+kitUnsaved(() => reportTyped() || pieceTyped() || crmClients.typed());
 function openReport() {
   const { model: m, variants } = S.model.data, v = colourShown(variants, parseHash().params.get("v"));
   const R = S.report = { field: "", message: "", sending: false, blank: false, error: null, model: m, variant: v, many: variants.length > 1 };
@@ -6043,7 +6834,7 @@ async function pdfSheet(lines, opts, env) {
   document.documentElement.lang = LANG;
   S.hide = store(HIDE_KEY) === "1";
   S.client = store(CLIENT_KEY) === "1";
-  kitHubAdopt(TOOL_ID, SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { local: true, crmKey: "sales_crm_session", idleKey: IDLE_KEY, active: activeNow });
   try {
     const raw = store(SESSION_KEY);
     const s = raw ? JSON.parse(raw) : null;
@@ -6052,6 +6843,7 @@ async function pdfSheet(lines, opts, env) {
   if (S.session && idleExpired()) {
     S.session = null; store(SESSION_KEY, null); store(IDLE_KEY, null); store(CLIENT_KEY, null); S.client = false;
   }
+  if (S.session) crmClients.restore(); else crmClients.drop();
   if (S.session) start(); else render();
 })();
 </script>

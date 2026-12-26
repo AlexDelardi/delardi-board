@@ -183,6 +183,10 @@ After Undo the button is gone; if it held the focus, focus lands on the main con
 
 The rule: only an action with a true reverse gets an undo bar. The reverse must put back exactly what was there (the tool's own call, not a guess), must work after the page has been redrawn, and must be safe to run once. It reads the tool's state as it is when Undo is pressed, not as it was: what is already back is not added twice, and when it cannot be done any more (a list that is full) it throws an `Error` whose message the bar shows. A tool ends the bar itself (`kitUndoClear()`) where its reverse would no longer mean the same. An action gets a confirm or an undo bar, never both. If the reverse cannot be offered honestly (money has moved, something was sent, the old value is gone), ask first with `kitConfirm` instead.
 
+## Find client (`clients.js`, `clients.css`)
+
+Not part of the kit: the client search of the Cash Registry and the Catalogue, one source for both. It needs the kit, the tool's `el`, `tr`, `RU`, `toast` and the CRM's add form (`crm/src/addclient.js`). A tool says what is its own in `CLIENT_PANEL` (`title`, `use`, `none`, `link`, `openTicket`; `addWords` and `addLeave` when it differs) and inlines the styles before its own. The till: `registry/src/client.js`. The Catalogue: `catalogue/src/crmclients.js`, in a closed scope.
+
 ## Unsaved typing (`unsaved.js`)
 
 One rule for typing that is not saved. Inlined after `confirm.js` (it asks with `kitConfirm`), before `shell.js`. Check: `node qa/actions.cjs`.

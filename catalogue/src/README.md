@@ -20,7 +20,8 @@ python3 build.py        # writes ../index.html
 | `filters.js` | the filter panel, on the kit's panel controller (`openPanel` in `floor.js`): 560 px from the right, the whole screen on a phone; sort is in it |
 | `model.js` | the design page: photo gallery (v6), "In transit" with the pieces on their way (v8), colour switch, crucial facts, advisor block, specifications with TBC and marks, description, matching pieces, the owner's data block (part 3), the "new" mark |
 | `folds.js` | one card per design (v24): the card's line and price, the version buttons on the design page, opening a sister |
-| `pieces.js` | the pieces of the colour on screen with their labels: Reserve, Marketing, Back in stock |
+| `pieces.js` | the pieces of the colour on screen with their labels: Reserve (for a client of the CRM, or none), Change, Marketing, Back in stock |
+| `crmclients.js` | "Find client" in the Reserve window: the till's own panel (`ui/clients.js`) and the CRM's add form (`crm/src/addclient.js`), put by the build into one closed scope, `crmClients`. Only for people who see clients in the CRM; the others type the reference |
 | `floor.js` | client view, the panels (`openPanel`, over `kitLayer`), report an error (a typed report asks before it is lost), the owner's review of reports (`#/reports`), the 15-minute idle lock on iPads and phones, what happens when the line is back, the back button closing panels (part 4) |
 | `selection.js` | the selection: pick buttons, the page, the printed sheet, the message, the link |
 | `sheet.js` | the panel behind "Share as PDF": who it is for, prices or not, share, save, print |
@@ -69,6 +70,12 @@ Held pieces (API v23 — 22 Dec 2026): a design whose only pieces are damaged, r
 - **In client view it is "On request" / «По запросу», never the reason** (a sold-out design, colour or selection line that a client opens says the same: `stateShown` in `app.js`). The page does not ask for the reasons there (`held_reasons`, in `call`), drops them from what it keeps when client view comes on (`dropReasons`, `heldBoxes` in `floor.js`), and asks for them again when it goes off (`heldReasons`; until they come the word is "Held" / «Не в продаже»). What leaves for the client says "On request" too, whoever makes it: the PDF, the printed sheet and the copied message (`sheetMark` in `selection.js`).
 - **The filter** has one more choice for staff, "Held (damaged, reserved, marketing)" / «Не в продаже (повреждено, в резерве, маркетинг)» (`avail=held`), offered when there is something behind it. Sold out lists only what is really gone. In client view the choice is not offered; an address that names it reads "On request".
 - **With an older service** (no `capabilities.held_reasons`) the page says today's words, never sends the question, and ignores `avail=held`.
+
+Reserved for a client (API v27, 26 Dec 2026; `pieces.js`, `crmclients.js`; checks: `qa/areas/reserve.js`, with a stand-in for crm-api in `qa/crm.js`):
+
+- The Reserve window finds the client in the CRM, or leaves it empty. The piece then says for whom, and the name opens the client's page there, with the way back. The CRM shows the piece on that page, under Reservations.
+- **Change** on a reserved piece (another day, client or note) keeps it reserved. The page offers it only when the service says so (`piece_change`).
+- Whoever has no right to the CRM sees neither the search nor a name, only the reference. In client view none of it is there.
 
 Reserved and Marketing (API v25, 25 Dec 2026; `pieces.js`):
 - **The pieces one by one** stand on the design page for staff: serial, size, label, until when, for whom, the note. The client's name comes only to people who may see clients, the others read the reference. The labelled pieces come first; over six, a button shows the rest.
@@ -128,7 +135,7 @@ node qa/test.js                  # everything
 node qa/test.js list design      # only these areas
 ```
 
-Each area is a file in `qa/areas/` and opens its own pages, so it runs alone or with the others: `shell` (sign-in, Lock, the bar and the menu), `start` (how the start can fail, for staff and in client view), `list`, `filters`, `design`, `client`, `reports`, `selection`, `sheet` (print and PDF), `held`, `pieces`, `folds`, `ends` (every wait has an end, the line is back, a reason in both languages, a report answered late, the days). What they share is in `qa/page.js`.
+Each area is a file in `qa/areas/` and opens its own pages, so it runs alone or with the others: `shell` (sign-in, Lock, the bar and the menu), `start` (how the start can fail, for staff and in client view), `list`, `filters`, `design`, `client`, `reports`, `reserve`, `selection`, `sheet` (print and PDF), `held`, `pieces`, `folds`, `ends` (every wait has an end, the line is back, a reason in both languages, a report answered late, the days). What they share is in `qa/page.js`.
 
 `qa/mock.js` stands in for `catalogue-api`: invented brands, references and
 prices, no real stock. It answers `filter_version` 2; `setV2(false)` makes it answer 1, for the checks of the

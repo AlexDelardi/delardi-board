@@ -129,7 +129,7 @@ Object.assign(RU, {
 // ops_piece_events.reason → words
 const REASON_WORDS = {
   initial_load: ["First load", "Первичная загрузка"], arrived: ["Arrived", "Поступило"], shipped: ["Shipped", "Отгружено"], sold: ["Sold", "Продано"],
-  refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "В резерве"], released: ["Released", "Снят резерв"],
+  refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "В резерве"], released: ["Released", "Снят резерв"], reservation_changed: ["Reservation changed", "Резерв изменён"],
   booked_out: ["Marketing", "Маркетинг"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
   repaired: ["Repaired", "Отремонтировано"], review_resolved: ["Review resolved", "Проверка закрыта"],
   serial_reused: ["Serial reused", "Повторное использование серийного номера"],
