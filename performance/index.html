@@ -787,6 +787,9 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):not(:first-child, :last-child) { padding-left: 2px; padding-right: 2px; }
   .tbl.inc-sellers.eleven.paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }
   .tbl.inc-sellers.eleven.paper thead th:not(:first-child) { border-left-color: var(--sky); }
+  .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):not(:first-child, :last-child) { padding-right: 1px; }
+  .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 4px; }
+  .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):last-child { padding-right: 4px; }
   .tbl:is(.yr-months, .br-table, .inc-sellers).paper td.r { word-spacing: -.06em; }
   .tbl:is(.yr-months, .br-table).paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }
   .tbl:is(.yr-months, .br-table).paper thead th:not(:first-child) { border-left-color: var(--sky); }
@@ -4140,7 +4143,7 @@ Object.assign(RU, {
   "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
   "before the cap {v}": "до ограничения {v}",
   "Nobody has a sale or a target this month yet.": "В этом месяце пока ни у кого нет продаж и плана.",
-  "Big ticket bonus": "Бонус за чек", "Receipt": "Чек", "Receipt {no}, {date}": "Чек {no}, {date}",
+  "Big ticket bonus": "Бонус за чек", "Receipt": "Чек", "Receipt {no}, {date}": "Чек {no}, {date}", "Receipt amount: {v}": "Сумма чека: {v}",
   "{rate} of the whole receipt for every receipt above {usd} ({uzs}). On top of commission and outside the programme cap.": "{rate} от всей суммы чека за каждый чек свыше {usd} ({uzs}). Сверх комиссии и вне лимита программ.",
   "No receipt above {usd} this month.": "В этом месяце нет чеков свыше {usd}.",
   "{names} is not in this month's target split: {v} of programmes and big ticket bonus is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ и бонуса за чек {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
@@ -5145,7 +5148,7 @@ function renderMy(main) {
       num(d.person_cap) !== null ? el("p", { class: "note", id: "my-cap" }, figures(tr("Maximum per person: {v}", { v: myMoney(d.person_cap) }))) : null]
       : [el("p", { class: "notice", id: "my-noelig", text: d.preview ? tr("{name} is not in the motivation programmes this month.", { name: d.name }) : tr("You are not in the motivation programmes this month.") })]),
     big ? el("div", { id: "my-big" }, bigTitle(), bigWords(big), big.tickets.length ? el("div", { class: "my-progs" },
-      big.tickets.map((t) => prog({ class: "my-prog" }, [el("span", { text: bigReceipt(t) }), " ", el("span", { class: "my-prog-n num nb", text: myMoney(t.net) })], t.amount)),
+      big.tickets.map((t) => prog({ class: "my-prog" }, [el("span", { text: bigReceipt(t) }), " ", el("span", { class: "my-prog-n num" }, figures(tr("Receipt amount: {v}", { v: myMoney(t.net) })))], t.amount)),
       big.tickets.length > 1 ? prog({ class: "my-prog total" }, tr("Total"), big.amount) : null) : bigNone(big)) : null,
     el("p", { class: "note my-foot", id: "my-foot", text: tr("An estimate from the tickets. Final figures after the month is checked.") })], "my-programmes");
   sec.append(pair(toGo, progs, true));

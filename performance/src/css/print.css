@@ -45,6 +45,10 @@
   .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):not(:first-child, :last-child) { padding-left: 2px; padding-right: 2px; }
   .tbl.inc-sellers.eleven.paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }
   .tbl.inc-sellers.eleven.paper thead th:not(:first-child) { border-left-color: var(--sky); }
+  /* sums ten times as large still fit: a pixel off one side of each cell and two off each edge, with 4 px left between figures */
+  .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):not(:first-child, :last-child) { padding-right: 1px; }
+  .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):first-child { padding-left: 4px; }
+  .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):last-child { padding-right: 4px; }
   /* the year and the brands: a hair line between the columns and thinner thousands, so two figures do not read as one */
   .tbl:is(.yr-months, .br-table, .inc-sellers).paper td.r { word-spacing: -.06em; }
   .tbl:is(.yr-months, .br-table).paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }

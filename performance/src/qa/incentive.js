@@ -68,6 +68,24 @@ module.exports = async (run, browser) => {
     }
     await ctx.close(); back();
   });
+  await run("big ticket bonus: on paper, a very large month", async () => {
+    const back = fuller({ scale: 10, big: "plain" }), { ctx, page, errors } = await setup(browser, { width: 718, height: 1000 }, { hash: "#/incentive", keepMock: true });
+    await page.emulateMedia({ media: "print" });
+    for (const lang of ["en", "ru"]) {
+      await page.evaluate((l) => setLang(l), lang);
+      const c = await cut(page, "#inc-sellers");
+      // every figure on one line, and 4 px or more between two that stand side by side (qa/v4-print.cjs, APART)
+      const at = await page.evaluate(() => { const t = document.querySelector("#inc-sellers"), edge = t.closest(".frame").getBoundingClientRect(), wrapped = [], close = []; let long = 0;
+        for (const tr of t.rows) { let right = null; for (const td of tr.cells) { const g = document.createRange(); g.selectNodeContents(td); const boxes = [...g.getClientRects()].filter((x) => x.width), r = g.getBoundingClientRect(), text = td.textContent.trim();
+          if (/\d/.test(text)) { if (new Set(boxes.map((x) => Math.round(x.top))).size > 1) wrapped.push(text); if (text.replace(/\D/g, "").length === 11) long++; }
+          if (text) { if (right !== null && r.left - right < 4) close.push(text + " " + (r.left - right).toFixed(1)); right = r.right; } else right = null; } }
+        return { sheet: document.documentElement.scrollWidth, table: t.getBoundingClientRect().right <= edge.right, head: getComputedStyle(t.tHead).display, cols: t.tHead.rows[0].cells.length, long, wrapped, close }; });
+      check("big ticket bonus on paper, " + lang + ", sums times 10: the eleven columns stand inside the sheet, every figure on one line and apart from its neighbour",
+        c.length === 0 && at.sheet <= 718 && at.table && at.head === "table-header-group" && at.cols === 11 && at.long >= 1 && !at.wrapped.length && !at.close.length, c.slice(0, 4).join(", ") + " " + JSON.stringify(at));
+    }
+    check("big ticket bonus on paper, a very large month: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close(); back();
+  });
   await run("big ticket bonus: the sellers and each person", async () => {
     let { ctx, page, errors } = await withBig({ width: 1440, height: 900 });
     const heads = () => page.$$eval("#inc-sellers thead th", (ns) => ns.map((n) => n.textContent).join("|")), rows = async () => (await cells(page, "#inc-sellers tbody tr")).map((r) => r.join("|"));
