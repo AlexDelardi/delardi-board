@@ -517,7 +517,7 @@ function renderModel() {
       stock,
       piecesBlock(M.data, v),
       facts,
-      el("div", { class: "mp-actions" }, [pick, report]),
+      el("div", { class: "mp-actions" }, [pick, askButton(), report]),
     ]),
   ]);
 

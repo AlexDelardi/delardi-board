@@ -14,7 +14,7 @@ python3 build.py        # writes ../index.html
 | File | What is in it |
 |---|---|
 | `template.html` | the page shell |
-| `css/` | the styles, joined in this order by `build.py`: `base.css` (colours, what every screen shares), `grid.css` (start screen, tiles, list, cards), `design.css` (the design page), `selection.css` (the selection and the printed sheet), `panels.css` (the filter, PDF and report panels, the reports page), `print.css` (a page on paper). A rule goes into the file of its screen; where two rules have the same weight, the later file wins |
+| `css/` | the styles, joined in this order by `build.py`: `base.css` (colours, what every screen shares), `grid.css` (start screen, tiles, list, cards), `design.css` (the design page), `selection.css` (the selection and the printed sheet), `panels.css` (the filter, PDF and report panels, the reports page), `ask.css` ("Ask"), `print.css` (a page on paper). A rule goes into the file of its screen; where two rules have the same weight, the later file wins |
 | `app.js` | what every screen shares: the language, the session, the calls, the addresses and the filter behind them, the top bar |
 | `list.js` | the start screen, the tiles, the list and its cards |
 | `filters.js` | the filter panel, on the kit's panel controller (`openPanel` in `floor.js`): 560 px from the right, the whole screen on a phone; sort is in it |
@@ -22,6 +22,7 @@ python3 build.py        # writes ../index.html
 | `folds.js` | one card per design (v24): the card's line and price, the version buttons on the design page, opening a sister |
 | `pieces.js` | the pieces of the colour on screen with their labels: Reserve (for a client of the CRM, or none), Change, Marketing, Back in stock |
 | `crmclients.js` | "Find client" in the Reserve window: the till's own panel (`ui/clients.js`) and the CRM's add form (`crm/src/addclient.js`), put by the build into one closed scope, `crmClients`. Only for people who see clients in the CRM; the others type the reference |
+| `ask.js` | "Ask" (the assistant): the button above the grid, on the design page and in the menu, and its panel. Staff only |
 | `floor.js` | client view, the panels (`openPanel`, over `kitLayer`), report an error (a typed report asks before it is lost), the owner's review of reports (`#/reports`), the 15-minute idle lock on iPads and phones, what happens when the line is back, the back button closing panels (part 4) |
 | `selection.js` | the selection: pick buttons, the page, the printed sheet, the message, the link |
 | `sheet.js` | the panel behind "Share as PDF": who it is for, prices or not, share, save, print |
@@ -123,6 +124,16 @@ What a client reads (client view, slice 6.3). The rule: nothing names the brand,
 - **A colour without a name** reads "Colour 2" / «Цвет 2», never its code.
 - **Not offered:** the sort by reference, "Key details TBC", the counts on filter options, the reports (`#/reports` opens the start), the menu.
 
+"Ask" (28 Dec 2026; `ask.js`, `css/ask.css`; the service is `assistant-api`; checks: `qa/areas/ask.js`, with a stand-in for the service in `qa/mock.js`, `setAsk`):
+- **The button** is there only when the service says so (`status`, asked once the page is open, never before it). Off, a refusal, no line, an answer that is not one: no button and no word about it. It is asked again when client view is left, when the line is back and after an answer of 503. A status that comes late puts the button in its place without drawing the page again (`askPlace`).
+- **The conversation** lives in `S.ask` while the page is open; closing the panel keeps it. `askDrop()` (Lock, client view, New question) puts a new object there: whatever was on its way finds another `S.ask` and is dropped. An answer that comes while the panel is closed is there when it is opened again.
+- **The cards** are drawn from `catalogue-api` by the ids in the answer (five at most), and all of them are asked again with every answer and every opening. A design the list does not return has no card. A card is one reference, with its own price, also where a design has versions.
+- **"Show all N"** turns the service's filters into the list's address (`askMore`). Filters the address cannot carry whole would open another number: then there is no such button.
+- **Its call** is its own (`askCall`): 50 s, no band and no toast. A question that fails goes back into the field; an example that fails while something else is typed there leaves the typing alone and stays in the panel with Try again. Only a refused question or remark (401) locks the page; a refused status does not.
+- **A question** has 500 characters at most, here and in the service. The field cuts a longer paste; the panel then says so (`askPaste`) until the person types or asks.
+- **On a phone** the panel takes the part of the screen the keyboard leaves (`askFitNow`).
+- **Text from the service is text**: `textContent`, never markup.
+
 On paper (A4, `css/print.css`): a page printed from the browser shows what is read, without the bar, the search, the switches and the buttons; three cards in a row; a design's photo beside its facts. The check is `node qa/v4-print.cjs` at the root; the client's own sheet is not this but the PDF above.
 
 `../app/` holds the home-screen manifest and icons (the brandbook monogram, white on navy). There is no service worker: nothing is kept for offline use.
@@ -135,7 +146,7 @@ node qa/test.js                  # everything
 node qa/test.js list design      # only these areas
 ```
 
-Each area is a file in `qa/areas/` and opens its own pages, so it runs alone or with the others: `shell` (sign-in, Lock, the bar and the menu), `start` (how the start can fail, for staff and in client view), `list`, `filters`, `design`, `client`, `reports`, `reserve`, `selection`, `sheet` (print and PDF), `held`, `pieces`, `folds`, `ends` (every wait has an end, the line is back, a reason in both languages, a report answered late, the days). What they share is in `qa/page.js`.
+Each area is a file in `qa/areas/` and opens its own pages, so it runs alone or with the others: `shell` (sign-in, Lock, the bar and the menu), `start` (how the start can fail, for staff and in client view), `list`, `filters`, `design`, `client`, `reports`, `reserve`, `selection`, `sheet` (print and PDF), `held`, `pieces`, `folds`, `ask` (the assistant's button and panel), `ends` (every wait has an end, the line is back, a reason in both languages, a report answered late, the days). What they share is in `qa/page.js`.
 
 `qa/mock.js` stands in for `catalogue-api`: invented brands, references and
 prices, no real stock. It answers `filter_version` 2; `setV2(false)` makes it answer 1, for the checks of the

@@ -69,6 +69,9 @@ def _bad_email(m) -> bool:
         return False
     if domain in EXAMPLE_DOMAINS or domain.endswith('.example') or domain.endswith('.invalid'):
         return False
+    # a pinned package (npm:@scope/name@1.2.3) is not an address: what stands after the @ is a version and nothing else
+    if re.fullmatch(r'\d+(\.\d+)+(-[a-z0-9.]+)?', domain):
+        return False
     # file names such as logo@2x.png are not addresses
     if re.search(r'\.(png|jpe?g|gif|svg|webp|css|js)$', domain):
         return False

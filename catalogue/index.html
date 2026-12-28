@@ -392,7 +392,8 @@ main > .cards + .section-h { margin-top: 32px; }
 .listbar .search input { height: 44px; padding: 0 12px 0 40px; -webkit-appearance: none; }
 .listbar .search svg { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: var(--slate); pointer-events: none; }
 .scope-tools { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.scope-tools .client-on { margin-left: auto; font-weight: 400; }
+.scope-end { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.scope-tools .client-on { font-weight: 400; }
 .scope-tools .seg > * { white-space: nowrap; }
 .scope-filters, .client-on { flex: none; white-space: nowrap; }
 .scope-sel, .scope-key { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--navy); font: 15px/1.2 var(--sans); white-space: nowrap; }
@@ -863,6 +864,69 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 .rep-by { color: var(--slate); font-size: 13px; }
 .rep-actions { display: flex; gap: 12px; }
 @media (max-width: 599px) { .rep-actions { flex: 1 0 100%; } .rep-actions .btn { flex: 1; } }
+
+.scope-tools .ask-on { font-weight: 400; }
+@media (min-width: 1280px) { .listbar:has(.ask-on) .search { flex-basis: 140px; } }
+.ask header { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
+.ask header h2 { flex: 1; }
+.ask header .btn, .ask header .linkbtn { flex: none; }
+.ask header .linkbtn { padding: 0 8px; }
+.ask .scroll { padding-top: 20px; }
+.ask footer { display: block; padding-top: 12px; }
+.ask-form { display: flex; gap: 8px; }
+.ask-form input { flex: 1; min-width: 0; }
+.sheet .ask-form .btn { flex: none; padding: 0 16px; }
+.ask-note { margin: 8px 0 0; color: var(--slate); font-size: 13px; line-height: 1.45; }
+.ask-fail .err-panel { margin: 0 0 12px; }
+.ask-fail .err { margin: 0 0 8px; }
+.ask-fail .err-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ask-h { margin: 0 0 4px; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); }
+.ask-lead { margin: 0 0 16px; color: var(--slate); }
+.ask-ex { display: block; width: 100%; min-height: 52px; padding: 12px 0; background: none; border: 0; border-top: 1px solid var(--mist); color: var(--navy); font: 15px/1.45 var(--sans); text-align: left; }
+.ask-ex:last-child { border-bottom: 1px solid var(--mist); }
+.ask-ex:hover { background: var(--card); }
+.ask-ex:focus-visible { outline-offset: -2px; }
+.ask-item + .ask-item { margin-top: 24px; }
+.ask-you { margin: 0 0 16px 48px; padding: 12px 16px; background: var(--card); overflow-wrap: anywhere; }
+.ask-you .lbl { margin-bottom: 2px; }
+.ask-wait { margin: 0; color: var(--slate); }
+.ask-text, .ask-client p { margin: 0; color: var(--navy-deep); white-space: pre-line; overflow-wrap: anywhere; }
+.ask-cards { margin-top: 12px; }
+.ask-cards:empty { display: none; }
+.ask-cards .skel { height: 88px; margin-bottom: 1px; }
+.ask-cards .err-panel { margin: 0; }
+.ask-card { display: flex; align-items: center; gap: 4px 16px; min-height: 88px; padding: 8px 0; border-top: 1px solid var(--mist); color: var(--navy-deep); text-decoration: none; }
+.ask-card:last-child { border-bottom: 1px solid var(--mist); }
+.ask-card:hover { background: var(--card); }
+.ask-card:hover .ask-nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.ask-card:focus-visible { outline-offset: -2px; }
+.ask-ph { flex: none; display: flex; align-items: center; justify-content: center; width: 88px; height: 72px; background: var(--white); color: var(--slate); font-size: 11px; line-height: 1.3; text-align: center; }
+.ask-ph img { width: 100%; height: 100%; object-fit: contain; }
+.ask-what { flex: 1; min-width: 0; }
+.ask-nm, .ask-meta, .ask-price { display: block; }
+.ask-nm { font: 400 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.ask-meta { color: var(--slate); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.ask-side { flex: 0 1 auto; max-width: 45%; font-variant-numeric: tabular-nums; text-align: right; }
+.ask-card .skel { display: block; width: 104px; height: 44px; margin: 0 0 0 auto; }
+.ask-more { margin-top: 4px; text-align: left; }
+.ask-client { margin-top: 12px; padding: 12px 16px 0; border: 1px solid var(--sky); }
+.ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 4px; }
+.ask-src { flex: 1; min-width: 180px; color: var(--slate); font-size: 13px; line-height: 1.45; }
+.ask-foot .linkbtn { justify-content: center; padding: 0 8px; }
+.ask-foot .linkbtn[aria-pressed="true"] { font-weight: 700; text-decoration: none; }
+.ask-wrong { margin-top: 8px; }
+.sheet .ask-wrong textarea { min-height: 72px; }
+.ask-wrong .btn { margin-top: 8px; }
+.ask.tight .ask-note { display: none; }
+.ask.tight header, .ask.tight footer { padding-top: 4px; padding-bottom: 4px; }
+@media (max-width: 599px) {
+  .ask .scroll { padding-top: 16px; }
+  .ask-you { margin-left: 24px; }
+  .ask-card { flex-wrap: wrap; gap: 4px 12px; }
+  .ask-ph { width: 64px; height: 56px; }
+  .ask-side { flex: 1 0 100%; max-width: none; padding: 0 0 8px 76px; text-align: left; }
+  .ask-card .skel { margin-left: 0; }
+}
 
 @media print {
   #app.gated, #net, .top, .bigsearch, .listbar .search, .scope-tools, .pick, .seg, .linkbtn, .g-thumbs, .mp-back, .sel-actions, .sel-disc, .reports-link { display: none !important; }
@@ -1448,6 +1512,7 @@ function render() {
   if (S.report) renderReport();
   if (S.piece) renderPieceForm();
   if (S.selSheet) renderSheetOptions();
+  renderAsk();
   syncSticky();
   if (refocus) refocus();
 }
@@ -1460,7 +1525,7 @@ function renderHeader() {
     person: S.session && (closed || !S.locked) ? S.session.name : null,
     titleHref: closed ? null : "#/",
     sections: S.locked ? [] : catSections(),
-    menuSwitches: () => (closed ? [] : [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]),
+    menuSwitches: () => (closed ? [] : [...askMenu(), { label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]),
     onLang: (l) => { if (l !== LANG) setLang(l); },
     onLock: lockNow,
     onLeaveClient: () => setClient(false),
@@ -1504,6 +1569,7 @@ function lockDown() {
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.startErr = null; S.startBusy = false; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
+  askDrop(); S.ask.on = null;
   printClear();
   hideToast();
   sheetDrop(S.selSheet);
@@ -1543,7 +1609,7 @@ async function start() {
     if (again && document.activeElement === document.body) $("#start-again").focus();
     return;
   } finally { starting = false; }
-  activeNow(); clientHold(); route();
+  activeNow(); clientHold(); route(); askStatus();
 }
 const renderStartFailed = () => el("section", { id: "screen-start" }, [el("h1", { class: "page", text: toolName(true) }),
   S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, [el("p", { text: startWords(S.startErr) }),
@@ -3610,7 +3676,8 @@ const PHONE = window.matchMedia("(max-width: 599px)");
 const CHEVRON = ["M6 9.5l6 6 6-6"];
 function placeScope(bar) {
   const p = bar._parts, phone = PHONE.matches;
-  placeKids(p.tools, [p.seg, ...p.keys, phone ? null : p.filters, p.picked, p.client].filter(Boolean));
+  placeKids(p.end, [p.ask, p.client].filter(Boolean));
+  placeKids(p.tools, [p.seg, ...p.keys, phone ? null : p.filters, p.picked, p.end.firstChild ? p.end : null].filter(Boolean));
   placeKids(bar, phone ? [p.title, p.filters, p.search, p.tools] : [p.title, p.search, p.tools]);
 }
 PHONE.addEventListener("change", () => { const bar = $(".listbar"); if (bar && bar._parts) placeScope(bar); });
@@ -3652,7 +3719,7 @@ function renderList() {
     tools: el("div", { class: "scope-tools" }), seg,
     keys: [shortcut("brand", "Brand"), shortcut("category", "Category")],
     picked: S.cart.length ? el("a", { class: "scope-sel", href: "#/selection", text: tr("{n} selected", { n: S.cart.length }) }) : null,
-    client: clientViewButton(),
+    end: el("div", { class: "scope-end" }), ask: askButton(), client: clientViewButton(),
   };
   placeScope(bar);
   const pills = el("div", { class: "pills" }, pillsForV2(f, set));
@@ -4532,7 +4599,7 @@ function renderModel() {
       stock,
       piecesBlock(M.data, v),
       facts,
-      el("div", { class: "mp-actions" }, [pick, report]),
+      el("div", { class: "mp-actions" }, [pick, askButton(), report]),
     ]),
   ]);
 
@@ -5636,6 +5703,340 @@ function syncPiece(P) {
 }
 
 Object.assign(RU, {
+  "Ask": "Спросить",
+  "Ask the Catalogue": "Вопрос по каталогу",
+  "New question": "Новый вопрос",
+  "You": "Вы",
+  "What would you like to know?": "О чём спросить?",
+  "Answers from the Catalogue. It can be wrong: check before you tell a client.": "Отвечает по данным каталога. Может ошибаться: проверьте перед тем, как сказать клиенту.",
+  "Ask about a piece": "Вопрос об изделии",
+  "Do not type or paste client names or phone numbers.": "Не пишите и не вставляйте имена и телефоны клиентов.",
+  "The question can be at most 500 characters. The rest was left out.": "Вопрос: не больше 500 знаков. Остальное не вошло.",
+  "Looking in the Catalogue…": "Ищу в каталоге…",
+  "From the Catalogue, {time}": "Из каталога, {time}",
+  "{fact}: not confirmed": "{fact}: не подтверждено",
+  "{fact}: no entry": "{fact}: нет данных",
+  "Not confirmed": "Не подтверждено",
+  "No entry": "Нет данных",
+  "Helpful": "Помогло",
+  "Not right": "Неверно",
+  "Show all {n} in the list": "Показать все {n} в списке",
+  "Text for the client": "Текст для клиента",
+  "Copy": "Скопировать",
+  "Text copied.": "Текст скопирован.",
+  "No answer came. Your question is still here. Try again.": "Ответ не пришёл. Ваш вопрос сохранён. Попробуйте ещё раз.",
+  "You have reached today's limit. The search and filters work as usual.": "На сегодня лимит исчерпан. Поиск и фильтры работают как обычно.",
+  "Questions are not available now. The search and filters work as usual.": "Вопросы сейчас недоступны. Поиск и фильтры работают как обычно.",
+  "Which earrings are under 50 million?": "Какие серьги есть до 50 млн?",
+  "Which rings are in stock in size 52?": "Какие кольца есть в наличии в размере 52?",
+  "Which automatic watches are in stock?": "Какие часы с автоподзаводом есть в наличии?",
+  "What do we have as a gift for a woman under 30 million?": "Что есть в подарок женщине до 30 млн?",
+  "How do I describe this piece to a client?": "Как описать это изделие клиенту?",
+  "What is this piece made of?": "Из чего сделано это изделие?",
+  "Which sizes of this piece are in stock?": "Какие размеры этого изделия есть в наличии?",
+  "What do we have that is like this piece?": "Что у нас есть похожее на это изделие?",
+});
+const ASK_EXAMPLES = ["Which earrings are under 50 million?", "Which rings are in stock in size 52?", "Which automatic watches are in stock?", "What do we have as a gift for a woman under 30 million?"];
+const ASK_EXAMPLES_PIECE = ["How do I describe this piece to a client?", "What is this piece made of?", "Which sizes of this piece are in stock?", "What do we have that is like this piece?"];
+const askWrongWords = () => (LANG === "ru" ? "Что неверно?" : "What is wrong?");
+const ASK_API = API.replace("catalogue-api", "assistant-api");
+const ASK_MS = 50000;
+const ASK_MAX = 500, ASK_CARDS = 5;
+
+const askEmpty = (on) => ({ on, conversation: null, items: [], draft: "", asking: null, failed: null, again: null, cut: false, cardSeq: 0, els: null });
+S.ask = askEmpty(null);
+function askDrop() {
+  const A = S.ask;
+  if (A.asking) A.asking.abort();
+  S.ask = askEmpty(A.on);
+  if (A.els && !S.locked && !S.client) { S.ask.els = A.els; askDraw(); }
+}
+
+async function askCall(action, payload, ms, ctl = new AbortController()) {
+  const short = Number(window.__API_TIMEOUT_MS), timer = setTimeout(() => ctl.abort(), short > 0 && short < ms ? short : ms);
+  try {
+    const res = await fetch(ASK_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, token: S.session.token, ...payload }), signal: ctl.signal });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw Object.assign(new Error("assistant " + res.status), { status: res.status, code: data && data.code });
+    if (!data || typeof data !== "object") throw new Error("assistant: no answer");
+    return data;
+  } finally { clearTimeout(timer); }
+}
+async function askStatus() {
+  const sess = S.session;
+  if (!sess || S.locked || S.client) return;
+  let d = null;
+  try { d = await askCall("status", {}, 20000); } catch (e) { }
+  if (S.session !== sess || S.locked) return;
+  S.ask.on = !!(d && d.on === true);
+  askPlace();
+}
+window.addEventListener("online", () => { if (!S.ask.on) askStatus(); });
+
+const askButton = () => (S.ask.on && !S.client && !S.locked ? el("button", { class: "btn ask-on", id: "ask-btn", type: "button", "aria-haspopup": "dialog", onclick: () => openAsk("#ask-btn"), text: tr("Ask") }) : null);
+const askMenu = () => (S.ask.on && !S.client ? [{ label: tr("Ask the Catalogue"), nodes: [el("button", { class: "kit-hbtn ask-menu", type: "button", onclick: () => { kitMenuClose(); openAsk(".kit-burger"); }, text: tr("Ask") })] }] : []);
+function askPlace() {
+  const bar = $(".listbar"), acts = $(".mp-actions"), b = askButton();
+  if (bar && bar._parts) { bar._parts.ask = b; placeScope(bar); }
+  if (acts) { const old = $(".ask-on", acts); if (old) old.remove(); if (b) acts.firstChild.after(b); }
+}
+
+const askTouch = () => window.matchMedia("(pointer: coarse)").matches;
+function askPiece() {
+  const { view, params } = parseHash(), d = view === "model" && S.model && S.model.data;
+  return d && d.variants.length ? { model_id: d.model.model_id, variant_id: colourShown(d.variants, params.get("v")).variant_id } : null;
+}
+function openAsk(opener) {
+  if (S.panel || !S.ask.on || S.client || S.locked) return;
+  searchNow();
+  const box = el("div", { class: "panel sheet ask", role: "dialog", "aria-modal": "true" });
+  S.ask.els = { box };
+  askDraw();
+  openPanel(box, { opener, focus: askFocusOn(), closed: () => { S.ask.els = null; askFit(false); } });
+  askFit(true);
+  askToEnd();
+  askCards();
+}
+const askFocusOn = () => { const E = S.ask.els; return askTouch() ? E.close : E.field; };
+function askDraw() {
+  const A = S.ask, E = A.els, was = E.field && document.activeElement === E.field ? [E.field.selectionStart, E.field.selectionEnd] : null;
+  E.lang = LANG;
+  const head = panelHead(tr("Ask the Catalogue"));
+  E.close = head.lastChild;
+  E.close.before(el("button", { class: "linkbtn", type: "button", onclick: () => { askDrop(); askFocusOn().focus(); }, text: tr("New question") }));
+  E.list = el("div", { class: "ask-list" });
+  E.scroll = el("div", { class: "scroll" }, [E.list]);
+  E.field = el("input", { id: "ask-q", type: "text", maxlength: String(ASK_MAX), autocomplete: "off", enterkeyhint: "send", placeholder: tr("Ask about a piece"), "aria-label": tr("Ask about a piece"), "aria-describedby": "ask-note", value: A.draft, onpaste: askPaste,
+    oninput: (e) => { const A = S.ask; A.draft = e.target.value; if (A.cut && e.inputType !== "insertFromPaste") { A.cut = false; askSync(); } } });
+  E.go = el("button", { class: "btn primary", type: "submit", text: tr("Ask") });
+  E.fail = el("div", { class: "ask-fail" });
+  E.said = E.said || el("div", { class: "sr-only", role: "status", "aria-live": "polite" });
+  E.box.setAttribute("aria-label", tr("Ask the Catalogue"));
+  E.box.replaceChildren(head, E.scroll, el("footer", {}, [E.fail,
+    el("form", { class: "ask-form", novalidate: "novalidate", onsubmit: (e) => { e.preventDefault(); askSend(S.ask.draft); } }, [E.field, E.go]),
+    el("p", { class: "ask-note", id: "ask-note", text: tr("Do not type or paste client names or phone numbers.") })]), E.said);
+  if (!A.items.length) { askSay(""); askStart(); }
+  for (const it of A.items) askAdd(it);
+  askSync();
+  if (was) { E.field.focus({ preventScroll: true }); E.field.setSelectionRange(...was); }
+}
+function renderAsk() { if (S.ask.els && S.ask.els.lang !== LANG) { askDraw(); askToEnd(); } }
+const askSay = (text) => { const E = S.ask.els; if (E && E.said.textContent !== text) E.said.textContent = text; };
+function askStart() {
+  S.ask.els.list.replaceChildren(el("h3", { class: "ask-h", text: tr("What would you like to know?") }),
+    el("p", { class: "ask-lead", text: tr("Answers from the Catalogue. It can be wrong: check before you tell a client.") }),
+    ...(askPiece() ? ASK_EXAMPLES_PIECE : ASK_EXAMPLES).map((x) => el("button", { class: "ask-ex", type: "button", onclick: () => askSend(tr(x), true), text: tr(x) })));
+}
+function askSync() {
+  const A = S.ask, E = A.els;
+  if (!E) return;
+  E.field.readOnly = !!A.asking;
+  if (E.field.value !== A.draft) E.field.value = A.draft;
+  if (A.asking) E.go.setAttribute("aria-disabled", "true"); else E.go.removeAttribute("aria-disabled");
+  E.fail.replaceChildren(...(A.failed ? [errorPanel(tr(A.failed), A.again, A.again && (() => askSend(A.again, true)))] : []),
+    ...(A.cut ? [el("p", { class: "err", role: "alert", text: tr("The question can be at most 500 characters. The rest was left out.") })] : []));
+}
+function askPaste(e) {
+  const A = S.ask, n = e.target, text = ((e.clipboardData && e.clipboardData.getData("text")) || "").replace(/\r\n/g, "\n");
+  const cut = !A.asking && n.value.length - (n.selectionEnd - n.selectionStart) + text.length > ASK_MAX;
+  if (cut !== A.cut) { A.cut = cut; askSync(); }
+}
+const askToEnd = () => { const E = S.ask.els; if (E && S.ask.items.length) E.scroll.scrollTop = E.scroll.scrollHeight; };
+
+async function askSend(text, example) {
+  const A = S.ask, q = String(text).trim().slice(0, ASK_MAX), sess = S.session;
+  if (A.asking) return;
+  if (!q) { A.els.field.focus(); return; }
+  const it = { q, d: null }, ctl = A.asking = new AbortController(), here = () => S.ask === A && S.session === sess && !S.locked && !S.client;
+  const draft = example ? A.draft : "";
+  A.draft = draft; A.failed = A.again = null; A.cut = false;
+  if (!A.items.length) A.els.list.replaceChildren();
+  A.items.push(it);
+  askAdd(it); askSync(); askSay(tr("Looking in the Catalogue…")); askToEnd();
+  if (example) askFocusOn().focus();
+  let d = null, err = null;
+  try {
+    d = await askCall("ask", { ...(A.conversation ? { conversation: A.conversation } : {}), question: q, lang: LANG, ...askPiece() }, ASK_MS, ctl);
+    if (typeof d.text !== "string" || !d.text.trim()) throw new Error("assistant: no words");
+  } catch (e) { err = e; }
+  if (!here()) return;
+  A.asking = null;
+  if (err) return askFailed(it, err, draft);
+  A.conversation = d.conversation || A.conversation;
+  it.d = d; it.id = d.id;
+  it.ids = (Array.isArray(d.cards) ? d.cards : []).filter((x) => typeof x === "string").slice(0, ASK_CARDS);
+  if (!A.els) return;
+  askAdd(it); askSync(); askSay(d.text);
+  A.els.scroll.scrollTop = it.node.offsetTop - A.els.list.offsetTop;
+  askCards();
+}
+function askFailed(it, e, draft) {
+  const A = S.ask, off = e.status === 403 || (e.status === 503 && (e.code === "off" || e.code === "budget"));
+  if (e.status === 401) { lockDown(); return; }
+  A.items = A.items.filter((x) => x !== it);
+  const typed = !!(draft && draft.trim());
+  A.draft = typed ? draft : it.q;
+  A.failed = e.code === "limit" ? "You have reached today's limit. The search and filters work as usual."
+    : off ? "Questions are not available now. The search and filters work as usual." : "No answer came. Your question is still here. Try again.";
+  A.again = typed && e.code !== "limit" && !off ? it.q : null;
+  if (e.status === 503 || off) askStatus();
+  if (!A.els) return;
+  it.node.remove(); askSay("");
+  if (!A.items.length) askStart();
+  askSync();
+}
+
+function askAdd(it) {
+  const E = S.ask.els, d = it.d, old = it.node && it.node.parentNode === E.list ? it.node : null;
+  it.cards = el("div", { class: "ask-cards" }); it.drawn = null;
+  const more = d && askMore(d.more);
+  it.node = el("div", { class: "ask-item" }, [
+    el("div", { class: "ask-you" }, [el("span", { class: "lbl", text: tr("You") }), el("div", { text: it.q })]),
+    ...(!d ? [el("p", { class: "ask-wait", text: tr("Looking in the Catalogue…") })] : [
+      el("p", { class: "ask-text", text: d.text }), it.cards,
+      more ? el("button", { class: "linkbtn ask-more", type: "button", onclick: () => askLeave(more), text: tr("Show all {n} in the list", { n: d.more.total }) }) : null,
+      typeof d.client_text === "string" && d.client_text ? el("div", { class: "ask-client" }, [el("div", { class: "lbl", text: tr("Text for the client") }), el("p", { text: d.client_text }),
+        el("button", { class: "linkbtn", type: "button", onclick: () => copyText(d.client_text, tr("Text copied.")), text: tr("Copy") })]) : null,
+      askFoot(it)])]);
+  if (old) old.replaceWith(it.node); else E.list.append(it.node);
+  if (d) askRows(it);
+}
+function askSource(d) {
+  const form = { missing: ["{fact}: no entry", "No entry"], unconfirmed: ["{fact}: not confirmed", "Not confirmed"] }[d.status];
+  if (!form) return d.status !== "ok" || isNaN(new Date(d.at)) ? "" : tr("From the Catalogue, {time}", { time: inTashkent(d.at).toISOString().slice(11, 16) });
+  const facts = (Array.isArray(d.facts) ? d.facts : []).filter((k) => Object.prototype.hasOwnProperty.call(ATTR, k) && ATTR[k].l);
+  return facts.length ? facts.map((k) => tr(form[0], { fact: tr(ATTR[k].l) })).join(" · ") : tr(form[1]);
+}
+function askMore(more) {
+  if (!more || !(more.total > 0) || !more.filters || typeof more.filters !== "object" || !v2on()) return null;
+  const flat = (f) => JSON.stringify(Object.keys(f).sort().map((k) => [k, Array.isArray(f[k]) ? f[k].map((x) => (x && x.collection ? x.brand + "::" + x.collection : String(x))).sort() : f[k]])
+    .filter(([k, v]) => v && v.length !== 0 && !(k === "availability" && v === "all")));
+  try {
+    const hash = listHashV2({ ...more.filters, availability: more.filters.availability || "all" });
+    return flat(v2FilterBody(filtersFromV2(new URLSearchParams(hash.split("?")[1] || "")))) === flat(more.filters) ? hash : null;
+  } catch (e) { return null; }
+}
+function askLeave(hash) {
+  if (S.curView === "list" && S.list) S.list.scrollY = window.scrollY;
+  S.histDepth = (S.histDepth || 0) + 1;
+  S.panel.close(false, "page");
+  Promise.resolve(layerClosed(hash)).then(() => { if (!S.panel && !S.locked && document.activeElement === document.body) kitLayerRefocus(null, "", null); });
+}
+
+async function askCards() {
+  const A = S.ask, seq = ++A.cardSeq, its = A.items.filter((it) => it.d), ids = [...new Set(its.flatMap((it) => it.ids))];
+  if (!ids.length) return;
+  const by = new Map(), parts = [];
+  for (let i = 0; i < ids.length; i += CARD_IDS_MAX) parts.push(ids.slice(i, i + CARD_IDS_MAX));
+  for (const it of its) if (it.rows && !it.failed) { it.wait = true; if (A.els) askRows(it); }
+  let err = null;
+  try { for (const d of await Promise.all(parts.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })))) for (const m of d.rows || []) by.set(m.model_id, m); }
+  catch (e) { err = e; }
+  if (S.ask !== A || A.cardSeq !== seq || S.locked || S.client) return;
+  for (const it of its) {
+    it.wait = false;
+    it.failed = err && it.ids.length ? err : null;
+    if (!err) it.rows = it.ids.map((id) => by.get(id)).filter(Boolean);
+    if (A.els) askRows(it);
+  }
+}
+function askRows(it) {
+  const now = JSON.stringify([it.rows, !!it.failed, !!it.wait]);
+  if (it.drawn === now) return;
+  const old = [...it.cards.children], next = it.rows && !it.failed ? it.rows.map((m) => askCard(m, it.wait)) : [];
+  if (next.length && next.length === old.length && next.every((n, i) => n.getAttribute("href") === old[i].getAttribute("href"))) {
+    it.drawn = now;
+    next.forEach((n, i) => { for (const part of [".ask-ph", ".ask-what", ".ask-side"]) { const a = $(part, old[i]), b = $(part, n); if (a.outerHTML !== b.outerHTML) a.replaceWith(b); } });
+    return;
+  }
+  const on = it.cards.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
+  it.drawn = now;
+  it.cards.replaceChildren(...(it.failed ? [errorPanel(whyText(it.failed), null, () => askRetryCards(it))]
+    : it.rows ? next : it.ids.map(() => el("div", { class: "skel" }))));
+  if (on) ([...it.cards.querySelectorAll("a")].find((a) => a.getAttribute("href") === on) || S.ask.els.close).focus({ preventScroll: true });
+}
+async function askRetryCards(it) {
+  S.ask.els.close.focus({ preventScroll: true });
+  it.failed = null; it.rows = undefined; askRows(it);
+  await askCards();
+  const E = S.ask.els, first = it.cards.querySelector("a");
+  if (E && first && document.activeElement === E.close) first.focus({ preventScroll: true });
+}
+function askCard(m, wait) {
+  const url = photoUrl(m.image_key), hash = "#/model/" + encodeURIComponent(m.model_id), price = cardPrice({ ...m, matched: [m.model_id] });
+  const open = (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    const at = parseHash();
+    if (at.view === "model" && at.arg === m.model_id) leavePanel(); else askLeave(hash);
+  };
+  return el("a", { class: "ask-card", href: hash, onclick: open }, [
+    el("span", { class: "ask-ph" }, [url ? el("img", { src: url, alt: "", decoding: "async" }) : el("span", { text: tr("Photo coming soon") })]),
+    el("span", { class: "ask-what" }, [el("span", { class: "ask-nm", text: modelTitle(m) }), el("span", { class: "ask-meta", text: [m.brand, m.article, wait ? "" : (m.size_keys || []).join(", ")].filter(Boolean).join(" · ") })]),
+    el("span", { class: "ask-side" }, wait ? [el("span", { class: "skel" })] : [price ? el("span", { class: "ask-price", text: price }) : null, stockWord(availOf(m))]),
+  ]);
+}
+
+function askFoot(it) {
+  if (it.d.status === "declined") return null;
+  const btn = (text, onclick) => el("button", { class: "linkbtn", type: "button", onclick, text: tr(text) });
+  const F = it.foot = { yes: btn("Helpful", () => askOpinion(it, true)), no: btn("Not right", () => { it.wrong = !it.wrong; askOpinionDraw(it); if (it.wrong) F.text.focus(); }), host: el("div") };
+  const root = el("div", {}, [el("div", { class: "ask-foot" }, [el("span", { class: "ask-src", text: askSource(it.d) }), F.yes, F.no]), F.host]);
+  askOpinionDraw(it);
+  return root;
+}
+function askOpinionDraw(it) {
+  const F = it.foot;
+  F.yes.setAttribute("aria-pressed", it.helpful === true ? "true" : "false");
+  F.no.setAttribute("aria-pressed", it.helpful === false ? "true" : "false");
+  F.no.setAttribute("aria-expanded", it.wrong ? "true" : "false");
+  if (it.wrong && !F.text) {
+    const id = "ask-wrong-" + S.ask.items.indexOf(it);
+    F.text = el("textarea", { id, rows: "2", maxlength: String(ASK_MAX), value: it.said || "", oninput: (e) => { it.said = e.target.value; } });
+    F.err = el("p", { class: "err", role: "alert" });
+    F.host.replaceChildren(el("form", { class: "ask-wrong", novalidate: "novalidate", onsubmit: (e) => { e.preventDefault(); askOpinion(it, false); } },
+      [el("label", { class: "lbl", for: id, text: askWrongWords() }), F.text, F.err, el("button", { class: "btn", type: "submit", text: tr("Send") })]));
+  }
+  if (!it.wrong && F.text) { F.text = F.err = null; F.host.replaceChildren(); }
+  if (F.err) F.err.textContent = it.unsent ? tr(NO_ANSWER) : "";
+}
+async function askOpinion(it, helpful) {
+  if (it.sending || (helpful && it.helpful === true)) return;
+  const A = S.ask, sess = S.session, was = it.helpful, text = (it.said || "").trim();
+  it.sending = true; it.helpful = helpful; it.unsent = false; askOpinionDraw(it);
+  let err = null;
+  try { await askCall("feedback", { id: it.id, helpful, ...(!helpful && text ? { text } : {}) }, 20000); } catch (e) { err = e; }
+  it.sending = false;
+  if (S.ask !== A || S.session !== sess || S.locked || S.client) return;
+  if (err && err.status === 401) { lockDown(); return; }
+  if (err) it.helpful = was; else if (!helpful) it.wrong = false;
+  it.unsent = !!err && !helpful;
+  if (err && helpful) toast(tr(NO_ANSWER), true);
+  if (!A.els) return;
+  const inForm = it.foot.host.contains(document.activeElement);
+  askOpinionDraw(it);
+  if (!err && !helpful && inForm) it.foot.no.focus({ preventScroll: true });
+}
+
+function askFit(on) {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  for (const ev of ["resize", "scroll"]) vv[on ? "addEventListener" : "removeEventListener"](ev, askFitNow);
+  if (on) askFitNow();
+}
+function askFitNow() {
+  const vv = window.visualViewport, E = S.ask.els;
+  if (!E) return;
+  const up = Math.abs(vv.scale - 1) < 0.02 && window.innerHeight - vv.height > 80, h = up ? Math.round(vv.height) + "px" : "";
+  E.box.style.marginTop = up ? Math.round(vv.offsetTop) + "px" : "";
+  E.box.classList.toggle("tight", up && vv.height < 320);
+  if (E.box.style.height === h) return;
+  E.box.style.height = h;
+  const at = document.activeElement;
+  if (up && at === E.field) askToEnd(); else if (up && E.list.contains(at)) at.scrollIntoView({ block: "nearest" });
+}
+
+Object.assign(RU, {
   "Show to a client": "Показать клиенту",
   "Leave client view": "Выйти из режима клиента",
   "Leave": "Выйти",
@@ -5684,7 +6085,7 @@ function setClient(on) {
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
   if (S.model) S.model.sisters = null;
-  if (S.client) { heldBoxes().forEach(dropReasons); S.reports = null; }
+  if (S.client) { heldBoxes().forEach(dropReasons); S.reports = null; askDrop(); }
   if (S.client && !was) {
     hideToast();
     S.histDepth = 0;
@@ -5697,7 +6098,7 @@ function setClient(on) {
   closeAllLayers();
   if (S.client && parseHash().view === "reports") route(); else render();
   if (onGuard) { try { history.back(); } catch (e) { } } else keepAddress();
-  if (!S.client && was) heldReasons();
+  if (!S.client && was) { heldReasons(); if (S.ask.on === null) askStatus(); }
 }
 const heldBoxes = () => [S.list, S.recent, S.arrivals, S.model, S.cartData, S.sheetF];
 async function heldReasons() {

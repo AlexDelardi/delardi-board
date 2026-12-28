@@ -363,7 +363,8 @@ const PHONE = window.matchMedia("(max-width: 599px)");
 const CHEVRON = ["M6 9.5l6 6 6-6"];
 function placeScope(bar) {
   const p = bar._parts, phone = PHONE.matches;
-  placeKids(p.tools, [p.seg, ...p.keys, phone ? null : p.filters, p.picked, p.client].filter(Boolean));
+  placeKids(p.end, [p.ask, p.client].filter(Boolean));   // Ask and client view keep together where the row breaks
+  placeKids(p.tools, [p.seg, ...p.keys, phone ? null : p.filters, p.picked, p.end.firstChild ? p.end : null].filter(Boolean));
   placeKids(bar, phone ? [p.title, p.filters, p.search, p.tools] : [p.title, p.search, p.tools]);
 }
 PHONE.addEventListener("change", () => { const bar = $(".listbar"); if (bar && bar._parts) placeScope(bar); });
@@ -410,7 +411,7 @@ function renderList() {
     tools: el("div", { class: "scope-tools" }), seg,
     keys: [shortcut("brand", "Brand"), shortcut("category", "Category")],
     picked: S.cart.length ? el("a", { class: "scope-sel", href: "#/selection", text: tr("{n} selected", { n: S.cart.length }) }) : null,
-    client: clientViewButton(),
+    end: el("div", { class: "scope-end" }), ask: askButton(), client: clientViewButton(),
   };
   placeScope(bar);
   const pills = el("div", { class: "pills" }, pillsForV2(f, set));

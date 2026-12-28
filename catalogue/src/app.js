@@ -15,6 +15,7 @@
      filters.js    the list's filter panel
      model.js      the design page
      crmclients.js Find client, for a reservation
+     ask.js        "Ask": the button and the panel of the assistant
      floor.js      client view, error reports, the idle lock, no connection
      selection.js  the selection, its message, its link and the printed sheet
      sheet.js      the panel of the selection's sheet (the PDF for the client)
@@ -695,6 +696,7 @@ function render() {
   if (S.report) renderReport();
   if (S.piece) renderPieceForm();
   if (S.selSheet) renderSheetOptions();
+  renderAsk();
   syncSticky();
   if (refocus) refocus();
 }
@@ -711,7 +713,7 @@ function renderHeader() {
     person: S.session && (closed || !S.locked) ? S.session.name : null,
     titleHref: closed ? null : "#/",
     sections: S.locked ? [] : catSections(),
-    menuSwitches: () => (closed ? [] : [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]),
+    menuSwitches: () => (closed ? [] : [...askMenu(), { label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }]),
     onLang: (l) => { if (l !== LANG) setLang(l); },
     onLock: lockNow,
     onLeaveClient: () => setClient(false),
@@ -761,6 +763,7 @@ function lockDown() {
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.startErr = null; S.startBusy = false; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
+  askDrop(); S.ask.on = null;                             // the conversation, and an answer on its way
   printClear();   // a sheet made and not yet closed must not print from the lock screen
   hideToast();                                            // an error that was waiting to be closed
   sheetDrop(S.selSheet);                                  // a PDF made for the sheet, or still being made, goes with it
@@ -809,7 +812,7 @@ async function start() {
     if (again && document.activeElement === document.body) $("#start-again").focus();
     return;
   } finally { starting = false; }
-  activeNow(); clientHold(); route();
+  activeNow(); clientHold(); route(); askStatus();
 }
 const renderStartFailed = () => el("section", { id: "screen-start" }, [el("h1", { class: "page", text: toolName(true) }),
   S.startErr ? el("div", { class: "notice start-err", role: "alert", id: "start-err" }, [el("p", { text: startWords(S.startErr) }),

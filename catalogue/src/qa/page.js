@@ -9,6 +9,7 @@ const ROOT = path.resolve(__dirname, "..", "..");   // the catalogue folder: the
 const BUILT = require("fs").readFileSync(path.join(ROOT, "index.html"), "utf8");
 const PAGE = "https://alexdelardi.github.io/delardi-board/catalogue/";   // the built page is served under this made-up address
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/catalogue-api";
+const ASK_API = API.replace("catalogue-api", "assistant-api");
 let pass = 0, fail = 0;
 const ok = (cond, name, extra) => { if (cond) { pass++; } else { fail++; console.log("FAIL", name, extra === undefined ? "" : JSON.stringify(extra)); } };
 // A part of a longer walk ended: a script error in it is a failure; a clean end is not one more check in the count.
@@ -50,6 +51,12 @@ async function open(browser, opts = {}) {
     if (gate.how === "unreadable") return route.fulfill({ status: 200, contentType: "application/json", headers, body: "<html>gateway</html>" }).catch(() => {});
     if (gate.edit) gate.edit(json);
     await route.fulfill({ status, contentType: "application/json", headers, body: JSON.stringify(json) }).catch(() => {});
+  });
+  await page.route(ASK_API, async (route) => {   // the assistant (ask.js): off unless a check turns it on (mock.js setAsk)
+    const body = JSON.parse(route.request().postData() || "{}");
+    const answer = mock.handleAsk(body);
+    await mock.askGate(body);
+    await route.fulfill({ status: answer[0], contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(answer[1]) }).catch(() => {});
   });
   await crm.route(page);
   await page.goto(PAGE + (opts.hash || ""));
@@ -151,4 +158,4 @@ async function selCount(page) {
 const clientBar = (page) => page.isVisible("header.kit-head.kit-client [data-part=leave]");
 const leaveClient = (page) => page.click("header.kit-head [data-part=leave]");
 
-module.exports = { ...mock, ok, quiet, score, open, unlock, gates, handedOver, gated, count, said, settle, openFilters, pickChip, lastF, barParts, barTitle, barRow, barLook, setLangUI, openMenu, menuSwitch, selCount, clientBar, leaveClient, BUILT, PAGE, API, ROOT, total, inStock, transitN, shipped, orderN, orderOnlyN };
+module.exports = { ...mock, ok, quiet, score, open, unlock, gates, handedOver, gated, count, said, settle, openFilters, pickChip, lastF, barParts, barTitle, barRow, barLook, setLangUI, openMenu, menuSwitch, selCount, clientBar, leaveClient, BUILT, PAGE, API, ASK_API, ROOT, total, inStock, transitN, shipped, orderN, orderOnlyN };

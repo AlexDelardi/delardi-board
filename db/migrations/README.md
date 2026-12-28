@@ -1,11 +1,11 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. None waits for its go-live today: every section describes
-a migration that is live. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
+and the ones gone live since the baseline was last refreshed. All of them are live today. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
 refreshed, and only then moves to `archive/`: `20270122_cat_reserve_01_client.sql`, `20270123_cat_photo_01_shared_file.sql`
-and `20270124_perf_big_01_ticket.sql` (the last section, live since 28 Dec 2026; its scheme's rule is a data row put in
-after the merge) are such ones today, the others are in `archive/`.
+and `20270124_perf_big_01_ticket.sql` ("Performance: the big ticket bonus", live since 28 Dec 2026; its scheme's rule is
+a data row put in after the merge) and `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
+switched off) are such ones today, the others are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -725,3 +725,27 @@ To undo, first take the rule out of the scheme (the data row), then run the undo
 and the Inputs frame until the rule is gone (no wrong sum).
 Undo: `db/rollback/perf_big_01_ticket_rollback.sql`. Test: `db/tests/perf_t10_big_ticket.sql`; `ops_t5_freeze_copy.sql` undoes this
 step first and applies it again.
+
+## Catalogue: the assistant ("Ask")
+
+`20270125_ast_01_assistant.sql` (design approved by Alex, 28 Dec 2026). Staff will ask about pieces in the Catalogue and get a read-only
+answer. This step is what the service stands on; nothing that exists changes, and the assistant starts switched off.
+
+- **`ast_settings`**, one row: `enabled` (false), `model` (`claude-sonnet-5-6` or `claude-haiku-5-5`), `daily_limit` (40 questions a
+  person, Tashkent day), `monthly_usd` (20, everybody together, Tashkent month).
+- **`ast_notes`**: short how-to notes, read only when `approved`. The migration adds none: they are loaded as data, never into the repository.
+- **`ast_log`**: one line per accepted question, with the answer, what it cost and the person's feedback. Kept 90 days: `ast_status`, which
+  the page asks when it opens, deletes older lines.
+- **Four functions for the service**: `ast_status` (whether there is a button, how many questions are left), `ast_begin` (accepts a
+  question or says why not: `off`, `right`, `limit`, `budget`; gives the last 6 answered turns of the conversation from the last 8 hours),
+  `ast_finish`, `ast_feedback` (one's own answer only). An accepted question counts towards the day's limit, answered or not.
+  `ast_begin` locks the settings row, so two quick questions cannot both pass the limit. The month's budget counts a question that
+  `ast_finish` has not finished yet as 0.10 USD (`ast_log.spent`), then as what it cost.
+- **The right**, for the trial: an active person who sees and manages the Catalogue (`can_view_catalogue` and `can_manage_catalogue`).
+- **A question run** (`ast_begin` with `p_run_model`) does not ask the switch, the right or the daily limit; the month's money it does.
+
+Switch on and off, at once: `update public.ast_settings set enabled = true;` (or `false`).
+
+Order: this migration, the drift check and its record, the merge (the pages show no button), then the service `assistant-api`.
+Undo: `enabled = false` hides it; `db/rollback/ast_01_assistant_rollback.sql` removes it, with the log and the notes. Test:
+`db/tests/ast_t1_assistant.sql`; `ops_t5_freeze_copy.sql` undoes this step first and applies it again.
