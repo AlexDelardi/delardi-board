@@ -711,12 +711,16 @@ top of the commission and the programmes. Two functions, `perf_incentive` and `p
   scheme with no such rule, or one that is not valid, answers as before, with no new key.
 - **Which receipts**: a retail receipt with a sale and a seller, whose own net (sales less refunds on it) is above the threshold.
   Exactly the threshold does not count, and two receipts are never added together. The threshold is counted at 12 000 so'm a dollar, whatever
-  rate the month has typed.
+  rate the month has typed. A return posted as a receipt of its own does not take the bonus back; only a refund on the same receipt lowers
+  its net. A receipt can be taken out of the retail figures by hand, and then pays no bonus: Correct on the Month screen, "Counted as"
+  anything but Retail.
 - **What it pays**: the net times the rate, in whole so'm. The most a person can earn on programmes (`person_cap`) and the store's factor
   (`guardrail`) do not touch it. A person without commission and one outside the split get it; one who is not eligible for programmes does not.
 - **The answers**: `big_ticket` in each seller and in the total of `perf_incentive` (and so in `perf_month`), and the person's own in
   `perf_my` (`performance/src/api/README.md`).
 
 Order: this migration, the merge, then the scheme's row as data. No service. The page from before works with it.
+To undo, first take the rule out of the scheme (the data row), then run the undo file: in the other order the page shows a column of zeros
+and the Inputs frame until the rule is gone (no wrong sum).
 Undo: `db/rollback/perf_big_01_ticket_rollback.sql`. Test: `db/tests/perf_t10_big_ticket.sql`; `ops_t5_freeze_copy.sql` undoes this
 step first and applies it again.

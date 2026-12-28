@@ -1,6 +1,7 @@
 -- Performance, the big ticket bonus (20270124_perf_big_01_ticket): a receipt above the threshold of the month's scheme pays
 -- its seller a share of the whole receipt (rules.big_ticket {"over_usd", "rate"}).
 --   1. which receipts count, and what they pay: beside the commission, the programmes, their cap and the store's factor;
+--      a return of its own later; a name with no person; a void;
 --   2. My performance: the person's own part, with the rule;
 --   3. the seller corrected by hand: the bonus goes to the other person;
 --   4. the order of a person's receipts;
@@ -76,6 +77,10 @@ begin
   assert (d->>'net')::numeric = 458000001 and (d->>'guardrail')::numeric = 0.5 and (d->>'commission')::numeric = 2290000, 'her commission is cut by the factor: ' || d::text;
   assert (d->>'programmes_before_cap')::numeric > 150000 and (d->>'programmes_total')::numeric = 150000, 'her programmes are at the cap: ' || d::text;
   assert (d->>'total')::numeric = 2290000 + 150000 + 5680000, 'her total has all three: ' || d::text;
+  -- a return posted later as a receipt of its own (Z10-7, a refund only) lowers her sales, and the big receipt of before keeps its bonus
+  assert (select sum(t.net) from perf_tickets('2041-03-01', '2041-04-01') t where t.seller_id = pg_temp.person('Ann') and t.basis = 'retail' and t.has_sale) - (d->>'net')::numeric = 90000000,
+    'a later return: her net sales drop by it: ' || d::text;
+  assert d->'big_ticket'->'tickets' @> '[{"ticket_no":"Z10-3","net":200000000,"amount":4000000}]', 'a later return: the big receipt keeps its bonus: ' || (d->'big_ticket')::text;
   d := pg_temp.line('Bee');
   assert (d->>'commission')::numeric = 0 and not (d->>'commission_applies')::boolean and (d->'big_ticket'->>'amount')::numeric = 2400000 and (d->>'total')::numeric = 2400000, 'Bee has no commission and gets it: ' || d::text;
   d := pg_temp.line('Cee');
@@ -87,6 +92,23 @@ begin
   assert i->'total' @> '{"commission":2890000,"programmes":150000,"big_ticket":9880000,"total":12920000,"pct_of_sales":0.0119}', 'the total: ' || (i->'total')::text;
   assert i->'scheme'->'rules'->'big_ticket' = '{"over_usd":7000,"rate":0.02}'::jsonb, 'the rule is sent as it is stored';
   assert perf_month('2041-03-01')->'incentive' = i, 'the month document carries the same';
+end $$;
+
+-- April 2041, a month of their own: a seller who is a name with no person, and a receipt that is voided
+do $$
+declare i jsonb; d jsonb; t uuid;
+begin
+  perform pg_temp.tk('Z10-30', '2041-04-03', 'Zz10 Stranger', 100000000);
+  t := pg_temp.tk('Z10-31', '2041-04-04', 'Zz10 Ann', 300000000);
+  i := perf_incentive('2041-04-01');
+  select s into d from jsonb_array_elements(i->'sellers') s where s->>'seller' = 'Zz10 Stranger';
+  assert d->'person_id' = 'null'::jsonb and d->'big_ticket' = '{"amount":2000000,"tickets":[{"ticket_no":"Z10-30","sold_at":"2041-04-03","net":100000000,"amount":2000000}]}'::jsonb,
+    'a name with no person: a line of its own with its receipt: ' || coalesce(d::text, 'no line');
+  assert (i->'total'->>'big_ticket')::numeric = 8000000 and (pg_temp.line('Ann', '2041-04-01')->'big_ticket'->>'amount')::numeric = 6000000, 'the name is in the total, beside Ann''s: ' || (i->'total')::text;
+  update ops_tickets set status = 'void' where ticket_id = t;
+  i := perf_incentive('2041-04-01');
+  assert not jsonb_path_exists(i, '$.sellers[*].big_ticket.tickets[*] ? (@.ticket_no == "Z10-31")'), 'a void: in nobody''s list: ' || (i->'sellers')::text;
+  assert (i->'total'->>'big_ticket')::numeric = 2000000, 'a void pays nothing: ' || (i->'total')::text;
 end $$;
 
 -- ================================================================ 2. My performance

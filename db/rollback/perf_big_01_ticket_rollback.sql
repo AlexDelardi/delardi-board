@@ -1,6 +1,9 @@
--- Rollback of 20270124_perf_big_01_ticket: the two functions as they were. Functions only: nothing saved is touched. A scheme
--- that has the rule big_ticket keeps it, and nothing reads it: no month pays the bonus any more. The page shows it only
--- where the database sends it, so the page can stay. Safe to run twice.
+-- Rollback of 20270124_perf_big_01_ticket: the two functions as they were. Functions only: nothing saved is touched.
+--
+-- FIRST take the rule out of the scheme (the data row: perf_schemes.rules, the key big_ticket), then run this file. The page
+-- draws the bonus column and the Inputs frame from the scheme's rule (scheme.rules.big_ticket), which these functions pass
+-- on too. In the other order the page shows a column of zeros and the Inputs frame until the rule is gone; no sum is wrong,
+-- and no month pays the bonus. The page can stay. Safe to run twice.
 begin;
 set local lock_timeout = '5s';
 -- public.perf_incentive(p_month date, p_store smallint)
