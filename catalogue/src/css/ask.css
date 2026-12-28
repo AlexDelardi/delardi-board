@@ -4,6 +4,7 @@
 @media (min-width: 1280px) { .listbar:has(.ask-on) .search { flex-basis: 140px; } }   /* Russian, with a selection: still one line */
 .ask header { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
 .ask header h2 { flex: 1; }
+.ask-mark { flex: none; width: 32px; height: 32px; }
 .ask header .btn, .ask header .linkbtn { flex: none; }
 .ask header .linkbtn { padding: 0 8px; }
 .ask .scroll { padding-top: 20px; }

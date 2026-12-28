@@ -869,6 +869,7 @@ button.card { width: 100%; padding-left: 0; padding-right: 0; background: transp
 @media (min-width: 1280px) { .listbar:has(.ask-on) .search { flex-basis: 140px; } }
 .ask header { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
 .ask header h2 { flex: 1; }
+.ask-mark { flex: none; width: 32px; height: 32px; }
 .ask header .btn, .ask header .linkbtn { flex: none; }
 .ask header .linkbtn { padding: 0 8px; }
 .ask .scroll { padding-top: 20px; }
@@ -5704,7 +5705,7 @@ function syncPiece(P) {
 
 Object.assign(RU, {
   "Ask": "Спросить",
-  "Ask the Catalogue": "Вопрос по каталогу",
+  "Ask Delardi AI": "Спросить Delardi AI",
   "New question": "Новый вопрос",
   "You": "Вы",
   "What would you like to know?": "О чём спросить?",
@@ -5774,7 +5775,7 @@ async function askStatus() {
 window.addEventListener("online", () => { if (!S.ask.on) askStatus(); });
 
 const askButton = () => (S.ask.on && !S.client && !S.locked ? el("button", { class: "btn ask-on", id: "ask-btn", type: "button", "aria-haspopup": "dialog", onclick: () => openAsk("#ask-btn"), text: tr("Ask") }) : null);
-const askMenu = () => (S.ask.on && !S.client ? [{ label: tr("Ask the Catalogue"), nodes: [el("button", { class: "kit-hbtn ask-menu", type: "button", onclick: () => { kitMenuClose(); openAsk(".kit-burger"); }, text: tr("Ask") })] }] : []);
+const askMenu = () => (S.ask.on && !S.client ? [{ label: tr("Ask Delardi AI"), nodes: [el("button", { class: "kit-hbtn ask-menu", type: "button", onclick: () => { kitMenuClose(); openAsk(".kit-burger"); }, text: tr("Ask") })] }] : []);
 function askPlace() {
   const bar = $(".listbar"), acts = $(".mp-actions"), b = askButton();
   if (bar && bar._parts) { bar._parts.ask = b; placeScope(bar); }
@@ -5801,7 +5802,8 @@ const askFocusOn = () => { const E = S.ask.els; return askTouch() ? E.close : E.
 function askDraw() {
   const A = S.ask, E = A.els, was = E.field && document.activeElement === E.field ? [E.field.selectionStart, E.field.selectionEnd] : null;
   E.lang = LANG;
-  const head = panelHead(tr("Ask the Catalogue"));
+  const head = panelHead(tr("Ask Delardi AI"));
+  head.prepend(el("img", { class: "ask-mark", src: "data:image/png;base64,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", alt: "", width: "32", height: "32" }));
   E.close = head.lastChild;
   E.close.before(el("button", { class: "linkbtn", type: "button", onclick: () => { askDrop(); askFocusOn().focus(); }, text: tr("New question") }));
   E.list = el("div", { class: "ask-list" });
@@ -5811,7 +5813,7 @@ function askDraw() {
   E.go = el("button", { class: "btn primary", type: "submit", text: tr("Ask") });
   E.fail = el("div", { class: "ask-fail" });
   E.said = E.said || el("div", { class: "sr-only", role: "status", "aria-live": "polite" });
-  E.box.setAttribute("aria-label", tr("Ask the Catalogue"));
+  E.box.setAttribute("aria-label", tr("Ask Delardi AI"));
   E.box.replaceChildren(head, E.scroll, el("footer", {}, [E.fail,
     el("form", { class: "ask-form", novalidate: "novalidate", onsubmit: (e) => { e.preventDefault(); askSend(S.ask.draft); } }, [E.field, E.go]),
     el("p", { class: "ask-note", id: "ask-note", text: tr("Do not type or paste client names or phone numbers.") })]), E.said);
