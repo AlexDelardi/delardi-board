@@ -15,6 +15,7 @@ declare
   v_att numeric; v_rate numeric; v_comm numeric; v_total_comm numeric := 0; v_total_prog numeric := 0;
   v_paid_cnt int;                                                                                    -- wave 4.1
   v_t jsonb; v_map jsonb; v_auto_by jsonb := '[]'::jsonb; v_ord int;                                 -- wave 6.5b
+  v_big_rule jsonb; v_big_over numeric; v_big_rate numeric; v_big_by jsonb; v_big jsonb; v_big_sum numeric := 0; v_total_big numeric := 0;   -- big ticket bonus
 begin
   select * into sc from perf_schemes where valid_from <= v_month order by valid_from desc limit 1;
   if not found then return null; end if;
@@ -28,7 +29,7 @@ begin
   -- (loaded_at is the moment of posting), for Colibri the lower receipt number. If a day ever has both, Colibri's first.
   select coalesce(sum(t.net), 0),
          coalesce(jsonb_agg(jsonb_build_object('ticket_id', t.ticket_id, 'k', coalesce(t.seller_id::text, t.seller), 'pid', t.seller_id, 'name', t.seller,
-           'net', t.net, 'has_sale', t.has_sale, 'units', t.units, 'lifecycle', t.lifecycle,
+           'no', t.ticket_no, 'day', t.sold_at, 'net', t.net, 'has_sale', t.has_sale, 'units', t.units, 'lifecycle', t.lifecycle,
            'is_first', t.nth = 1)), '[]'::jsonb)
     into v_store_net, v_t
     from (select x.*, row_number() over (partition by x.client_id, x.lifecycle
@@ -81,6 +82,27 @@ begin
     v_auto_by := v_auto_by || jsonb_build_array(v_map);
   end loop;
 
+  -- the big ticket bonus (the owner, 28 Dec 2026): a receipt above the scheme's threshold pays its seller a share of the
+  -- whole receipt, on top of the commission. The threshold is in dollars, at the internal rate of 12 000 as on every screen,
+  -- whatever rate the month has typed. A receipt of exactly the threshold does not count, and two receipts are never added
+  -- together. The most a person can earn on programmes and the store's factor do not touch it. The rule is the scheme's:
+  -- rules.big_ticket {"over_usd", "rate"}, two numbers above 0, the rate at most 1. With no such rule, or one that is not
+  -- valid, there is no "big_ticket" in the answer.
+  v_big_rule := v_rules->'big_ticket';
+  if jsonb_typeof(v_big_rule->'over_usd') = 'number' and jsonb_typeof(v_big_rule->'rate') = 'number' then
+    v_big_over := (v_big_rule->>'over_usd')::numeric * 12000;
+    v_big_rate := (v_big_rule->>'rate')::numeric;
+    if v_big_over > 0 and v_big_rate > 0 and v_big_rate <= 1 then
+      -- the line -> its receipts; a receipt's number is read as a number (999 before 1000)
+      select coalesce(jsonb_object_agg(c.k, c.list), '{}'::jsonb) into v_big_by
+        from (select t.k, jsonb_agg(jsonb_build_object('ticket_no', t.no, 'sold_at', t.day, 'net', t.net, 'amount', round(t.net * v_big_rate))
+                       order by t.day, length(t.no), t.no collate "C", t.ticket_id) list
+                from jsonb_to_recordset(v_t) t(ticket_id uuid, k text, no text, day date, net numeric, has_sale boolean)
+               where t.k is not null and t.has_sale and t.net > v_big_over
+               group by t.k) c;
+    end if;
+  end if;
+
   -- wave 5, slice 5.3b: one line per person (the link: perf_tickets.seller_id, perf_seller_months.person_id), whatever
   -- spelling their tickets carry; a name with no person is a line of its own. seller is the person's label.
   for s in
@@ -116,20 +138,27 @@ begin
                   'paid_count', v_paid_cnt, 'amount', v_paid_cnt * (pr->>'pays')::numeric));
       v_prog_sum := v_prog_sum + v_paid_cnt * (pr->>'pays')::numeric;
     end loop;
+    if v_big_by is not null then                                                                      -- not eligible, nothing paid, as for the programmes
+      v_big := case when s.eligible then coalesce(v_big_by->s.k, '[]'::jsonb) else '[]'::jsonb end;
+      select coalesce(sum((x->>'amount')::numeric), 0) into v_big_sum from jsonb_array_elements(v_big) x;
+    end if;
     v_sellers := v_sellers || jsonb_build_array(jsonb_build_object('seller', s.seller, 'net', s.net, 'tickets', s.tickets, 'plan', s.plan_uzs,
                   'attainment', round(v_att, 4), 'commission_applies', s.commission, 'rate', v_rate, 'guardrail', v_guard, 'commission', v_comm,
                   'programmes', v_prog, 'programmes_before_cap', v_prog_sum, 'programmes_total', least(v_prog_sum, coalesce(v_cap, v_prog_sum)),
-                  'total', v_comm + least(v_prog_sum, coalesce(v_cap, v_prog_sum)), 'paid', s.paid_uzs)
-                  || jsonb_build_object('eligible', s.eligible, 'in_split', s.in_split, 'person_id', s.person_id, 'share_pct', s.share_pct));   -- wave 4.1
+                  'total', v_comm + least(v_prog_sum, coalesce(v_cap, v_prog_sum)) + v_big_sum, 'paid', s.paid_uzs)
+                  || jsonb_build_object('eligible', s.eligible, 'in_split', s.in_split, 'person_id', s.person_id, 'share_pct', s.share_pct)   -- wave 4.1
+                  || case when v_big_by is null then '{}'::jsonb else jsonb_build_object('big_ticket', jsonb_build_object('tickets', v_big, 'amount', v_big_sum)) end);
+    v_total_big := v_total_big + v_big_sum;
     v_total_comm := v_total_comm + v_comm;
     v_total_prog := v_total_prog + least(v_prog_sum, coalesce(v_cap, v_prog_sum));
   end loop;
   return jsonb_build_object('scheme', jsonb_build_object('name', sc.name, 'valid_from', sc.valid_from, 'rules', v_rules),
     'store', jsonb_build_object('net', v_store_net, 'plan', v_store_plan, 'attainment', round(v_store_att, 4), 'guardrail', v_guard),
     'sellers', v_sellers,
-    'total', jsonb_build_object('commission', v_total_comm, 'programmes', v_total_prog, 'total', v_total_comm + v_total_prog,
-               'pct_of_sales', case when v_store_net > 0 then round((v_total_comm + v_total_prog) / v_store_net, 4) end,
-               'paid', (select sum(paid_uzs) from perf_seller_months where store_id = p_store and month = v_month)));
+    'total', jsonb_build_object('commission', v_total_comm, 'programmes', v_total_prog, 'total', v_total_comm + v_total_prog + v_total_big,
+               'pct_of_sales', case when v_store_net > 0 then round((v_total_comm + v_total_prog + v_total_big) / v_store_net, 4) end,
+               'paid', (select sum(paid_uzs) from perf_seller_months where store_id = p_store and month = v_month))
+               || case when v_big_by is null then '{}'::jsonb else jsonb_build_object('big_ticket', v_total_big) end);
 end $function$;
 revoke execute on function public.perf_incentive(date, smallint) from public, anon, authenticated;
 grant execute on function public.perf_incentive(date, smallint) to service_role;

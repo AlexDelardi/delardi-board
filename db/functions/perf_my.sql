@@ -84,7 +84,10 @@ begin
                     from jsonb_array_elements(r->'programmes') with ordinality t(p, ord)), '[]'::jsonb)
       else '[]'::jsonb end,
     'programmes_total', (r->>'programmes_total')::numeric,
-    'person_cap', nullif(v_rules->>'person_cap', '')::numeric);
+    'person_cap', nullif(v_rules->>'person_cap', '')::numeric)
+    -- the big ticket bonus: the person's own receipts and the scheme's rule. Only where the scheme has a valid rule
+    || case when (r->>'eligible')::boolean and r ? 'big_ticket' then jsonb_build_object('big_ticket',
+              (r->'big_ticket') || jsonb_build_object('over_usd', v_rules->'big_ticket'->'over_usd', 'rate', v_rules->'big_ticket'->'rate')) else '{}'::jsonb end;
 end $function$;
 revoke execute on function public.perf_my(text, date, uuid, smallint) from public, anon, authenticated;
 grant execute on function public.perf_my(text, date, uuid, smallint) to service_role;

@@ -58,6 +58,9 @@
 -- and the step of the Catalogue and the CRM after it (20270122_cat_reserve_01_client), undone before that one
 \set res_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/cat_reserve_01_client_rollback.sql`
 \set res_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270122_cat_reserve_01_client.sql db/migrations/archive/20270122_cat_reserve_01_client.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and the step of Performance after it (20270124_perf_big_01_ticket), undone before that one
+\set big_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/perf_big_01_ticket_rollback.sql`
+\set big_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270124_perf_big_01_ticket.sql db/migrations/archive/20270124_perf_big_01_ticket.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -570,6 +573,8 @@ begin
 end $$;
 
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:big_rollback
+;
 :res_rollback
 ;
 :help_rollback
@@ -665,6 +670,8 @@ set local check_function_bodies = off;
 :help_body
 ;
 :res_body
+;
+:big_body
 ;
 set local check_function_bodies = on;
 do $$
