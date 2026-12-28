@@ -12,7 +12,7 @@
    ========================================================================= */
 Object.assign(RU, {
   "Ask": "Спросить",
-  "Ask the Catalogue": "Вопрос по каталогу",
+  "Ask Delardi AI": "Спросить Delardi AI",
   "New question": "Новый вопрос",
   "You": "Вы",
   "What would you like to know?": "О чём спросить?",
@@ -93,7 +93,7 @@ window.addEventListener("online", () => { if (!S.ask.on) askStatus(); });
 /* ------------------------------------------------------------ the button */
 const askButton = () => (S.ask.on && !S.client && !S.locked ? el("button", { class: "btn ask-on", id: "ask-btn", type: "button", "aria-haspopup": "dialog", onclick: () => openAsk("#ask-btn"), text: tr("Ask") }) : null);
 // In the menu, under its own heading (app.js renderHeader): the menu closes first.
-const askMenu = () => (S.ask.on && !S.client ? [{ label: tr("Ask the Catalogue"), nodes: [el("button", { class: "kit-hbtn ask-menu", type: "button", onclick: () => { kitMenuClose(); openAsk(".kit-burger"); }, text: tr("Ask") })] }] : []);
+const askMenu = () => (S.ask.on && !S.client ? [{ label: tr("Ask Delardi AI"), nodes: [el("button", { class: "kit-hbtn ask-menu", type: "button", onclick: () => { kitMenuClose(); openAsk(".kit-burger"); }, text: tr("Ask") })] }] : []);
 // The status came after the page was drawn: the button is put in, or taken out, where it stands. The page is not drawn again:
 // somebody may be typing in it.
 function askPlace() {
@@ -126,7 +126,8 @@ const askFocusOn = () => { const E = S.ask.els; return askTouch() ? E.close : E.
 function askDraw() {
   const A = S.ask, E = A.els, was = E.field && document.activeElement === E.field ? [E.field.selectionStart, E.field.selectionEnd] : null;
   E.lang = LANG;
-  const head = panelHead(tr("Ask the Catalogue"));
+  const head = panelHead(tr("Ask Delardi AI"));
+  head.prepend(el("img", { class: "ask-mark", src: "__ASSISTANT__", alt: "", width: "32", height: "32" }));   // the assistant's mark, decoration: the title beside it says what this is
   E.close = head.lastChild;
   E.close.before(el("button", { class: "linkbtn", type: "button", onclick: () => { askDrop(); askFocusOn().focus(); }, text: tr("New question") }));
   E.list = el("div", { class: "ask-list" });
@@ -137,7 +138,7 @@ function askDraw() {
   E.fail = el("div", { class: "ask-fail" });
   // the one place that is read out: that it is looking, then the answer, once. It stays through a redraw, so nothing is read twice
   E.said = E.said || el("div", { class: "sr-only", role: "status", "aria-live": "polite" });
-  E.box.setAttribute("aria-label", tr("Ask the Catalogue"));
+  E.box.setAttribute("aria-label", tr("Ask Delardi AI"));
   E.box.replaceChildren(head, E.scroll, el("footer", {}, [E.fail,
     el("form", { class: "ask-form", novalidate: "novalidate", onsubmit: (e) => { e.preventDefault(); askSend(S.ask.draft); } }, [E.field, E.go]),
     el("p", { class: "ask-note", id: "ask-note", text: tr("Do not type or paste client names or phone numbers.") })]), E.said);

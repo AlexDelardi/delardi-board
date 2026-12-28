@@ -84,7 +84,7 @@ module.exports = async (browser) => {
     await show(page);
     const at = await page.evaluate(() => { const b = document.querySelector(".sheet.ask"), r = b.getBoundingClientRect(), f = b.querySelector("footer").getBoundingClientRect(); return { focus: document.activeElement.id || document.activeElement.className, inside: b.contains(document.activeElement), inert: document.querySelector("#app").inert, name: b.getAttribute("role") + b.getAttribute("aria-modal") + b.getAttribute("aria-label"),
       box: [r.left, r.top, r.width, r.height].map(Math.round).join(), foot: Math.round(f.bottom) === innerHeight, small: [...b.querySelectorAll("button, input")].filter((n) => n.getBoundingClientRect().height < 43.5 || n.getBoundingClientRect().width < 43.5).map((n) => n.textContent) }; });
-    ok(at.inside && at.inert && at.name === "dialogtrueAsk the Catalogue" && !at.small.length && at.foot, N("the focus goes in, the page behind is shut, 44 px"), at);
+    ok(at.inside && at.inert && at.name === "dialogtrueAsk Delardi AI" && !at.small.length && at.foot, N("the focus goes in, the page behind is shut, 44 px"), at);
     ok((at.focus === "ask-q") === (vw === "desk"), N("the field has the focus with a mouse; on a touch screen the keyboard stays away"), at.focus);
     ok(at.box === (vw === "desk" ? "720,0,560,900" : "0,0,390,844"), N("560 px from the right, the whole screen on a phone"), at.box);
     let out = 0;
@@ -114,7 +114,7 @@ module.exports = async (browser) => {
     // another language while it is open
     await page.focus("#ask-q"); await page.evaluate(() => setLang("ru"));
     const ru = await page.evaluate(() => ({ head: document.querySelector(".ask header").textContent, name: document.querySelector(".ask").getAttribute("aria-label"), ph: document.querySelector("#ask-q").placeholder, v: document.querySelector("#ask-q").value, on: document.activeElement.id, foot: document.querySelector(".ask footer").textContent, body: document.querySelector(".ask .scroll").textContent }));
-    ok(ru.head === "Вопрос по каталогуНовый вопросЗакрыть" && ru.name === "Вопрос по каталогу" && ru.ph === "Вопрос об изделии" && ru.v === "Zz next" && ru.on === "ask-q" && ru.foot.includes("Спросить") && /Из каталога, 14:05/.test(ru.body) && /Помогло.*Неверно/.test(ru.body), N("Russian while it is open: every word, and the typing and the focus stay"), ru);
+    ok(ru.head === "Спросить Delardi AIНовый вопросЗакрыть" && ru.name === "Спросить Delardi AI" && ru.ph === "Вопрос об изделии" && ru.v === "Zz next" && ru.on === "ask-q" && ru.foot.includes("Спросить") && /Из каталога, 14:05/.test(ru.body) && /Помогло.*Неверно/.test(ru.body), N("Russian while it is open: every word, and the typing and the focus stay"), ru);
     await page.click(".ask footer button[type=submit]"); await answered(page, 2);
     ok(asks().at(-1).lang === "ru" && asks().at(-1).conversation === "zz-talk-" + /\d+$/.exec(asks().length ? await page.evaluate(() => S.ask.conversation) : "0")[0] && asks()[0].conversation === undefined, N("the next question goes in the language on screen, in the same conversation"), asks().at(-1));
     await page.click(".ask header button:has-text('Новый вопрос')");
@@ -495,7 +495,7 @@ module.exports = async (browser) => {
           return { sw: document.documentElement.scrollWidth <= innerWidth && [b, ...vis].every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).display === "inline" || n.matches("input")), out: vis.filter((n) => { const r = n.getBoundingClientRect(); return r.right > R.right + 0.5 || r.left < R.left - 0.5; }).map((n) => n.className || n.tagName),
             small: [...b.querySelectorAll("button, a, input, textarea")].filter((n) => n.getBoundingClientRect().height < 43.5 || n.getBoundingClientRect().width < 43.5).map((n) => n.textContent), tiny: vis.filter((n) => parseFloat(getComputedStyle(n).fontSize) < 11).length, round: vis.filter((n) => getComputedStyle(n).borderTopLeftRadius !== "0px" || getComputedStyle(n).boxShadow !== "none").length }; });
         ok(p.sw && !p.out.length && !p.small.length && !p.tiny && !p.round, `the panel ${lang} ${w}: nothing sideways, 44 px, square`, p);
-        if (lang === "ru") { const words = await page.evaluate(() => [...document.querySelectorAll(".ask :is(h2, button, label, .lbl, .ask-src, .ask-note)")].map((n) => n.textContent).join(" ")); ok(!/[a-z]{3}/i.test(words), `Russian ${w}: no English word left`, words); }
+        if (lang === "ru") { const words = await page.evaluate(() => [...document.querySelectorAll(".ask :is(h2, button, label, .lbl, .ask-src, .ask-note)")].map((n) => n.textContent).join(" ")); ok(!/[a-z]{3}/i.test(words.replace(/Delardi AI/g, "")), `Russian ${w}: no English word left`, words); }
         await page.keyboard.press("Escape"); await gone(page);
       }
     }

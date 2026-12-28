@@ -36,7 +36,7 @@ for mark, text in [('/*__ADD_CLIENT__*/', (HERE.parent.parent / 'crm' / 'src' / 
 js = js.replace(MARK, '\n'.join([kit('hub.js'), registry_js(), kit('layer.js'), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('back.js'), kit('shell.js'), kit('season.js')]) + '\n' + '\n'.join(modules[m] for m in MODULES) + '\n' + MARK)
 # __WORDMARK__: the bar's wordmark (ui/shell.js), the vector master, DELARDI alone; the navy one is for
 # the client's sheet (print and PDF)
-for tok, f in [('__WORDMARK_NAVY__', 'wordmark_navy.png'), ('__WORDMARK__', 'wordmark_white.svg')]:
+for tok, f in [('__WORDMARK_NAVY__', 'wordmark_navy.png'), ('__WORDMARK__', 'wordmark_white.svg'), ('__ASSISTANT__', 'assistant_navy.png')]:
     js = js.replace(tok, uri(f))
 t = t.replace('__FAVICON__', uri('favicon.png'))
 # The kit's styles (ui/kit.css), whole and before the page's own: css/base.css says where.
