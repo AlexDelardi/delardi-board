@@ -439,6 +439,7 @@ async function searchChecks() {
   w = await run(Array.from({ length: 30 }, () => open1())); check("a Claude that only searches is stopped", w.r.st === 502 && w.sent.length < 12 && w.finished().length === 1, [w.r, w.sent.length]);
 }
 
+const GONE = { en: "The text for the client is not shown: a fact in it is not confirmed, or the piece was not looked up.", ru: "Текст для клиента не показан: в нём есть неподтверждённые данные или изделие не было проверено." };
 async function answerChecks() {
   let w = await run([open1(), final({ piece_ids: ["ZZ-1", "ZZ-99", "ZZ-5", "ZZ-1"] })]); check("a piece Claude made up, or never found, is dropped", w.r.d.cards.join() === "ZZ-1", w.r.d);
   w = await run([use(["find_pieces", {}]), final({ piece_ids: ["ZZ-8", "ZZ-7", "ZZ-6", "ZZ-5", "ZZ-4", "ZZ-2"] })], "Zz?", {}, { hits: ["ZZ-1", "ZZ-2", "ZZ-4", "ZZ-5", "ZZ-6", "ZZ-7", "ZZ-8"], total: 7 }); eq(w.r.d.cards, ["ZZ-8", "ZZ-7", "ZZ-6", "ZZ-5", "ZZ-4"], "five cards, in their order");
@@ -457,10 +458,30 @@ async function answerChecks() {
   w = await run([open1(), final({ status: "ok", fact_keys: ["metal", "stones"], client_text: "Zz stones." })]); check("an unconfirmed fact told as certain: the answer is marked, the client's text goes", w.r.d.status === "unconfirmed" && w.r.d.facts.join() === "stones" && w.r.d.client_text === null && w.finished()[0].status === "unconfirmed", w.r.d);
   w = await run([open1(), final({ status: "ok", fact_keys: ["setting"], client_text: "Zz setting." })]); check("in doubt for one colour: marked, and the client's text goes", w.r.d.status === "unconfirmed" && w.r.d.client_text === null, w.r.d);
   w = await run([open1(), final({ status: "ok", fact_keys: ["metal", "finish"] })]); check("confirmed, and from the boutique's own records: ok", w.r.d.status === "ok" && w.r.d.facts.join() === "metal,finish", w.r.d);
-  for (const status of ["unconfirmed", "missing"]) { w = await run([open1(), final({ status, fact_keys: ["metal", "stones"], client_text: "Zz of white gold." })]); check("the answer itself says " + status + ": no client's text on a fact in doubt, and only that fact is named", w.r.d.status === "unconfirmed" && w.r.d.client_text === null && w.r.d.facts.join() === "stones" && w.finished()[0].answer === "Zz answer.", w.r.d); }
-  w = await run([open1(), final({ status: "missing", fact_keys: ["certificate"], client_text: "Zz of white gold." })]); check("a missing fact leaves the client's text", w.r.d.status === "missing" && w.r.d.client_text === "Zz of white gold.", w.r.d);
+  for (const status of ["unconfirmed", "missing"]) { w = await run([open1(), final({ status, fact_keys: ["metal", "stones"], client_text: "Zz of white gold." })]); check("the answer itself says " + status + ": no client's text on a fact in doubt, and only that fact is named", w.r.d.status === "unconfirmed" && w.r.d.client_text === null && w.r.d.facts.join() === "stones" && w.finished()[0].answer === "Zz answer. " + GONE.en, w.r.d); }
+  w = await run([open1(), final({ status: "missing", fact_keys: ["certificate"], client_text: "Zz of white gold." })]); check("a missing fact: no client's text either", w.r.d.status === "missing" && w.r.d.client_text === null && w.r.d.text === "Zz answer. " + GONE.en, w.r.d);
   w = await run([open1(), final({ status: "missing", fact_keys: ["metal", "certificate", "receipt_name"] })]); check("a missing fact is named; one that is on file and an unknown key are not", w.r.d.status === "missing" && w.r.d.facts.join() === "certificate", w.r.d);
   w = await run([final({ status: "declined", client_text: "Zz", piece_ids: [] })]); check("a declined question has no text for the client", w.r.d.status === "declined" && w.r.d.client_text === null, w.r.d);
+}
+
+// Review round 2: a text for the client that is dropped is said to be, and a count is no source for a fact.
+async function droppedChecks() {
+  const text = "Zz of white gold.", gone = (w, answer, lang) => w.r.st === 200 && w.r.d.client_text === null && w.r.d.text === answer + " " + GONE[lang] && w.finished()[0].answer === w.r.d.text;
+  let w;
+  for (const status of ["unconfirmed", "missing"]) { w = await run([open1(), final({ status, fact_keys: [], client_text: text })]); check("Claude says " + status + " and names no fact: no client's text, and the answer says so", gone(w, "Zz answer.", "en") && w.r.d.status === status, w.r.d); }
+  w = await run([open1(), final({ answer: "Here is a text for the client.", fact_keys: ["stones"], client_text: text })]); check("dropped for a fact in doubt: said", gone(w, "Here is a text for the client.", "en"), w.r.d);
+  w = await run([final({ client_text: text })], "Zz?", {}, { turns: [{ question: "Zz?", answer: "Zz.", found_ids: ["ZZ-1"] }] }); check("dropped because nothing was opened: said", gone(w, "Zz answer.", "en"), w.r.d);
+  w = await run([open1(), final({ piece_ids: [], client_text: text })]); check("a client's text without a card goes, though a piece was opened", gone(w, "Zz answer.", "en") && w.r.d.status === "ok", w.r.d);
+  w = await run([open1(), final({ piece_ids: ["ZZ-99"], client_text: text })]); check("also when its only card is dropped", gone(w, "Zz answer.", "en"), w.r.d);
+  w = await run([open1(), final({ answer: "Вот текст для клиента о Zz.", piece_ids: [], client_text: text })], "Зз?", { lang: "en" }); check("the sentence is in the language of the answer, not of the page", gone(w, "Вот текст для клиента о Zz.", "ru"), w.r.d);
+  w = await run([open1(), final({ piece_ids: [], client_text: text })], "Zz?", { lang: "ru" }); check("the other way round too", gone(w, "Zz answer.", "en"), w.r.d);
+  for (const [what, over] of [["shown", { client_text: text }], ["never given", { status: "unconfirmed", fact_keys: ["stones"] }]]) { w = await run([open1(), final(over)]); check("a client's text " + what + ": no such sentence", w.r.d.text === "Zz answer." && w.r.d.client_text === (over.client_text || null), w.r.d); }
+
+  const T = (...facts) => { const t = tables(); t.cat_attributes.push(...facts); return { T: t }; };
+  w = await run([use(["find_pieces", {}]), open1(), final({ answer: "Zz has 7 ct." })], "Zz?", {}, { ...T(factRow("ZZ-1-W", "centre_stone_carat", "7", "unconfirmed")), total: 7 });
+  check("the total of a search does not make a figure in doubt sure", w.sent.length === 3 && w.r.d.status === "unconfirmed" && w.r.d.facts.join() === "centre_stone_carat", w.r.d);
+  w = await run([open1(), final({ answer: "Zz has 2 stones." })], "Zz?", {}, T(factRow("ZZ-1-W", "stone_count", "2", "unconfirmed"))); check("nor does the count of pieces without a size", w.r.d.status === "unconfirmed" && w.r.d.facts.join() === "stone_count", w.r.d);
+  w = await run([use(["find_pieces", {}]), open1(), final({ answer: "Zz: 7 designs, 2 without a size." })], "Zz?", {}, { total: 7 }); check("both may still be told", w.sent.length === 3 && w.r.d.status === "ok", w.r.d);
 }
 
 // Review round 1: what is not confirmed is said to be so, by the code where Claude does not.
@@ -599,6 +620,8 @@ function wordChecks() {
   const pairs = [...sql.matchAll(/\('(\w+)','([^'\n]+)'\)(?:,\n|\) d\(k,pattern\))/g)].map((m) => [m[1], m[2].replace(/\\[mM]/g, "\\b")]);
   eq([Object.entries(c.LK_METALS), Object.entries(c.LK_STONES)], [pairs.slice(0, 13), pairs.slice(13)], "the patterns of metals and stones are the database's");
   for (const words of ["match_not_confirmed", "ignored_conditions", "pieces_without_size", "price_asc", "the Catalogue shows none"]) check("the system text explains " + words, c.ASK_SYSTEM.includes(words));
+  check("the system text says when a client's text is not shown", /The text is not shown when [^\n]*fact_keys[^\n]*unconfirmed/.test(c.ASK_SYSTEM));
+  check("and that a size of a search is one of the design or its versions", !c.ASK_SYSTEM.includes("where that size is") && /the design and its versions together/.test(c.ASK_SYSTEM));
   const src = fs.readFileSync(path.join(API, "../model.js"), "utf8"), ATTR = vm.runInNewContext("(" + src.match(/const ATTR = (\{[\s\S]*?\n\});/)[1] + ")");
   eq([...c.ASK_FACTS].sort(), Object.keys(ATTR).filter((k) => ATTR[k].l).sort(), "the facts are those the design page names");
   check("the system text is constant and long enough for the cache", c.ASK_SYSTEM.length > 4000 && !c.ASK_SYSTEM.includes("undefined") && !/ZZ|Delardi/i.test(c.ASK_SYSTEM));
@@ -610,7 +633,7 @@ function wordChecks() {
 
 (async () => {
   pureChecks();
-  for (const part of [wordChecks, doorChecks, requestChecks, leakChecks, searchChecks, answerChecks, doubtChecks, faultChecks]) {
+  for (const part of [wordChecks, doorChecks, requestChecks, leakChecks, searchChecks, answerChecks, droppedChecks, doubtChecks, faultChecks]) {
     try { await part(); } catch (e) { check(part.name + " runs", false, String(e && e.stack || e).split("\n").slice(0, 3).join(" | ")); }
   }
   console.log(`${pass} passed, ${fail} failed`);

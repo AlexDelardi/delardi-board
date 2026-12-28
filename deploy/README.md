@@ -28,4 +28,4 @@ Five sources from `catalogue/src/api/`: `assistant.ts` (the entry), its three pa
 
 Order: (1) the database step `20270125_ast_01_assistant.sql`; (2) `py deploy/deploy.py assistant-api`; (3) the owner types the key for Claude into Supabase as the function secret `ANTHROPIC_API_KEY` (never into a file, a chat or a command). Until the key is there and `ast_settings.enabled` is true, `status` answers `on: false` and the page shows no button. `{"action":"health"}` says whether the key is there (`claude`), never what it is.
 
-Questions can be tried before it is switched on: `question_run` takes a key of 32 characters or more whose SHA-256 stands in `cat_import_tokens` with purpose `assistant_run` and an `expires_at` that has not passed. It costs real money and counts towards the month's budget.
+Questions can be tried before it is switched on: `question_run` takes a key of 32 characters or more whose SHA-256 stands in `cat_import_tokens` with purpose `assistant_run` and an `expires_at` that has not passed. A key is good for 200 questions; after that the answer is 429 `limit`. It costs real money and counts towards the month's budget.

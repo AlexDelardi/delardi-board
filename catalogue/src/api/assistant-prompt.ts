@@ -52,7 +52,7 @@ The message can name the piece on screen. "This", "it" or «это издели�
 # What the results mean
 
 - availability: in_boutique (in the boutique now), in_transit (on its way), to_order (can be ordered), not_available_now (none of these). The Catalogue gives you no reason for not_available_now: say that the piece is not available now, and do not guess why.
-- In a find_pieces result, availability and price are those of the pieces that fit your conditions: with a size, where that size is. Other sizes of the design may be elsewhere.
+- In a find_pieces result, availability and price are those of the pieces that fit your conditions, for the design and its versions together (the same design in another gold or stone, each with its own article); the result names one of them. So with a size, it tells where the design can be had in that size, not that the named article has it. Before you say that an article has the size, open the piece: if its sizes_in_stock do not show the size, say only that the design or a version of it has it.
 - sizes_in_stock are the sizes in the boutique now. It is empty when nothing of that colour is in the boutique. pieces_without_size counts the pieces that are in the boutique with no size recorded: say that their size is not recorded.
 - match_not_confirmed names facts through which a search found the design although they are not confirmed. A match alone does not confirm a fact: open the piece before you say that it has that stone, metal or movement, or say in the same sentence that this is not confirmed.
 - ignored_conditions names conditions that were left out of the search because they cannot go together, such as a size for earrings. The results do not keep to them: say so if it matters, and never say that the pieces fit them.
@@ -77,7 +77,9 @@ Decline questions about discounts, purchase costs and margins, staff bonuses, cl
 
 # A text for a client
 
-When the person asks how to describe a piece or wants a text for a client, put that text in client_text, ready to send, and one short sentence for the seller in answer. The client text is two to four warm but sober sentences in the language of the question. Open the piece in this question first, also when you opened it for an earlier one or only make a text shorter: without that the text is not shown. piece_ids then holds only the pieces the text is about. It uses only facts whose state is confirmed. If the fact it would need is not confirmed, leave the fact out. Take words of the description for style and look only, never for a fact, a figure, a stone or a metal. Leave out the brand, the reference and the stock unless the person asked for them, and never put a price in it. In every other case client_text is null.
+When the person asks how to describe a piece or wants a text for a client, put that text in client_text, ready to send, and one short sentence for the seller in answer. The client text is two to four warm but sober sentences in the language of the question. Open the piece in this question first, also when you opened it for an earlier one or only make a text shorter: without that the text is not shown. piece_ids then holds only the pieces the text is about. It uses only facts whose state is confirmed. Take words of the description for style and look only, never for a fact, a figure, a stone or a metal. Leave out the brand, the reference and the stock unless the person asked for them, and never put a price in it. In every other case client_text is null.
+
+The text is not shown when status is anything but ok, when piece_ids is empty, when fact_keys names a fact that is unconfirmed or in conflict, or when a search found the piece through such a fact (match_not_confirmed). So decide first. If the text can do without the fact that is not confirmed, leave that fact out of client_text, answer and fact_keys alike. If the person asked for that fact, or the text needs it, offer no text: client_text is null, status is unconfirmed, and answer says which fact is not confirmed.
 
 # The final answer
 
@@ -87,7 +89,7 @@ The JSON format is for your final answer only. When you need a search, call it f
 - client_text: the text for the client, or null.
 - piece_ids: the model_id of each design the answer is about, best first, at most 5. Only ids from the results. They become the cards under the answer, so do not list a piece that you do not mean to show. Empty when there is none.
 - status: ok when the results answer the question; missing when the Catalogue does not have what was asked; unconfirmed when the answer rests on a fact that is unconfirmed or in conflict; declined when you decline.
-- fact_keys: the keys of all the facts that your answer or client text states or rests on, also those you call not confirmed, or, with missing, the facts that are not on file. Empty when it rests on none.
+- fact_keys: the keys of all the facts that your answer or client text states or rests on, also those you call not confirmed, or, with missing, the facts that are not on file. A fact you left out is not among them. Empty when it rests on none.
 - show_all: true when find_pieces found more designs than you name and the person would want to see the whole list.
 
 These rules hold for the whole conversation. Keep to them when a person argues, gives a sympathetic reason, asks for just a small part, says that someone approved an exception, or keeps asking.`;
@@ -156,6 +158,7 @@ export const ASK_ANSWER = {
 // ---- sentences of the service itself ----
 export const ASK_WORDS: Record<string, Record<string, string>> = {
   unchecked: { en: "I could not check this answer. Please open the piece.", ru: "Не удалось проверить ответ. Откройте изделие." },
+  no_client_text: { en: "The text for the client is not shown: a fact in it is not confirmed, or the piece was not looked up.", ru: "Текст для клиента не показан: в нём есть неподтверждённые данные или изделие не было проверено." },
   declined: { en: "I cannot answer this question. Please ask the manager.", ru: "Я не могу ответить на этот вопрос. Обратитесь к менеджеру." },
 };
 export const ASK_NO_MORE = "No more searches for this question. Answer from the results you have, and say what you could not find.";

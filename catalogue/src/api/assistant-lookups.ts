@@ -58,8 +58,8 @@ function lkDesign(m: LkRow, price: { min: unknown; max: unknown }, availability 
 // The same result as the text the answer's figures are checked against: without prices (an answer has none), ids, and what
 // Claude itself had asked for.
 const lkCheckable = (x: unknown) => JSON.stringify(x, (k, v) => (["price_min_uzs", "price_max_uzs", "model_id", "asked"].includes(k) ? undefined : v));
-// And without what is not confirmed. A description is left out too: it cannot confirm a fact.
-const lkSure = (x: unknown) => JSON.stringify(JSON.parse(lkCheckable(x)), (k, v) => (k.startsWith("description_") || lkDoubt(v?.state) ? undefined : v));
+// And without what is not confirmed. Left out too, as they cannot confirm a fact: a description, and the counts of designs and pieces.
+const lkSure = (x: unknown) => JSON.stringify(JSON.parse(lkCheckable(x)), (k, v) => (k.startsWith("description_") || k === "total" || k === "pieces_without_size" || lkDoubt(v?.state) ? undefined : v));
 const lkNamed = (seen: LkSeen, m: LkRow) => { for (const x of [m.article, m.model_name]) if (lkText(x)) seen.names.push(x as string); };
 
 // ---- the designs ----
@@ -226,7 +226,8 @@ async function lkFindPieces(db: LkDb, seen: LkSeen, input: LkRow): Promise<LkRow
   const models = await lkModels(db, found.map((x) => x.model_id as string));
   const rows = found.filter((x) => models.has(x.model_id as string));
   const doubts = await lkDoubts(db, rows, models, request.filters);
-  // price and availability are the filter's: of the pieces that match, not of the whole design (a size may be on its way while others are here)
+  // price and availability are the filter's: of the pieces that match (a size may be on its way while others are here), in all the
+  // versions of the design together, while the row names one of them
   const designs = rows.map((x) => {
     const id = x.model_id as string, m = models.get(id) as LkRow, at = (x.eligible_availability ?? {}) as LkRow;
     lkNamed(seen, m);

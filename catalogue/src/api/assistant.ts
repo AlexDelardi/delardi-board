@@ -325,14 +325,16 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   const rests = [...new Set([...final.fact_keys, ...told, ...seen.finds.flatMap((f) => cards.flatMap((id) => f.doubts[id] ?? []))])];
   const doubtful = rests.filter((k) => [...seen.states.values()].some((s) => s.get(k)?.some(lkDoubt)));
   const status = doubtful.length && final.status !== "declined" ? "unconfirmed" : final.status;
-  // A client's text stands on pieces opened in this question and on nothing in doubt; an earlier answer is no source for it.
-  const sound = status !== "declined" && !doubtful.length && seen.opened.size > 0 && cards.every((id) => seen.opened.has(id))
+  // A client's text stands on pieces opened in this question and shown as cards, and on nothing in doubt or missing, by the code or
+  // by Claude's own word; an earlier answer is no source for it. One that is dropped is said to be, in the language of the answer.
+  const sound = status === "ok" && cards.length > 0 && cards.every((id) => seen.opened.has(id))
     && !foreignFigures(final.client_text ?? "", [...seen.allowed, ...questions]).length;
   // the page writes "not confirmed" or "no entry" beside each of the facts: with those two only the facts that are so
   const about = cards.some((id) => seen.opened.has(id)) ? cards : [...seen.opened];
   const onFile = (k: string) => about.some((id) => seen.states.get(id)?.has(k));
   return {
-    text: final.answer, client_text: sound ? final.client_text : null, cards,
+    text: final.client_text && !sound ? final.answer + " " + ASK_WORDS.no_client_text[/[а-яё]/i.test(final.answer) ? "ru" : "en"] : final.answer,
+    client_text: sound ? final.client_text : null, cards,
     more: final.show_all && find && find.total > cards.length ? { filters: find.filters, total: find.total } : null,
     status, facts: status === "unconfirmed" && doubtful.length ? doubtful : status === "missing" || status === "unconfirmed" ? final.fact_keys.filter((k) => !onFile(k)) : final.fact_keys,
   };
