@@ -1,3 +1,5 @@
+-- BEFORE THIS: undo 20270123_cat_photo_01_shared_file when it is live (db/rollback/cat_photo_01_shared_file_rollback.sql). This file
+-- brings back a cat_photo_remove that always names its files for deletion, also a file another design still shows.
 -- Rollback of 20270101_ops_w5_05_freeze_copy: back to after wave 5, slice 5.3c (the CRM's copy of the sales is written
 -- again). One transaction. Then
 -- notify pgrst, 'reload schema';

@@ -2,7 +2,9 @@
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
 and the ones gone live since the baseline was last refreshed. `20270124_perf_big_01_ticket.sql` (the last section)
-waits for its go-live. The sections before it describe migrations that are live and in `archive/`.
+waits for its go-live. The sections before it describe migrations that are live. A live migration stays in this folder,
+named in `qa/applied-migrations.txt`, until the baseline is refreshed, and only then moves to `archive/`:
+`20270122_cat_reserve_01_client.sql` and `20270123_cat_photo_01_shared_file.sql` are such ones today, the others are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -684,6 +686,20 @@ the client's page.
 
 Order: this migration, the merge, then crm-api and catalogue-api v27. The pages and the services from before work with it.
 Undo: `db/rollback/cat_reserve_01_client_rollback.sql` (the history keeps its clients). Test: `db/tests/cat_t13_reserve_client.sql`;
+`ops_t5_freeze_copy.sql` undoes this step first and applies it again.
+
+## Catalogue: several designs show one picture file
+
+`20270123_cat_photo_01_shared_file.sql` (Alex, 28 Dec 2026). A brand gives one picture for every carat size of a design; until now each
+size kept its own copy of the file.
+
+- **`cat_photos`**: a file may stand on more than one design, once per design (`unique (model_id, path_full)` in place of `unique (path_full)`).
+- **`cat_photo_remove`** names a file for deletion only when no other photo uses it. Inventory's service deletes what is named and
+  passes over an empty name, so it needs no new version. `cat_photo_add` still refuses a file name that is taken.
+- The migration moves nothing. Pointing the copies at one file, and later deleting the spare files, are separate data steps.
+
+Order: this migration, the drift check and its record, the merge, then the data step. No service to deploy.
+Undo: `db/rollback/cat_photo_01_shared_file_rollback.sql`; it refuses while two photos share a file. Test: `db/tests/cat_t14_shared_photo.sql`;
 `ops_t5_freeze_copy.sql` undoes this step first and applies it again.
 
 ## Performance: the big ticket bonus
