@@ -35,7 +35,7 @@ Every action and the right it needs (a column of `board_users`; "session" means 
 
 The database functions behind `my`, the saves, the rules and the managers' actions check the same rights again.
 
-`my` ("My performance", `perf_my`): whose figures come back is decided from the session, never from the page. `as` is accepted only from a holder of the edit right and must be a person of the `view_as` list; anyone else who sends it gets 403. Answer: `{month, this_month, months[], name, preview, estimate, days_left, month_over, state: 'ok' | 'no_target', view_as?: [{person_id, name}]}` and, with `state: 'ok'`, `target_uzs, sold_uzs, to_go_uzs, attainment, fx, target_usd, sold_usd, to_go_usd, commission_applies, commission: {rate, next_at, next_rate, to_next_uzs} | null, store: {attainment, guardrail}, eligible, programmes: [{key, label, label_ru, count, paid_count, max, pays, amount}], programmes_total, person_cap`. It never carries another person's figures, tickets, clients, "Paid", a commission amount, or any amount of the store.
+`my` ("My performance", `perf_my`): whose figures come back is decided from the session, never from the page. `as` is accepted only from a holder of the edit right and must be a person of the `view_as` list; anyone else who sends it gets 403. Answer: `{month, this_month, months[], name, preview, estimate, days_left, month_over, state: 'ok' | 'no_target', view_as?: [{person_id, name}]}` and, with `state: 'ok'`, `target_uzs, sold_uzs, to_go_uzs, attainment, fx, target_usd, sold_usd, to_go_usd, commission_applies, commission: {rate, next_at, next_rate, to_next_uzs} | null, store: {attainment, guardrail}, eligible, programmes: [{key, label, label_ru, count, paid_count, max, pays, amount}], programmes_total, person_cap`, and `big_ticket?: {tickets: [{ticket_no, sold_at, net, amount}], amount, over_usd, rate}` (the big ticket bonus: the person's own receipts above the threshold, and the rule; only when the month's scheme has a valid rule and the person is eligible). It never carries another person's figures or tickets, a client, "Paid", a commission amount, or any amount of the store.
 
 The rules (`rules`, `rule_add`, `rule_remove`; database: `perf_rules`, `perf_rule_add`, `perf_rule_remove`). Answer:
 `{since, can_edit, people: [{person_id, name, label, seller}], marks, marks_recent, basis: [{id, kind, pattern, basis, note,
@@ -118,6 +118,12 @@ sales rep of the old seller list).
 for "Copy last month". `incentive.sellers[]` also carry `eligible` (false: the programmes pay nothing, the counts stay),
 `in_split`, `person_id` and `share_pct`. `incentive.scheme.rules` holds the programmes (`key, label, label_ru, pays, max,
 rule`), `person_cap`, `bands` and `guardrail`.
+
+The big ticket bonus: when `incentive.scheme.rules.big_ticket` is a valid rule (`{over_usd, rate}`: two numbers above 0, `rate` at most
+1), every `incentive.sellers[]` carries `big_ticket: {tickets: [{ticket_no, sold_at, net, amount}], amount}` and `incentive.total` carries
+`big_ticket` (the sum); each `total` and `pct_of_sales` include it. `tickets` are the seller's retail receipts with a net above `over_usd`
+× 12 000 so'm, by day and number; `amount` is `net` × `rate` in whole so'm. Not eligible: `tickets: []`, `amount: 0`. With no valid rule
+none of these keys is sent.
 
 All money is whole so'm. No cost or margin.
 

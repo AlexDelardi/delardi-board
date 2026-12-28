@@ -40,7 +40,26 @@ Object.assign(RU, {
   "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
   "before the cap {v}": "до ограничения {v}",
   "Nobody has a sale or a target this month yet.": "В этом месяце пока ни у кого нет продаж и плана.",
+  "Big ticket bonus": "Бонус за чек", "Receipt": "Чек", "Receipt {no}, {date}": "Чек {no}, {date}",
+  "{rate} of the whole receipt for every receipt above {usd} ({uzs}). On top of commission and outside the programme cap.": "{rate} от всей суммы чека за каждый чек свыше {usd} ({uzs}). Сверх комиссии и вне лимита программ.",
+  "No receipt above {usd} this month.": "В этом месяце нет чеков свыше {usd}.",
+  "{names} is not in this month's target split: {v} of programmes and big ticket bonus is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ и бонуса за чек {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
+  "{names} are not in this month's target split: {v} of programmes and big ticket bonus is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ и бонуса за чек {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
 });
+
+/* ---------------------------------------------------- the big ticket bonus
+   A share of the whole receipt for a receipt above a threshold, where the month's scheme has the rule. The database works it out
+   (sellers[].big_ticket); here it is only shown, on this screen, on My performance and on Inputs. A rule the database cannot read
+   counts as none there (perf_incentive), so here too. */
+const bigRule = (rules) => { const b = rules && rules.big_ticket, ok = (v) => typeof v === "number" && v > 0; return b && ok(b.over_usd) && ok(b.rate) && b.rate <= 1 ? b : null; };
+const bigSum = (s) => num(s.big_ticket && s.big_ticket.amount) || 0;
+const bigTitle = () => el("h3", { class: "in-sub", text: tr("Big ticket bonus") });
+// a receipt's day stands whole: it goes over to the next line as one
+const bigReceipt = (t) => tr("Receipt {no}, {date}", { no: t.ticket_no, date: fmtDate(t.sold_at).replace(/ /g, NBSP) });
+// The rule in words, and the line for nobody's receipt above it. The threshold is a dollar figure at the internal rate, on either view.
+const bigWords = (b) => el("p", { class: "note" }, figures(tr("{rate} of the whole receipt for every receipt above {usd} ({uzs}). On top of commission and outside the programme cap.",
+  { rate: fmtNum(b.rate * 100, 4).replace(/[.,]?0+$/, "") + "%", usd: fmtUSD(b.over_usd * USD_RATE), uzs: soms(b.over_usd * USD_RATE) })));
+const bigNone = (b) => el("p", { class: "big-none" }, figures(tr("No receipt above {usd} this month.", { usd: fmtUSD(b.over_usd * USD_RATE) })));
 
 /* ---------------------------------------------------- months inside a line
    Russian writes a month with a small letter inside a sentence ("за октябрь 2031") and bends it after "с" ("с октября 2031"). */
@@ -133,7 +152,7 @@ const countLabel = (p) => tr("Counted: {p}", { p: (LANG === "ru" && p.label_ru) 
 const countTyped = (p) => (p.overridden ? Number(p.count) : null);
 const badCount = (raw) => raw !== "" && !/^\d{1,4}$/.test(raw);
 /* What the counts in the boxes of r make of the estimate of s, as the service works it out (perf_incentive): each programme up to its
-   limit, together up to the person's cap, nothing for who is not eligible, and the commission. null while a count cannot be read. */
+   limit, together up to the person's cap, nothing for who is not eligible, the commission, and the big ticket bonus as sent. null while a count cannot be read. */
 function payEstimate(inc, s, r) {
   const cap = num(inc.scheme.rules.person_cap), most = (n, max) => (num(max) === null ? n : Math.min(n, num(max)));
   let sum = 0;
@@ -142,7 +161,7 @@ function payEstimate(inc, s, r) {
     if (badCount(raw)) return null;
     if (s.eligible !== false) sum += most(raw === "" ? num(p.auto) : Number(raw), p.max) * num(p.pays);
   }
-  return { programmes: most(sum, cap), total: num(s.commission) + most(sum, cap) };
+  return { programmes: most(sum, cap), total: num(s.commission) + most(sum, cap) + bigSum(s) };
 }
 // What a payout changes on the figures of s: rows for the question, the part to send, and the boxes that cannot be read.
 function payChanges(s, r) {
@@ -176,10 +195,11 @@ function payTickets(s, r) {
   return rows.length ? el("div", { class: "since kept" }, sinceLine(tr("The tickets have changed since:")), kitChanges(rows)) : null;
 }
 // What comes out of the save: the estimate, as it stood on the screen (was: the person's figures then) and with the counts typed, the
-// commission in it when that is another one by now, and what is paid over or under it.
+// commission and the big ticket bonus in it when they are others by now, and what is paid over or under it.
 function payAfter(inc, s, r, was) {
   const total = payEstimate(inc, s, r).total, paid = readAmount(r.paid).value, over = paid - total;
-  return el("div", { class: "inc-after" }, el("p", { class: "kit-calm", text: tr("After saving:") }), kitChanges((num(was.commission) === num(s.commission) ? [] : [{ label: tr("Commission"), was: soms(was.commission), becomes: soms(s.commission) }])
+  const moved = [["Commission", num(was.commission), num(s.commission)], ["Big ticket bonus", bigSum(was), bigSum(s)]].filter(([, a, b]) => a !== b);
+  return el("div", { class: "inc-after" }, el("p", { class: "kit-calm", text: tr("After saving:") }), kitChanges(moved.map(([label, a, b]) => ({ label: tr(label), was: soms(a), becomes: soms(b) }))
     .concat({ label: tr("Incentive estimate"), was: num(was.total) === total ? "" : soms(was.total), becomes: soms(total) })
     .concat(paid === null ? [] : [{ label: tr("Paid minus the estimate"), becomes: (over > 0 ? "+" : over < 0 ? "−" : "") + soms(Math.abs(over)) }])));
 }
@@ -236,37 +256,55 @@ const incAllPaid = (inc) => num(inc.total.paid) !== null && inc.sellers.every((s
 
 // One line per seller, the sales with no seller, the total.
 function incSellers(inc) {
-  const cap = num(inc.scheme.rules.person_cap), none = incNobody(inc), paid = incAllPaid(inc), out = inc.sellers.filter((s) => s.in_split === false && num(s.total)), rest = (cells) => cells.concat(Array(10 - cells.length).fill(""));
+  const cap = num(inc.scheme.rules.person_cap), none = incNobody(inc), paid = incAllPaid(inc), out = inc.sellers.filter((s) => s.in_split === false && num(s.total));
+  // the big ticket bonus has its column, between Programmes and Total, only where the scheme has the rule
+  const big = !!bigRule(inc.scheme.rules), cols = ["Seller", "Sales", "Plan", "Attainment", "Rate", "Commission", "Programmes"].concat(big ? "Big ticket bonus" : [], "Total", "Paid", "Difference"), part = (v) => (big ? [v] : []);
+  const rest = (cells) => cells.concat(Array(cols.length - cells.length).fill(""));
   const line = (words) => el("p", { class: "note" }, figures(words));
   const notes = [
     line([num(inc.total.pct_of_sales) === null ? "" : tr("Cost of the scheme: {p} of retail sales.", { p: fmtPct(inc.total.pct_of_sales, 2) }),
       cap === null ? "" : tr("Programmes are capped at {v} per person.", { v: fmtMoney(cap) }),
       num(inc.total.paid) === null || paid ? "" : tr("The total difference shows once everyone in the target split is paid.")].filter(Boolean).join(" ")),
-    out.length ? line(tr(out.length > 1 ? "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here."
+    out.length ? line(tr(out.some(bigSum) ? (out.length > 1 ? "{names} are not in this month's target split: {v} of programmes and big ticket bonus is in the total and cannot be marked as paid here."
+      : "{names} is not in this month's target split: {v} of programmes and big ticket bonus is in the total and cannot be marked as paid here.")
+      : out.length > 1 ? "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here."
       : "{names} is not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.", { names: out.map((s) => s.seller).join(", "), v: fmtMoney(out.reduce((a, s) => a + num(s.total), 0)) })) : null,
-    roundedNote(inc.sellers.map((s) => [[s.commission, s.programmes_total], s.total]).concat([[[inc.total.commission, inc.total.programmes], inc.total.total], [inc.sellers.map((s) => s.net).concat(none ? [none] : []), inc.store.net]],
-      ["commission", "programmes_total", "total"].map((k) => [inc.sellers.map((s) => s[k]), inc.total[k === "programmes_total" ? "programmes" : k]]), inc.sellers.map((s) => [[s.total, num(s.paid) === null ? null : s.paid - s.total], s.paid]))),
+    roundedNote(inc.sellers.map((s) => [[s.commission, s.programmes_total, ...part(bigSum(s))], s.total]).concat([[[inc.total.commission, inc.total.programmes, ...part(inc.total.big_ticket)], inc.total.total], [inc.sellers.map((s) => s.net).concat(none ? [none] : []), inc.store.net]],
+      ["commission", "programmes_total", "total"].map((k) => [inc.sellers.map((s) => s[k]), inc.total[k === "programmes_total" ? "programmes" : k]]), part([inc.sellers.map(bigSum), inc.total.big_ticket]), inc.sellers.map((s) => [[s.total, num(s.paid) === null ? null : s.paid - s.total], s.paid]))),
     none ? line(tr("Some tickets carry no seller: their sales are in the total and in nobody's commission. They can be corrected on the Month screen.")) : null];
   if (!inc.sellers.length && !none) return frame(tr("Sellers"), null, el("p", { class: "note", id: "inc-empty", text: tr("Nobody has a sale or a target this month yet.") }), "inc-all");
-  const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: 1080, more: INC_FOLD, paper: true,
-    cols: ["Seller", "Sales", "Plan", "Attainment", "Rate", "Commission", "Programmes", "Total", "Paid", "Difference"].map((h, i) => ({ label: tr(h), r: i > 0 })),
+  const t = kitTable({ cls: "inc-sellers", id: "inc-sellers", caption: tr("Sellers"), fold: big ? 1173 : 1080, more: big ? INC_FOLD_BIG : INC_FOLD, paper: true,
+    cols: cols.map((h, i) => ({ label: tr(h), r: i > 0 })),
     rows: inc.sellers.map((s) => ({ attrs: { "data-seller": s.seller }, cells: [s.seller, fmtAmt(s.net), num(s.plan) === null ? { text: tr("no plan"), cls: "words" } : fmtAmt(s.plan), fmtReached(s.net, s.plan, s.attainment),
-      s.commission_applies ? fmtPct(s.rate, 2) : { text: tr("no commission"), cls: "words" }, fmtAmt(s.commission), fmtAmt(s.programmes_total), fmtAmt(s.total), fmtAmt(s.paid), num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total))] }))
+      s.commission_applies ? fmtPct(s.rate, 2) : { text: tr("no commission"), cls: "words" }, fmtAmt(s.commission), fmtAmt(s.programmes_total), ...part(fmtAmt(bigSum(s))), fmtAmt(s.total), fmtAmt(s.paid), num(s.paid) === null ? "—" : signed(num(s.paid) - num(s.total))] }))
       .concat(none ? [{ attrs: { id: "inc-nobody" }, cells: rest([tr("No seller on the ticket"), fmtAmt(none)]) }] : []),
-    foot: { attrs: { id: "inc-total" }, cells: [tr("All sellers"), fmtAmt(inc.store.net), "", "", "", fmtAmt(inc.total.commission), fmtAmt(inc.total.programmes), fmtAmt(inc.total.total), fmtAmt(inc.total.paid),
+    foot: { attrs: { id: "inc-total" }, cells: [tr("All sellers"), fmtAmt(inc.store.net), "", "", "", fmtAmt(inc.total.commission), fmtAmt(inc.total.programmes), ...part(fmtAmt(inc.total.big_ticket)), fmtAmt(inc.total.total), fmtAmt(inc.total.paid),
       paid ? signed(num(inc.total.paid) - num(inc.total.total)) : "—"] } });
+  if (big) t.classList.add("eleven");
   return frame(tr("Sellers"), null, [t, notes], "inc-all");
 }
-// Folded on an iPad: nine figures in two lines of five, and the totals stand under their own columns. On a phone two
+// Folded on an iPad: nine figures, ten with the big ticket bonus, in two lines of five, and the totals stand under their own columns. On a phone two
 // figures side by side, on the narrowest too.
 const incTwo = (cls, level) => "@container kit-frame (max-width: 440px) { .tbl." + cls + " tr { grid-template-columns: repeat(2, minmax(0, 1fr));" + (level ? " align-items: end;" : "") + " } }";
 const INC_FOLD = "@container kit-frame (min-width: 696px) {\n.tbl.inc-sellers tr { grid-template-columns: repeat(5, minmax(0, 1fr)); }\n.tbl.inc-sellers tr:not(#inc-nobody) td:empty { display: flex; visibility: hidden; }\n}\n" + incTwo("inc-sellers");
-// One person: the programmes with what is counted, and "Paid". Counts and "Paid" are typed for a person in the month's split;
+// Eleven columns need more room, so they fold earlier: up there the narrower cells of the open table (incentive.css) are taken back. The name
+// of the bonus takes two lines on an iPad: the figures of a line stand level all the same.
+const INC_FOLD_BIG = INC_FOLD + "\n.tbl.inc-sellers tr { align-items: end; }\n.tbl.inc-sellers tr > :is(:first-child, :last-child) { padding-left: 0; padding-right: 0; }\n.tbl.inc-sellers td { font-size: 15px; }";
+// One person's big ticket bonus: the rule, a line per receipt, their sum from two on.
+function incBig(s, rule) {
+  const list = s.big_ticket.tickets;
+  return el("div", { class: "inc-big" }, bigTitle(), bigWords(rule), list.length ? kitTable({ cls: "inc-bigs", caption: s.seller + " · " + tr("Big ticket bonus"), fold: 400, more: incTwo("inc-bigs"),
+    cols: ["Receipt", "Sales", "Big ticket bonus"].map((h, i) => ({ label: tr(h), r: i > 0 })), rows: list.map((t) => [bigReceipt(t), fmtAmt(t.net), fmtAmt(t.amount)]),
+    foot: list.length > 1 ? [tr("Total"), "", fmtAmt(bigSum(s))] : null }) : bigNone(rule), roundedNote([[list.map((t) => t.amount), bigSum(s)]]));
+}
+// One person: the programmes with what is counted, the big ticket bonus, and "Paid". Counts and "Paid" are typed for a person in the month's split;
 // a person not eligible has nothing to count, but a count typed earlier keeps its box so it can be emptied (the split
 // refuses to drop a person with typed counts).
 function incPerson(s) {
   const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null, ru = LANG === "ru";
-  if (!s.programmes.length && !edit) return null;
+  // who is not eligible is told so by the notice: no rule and no receipts
+  const rule = eligible && s.big_ticket ? bigRule(S.doc.incentive.scheme.rules) : null;
+  if (!s.programmes.length && !edit && !(rule && s.big_ticket.tickets.length)) return null;
   const off = r && r.busy ? true : null, kids = [];
   // the amounts are the service's, from what is on file: beside a count typed since, a line says so, with what the typed ones make
   const typed = edit ? el("p", { class: "note inc-typed", "aria-live": "polite" }) : null, tell = () => {
@@ -291,6 +329,7 @@ function incPerson(s) {
     kids.push(t, roundedNote([[s.programmes.map((p) => p.amount), num(s.programmes_before_cap) > num(s.programmes_total) ? s.programmes_before_cap : s.programmes_total]]), typed);
     if (typed) tell();
   }
+  if (rule) kids.push(incBig(s, rule));
   if (edit) {
     const id = "inc-paid-" + (s.person_id || encodeURIComponent(s.seller));      // the person's, not the place in the list: new figures may change the order
     kids.push(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
@@ -298,7 +337,7 @@ function incPerson(s) {
       el("button", { type: "submit", class: "btn primary inc-save", disabled: off, "aria-label": tr("Save the payout") + ": " + s.seller, text: tr(r.reading ? "Checking…" : off ? "Saving…" : "Save the payout") })),
     el("p", { class: "form-err inc-err", role: "alert", tabindex: "-1", hidden: r.err ? null : true, text: said(r.err) }));
   } else if (S.canEdit) kids.push(el("p", { class: "note inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
-  const box = frame(s.seller + " · " + tr("Programmes"), null, kids, "inc-person");
+  const box = frame(s.seller + (rule && !s.programmes.length ? "" : " · " + tr("Programmes")), null, kids, "inc-person");
   box.setAttribute("data-seller", s.seller);
   return edit ? whyIn(box, r) : box;
 }

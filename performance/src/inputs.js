@@ -9,6 +9,7 @@
    screen (incentive.js).
    ========================================================================= */
 Object.assign(RU, {
+  "The big ticket bonus is not in this estimate: it depends on the receipts.": "Бонус за чек в эту оценку не входит: он зависит от чеков.",
   "Inputs for {m}": "Вводные за {m}", "Inputs are always typed in so'm": "Вводные всегда вводятся в сумах", "The month": "Месяц",
   "Store target, so'm": "План магазина, сум", "Planned tickets": "Плановое число чеков", "of which large tickets": "из них крупных", "Planned value of large tickets, so'm": "Плановая сумма крупных чеков, сум",
   "Visits to the boutique": "Визиты в бутик", "USD rate for the month": "Курс USD на месяц", "Note": "Заметка",
@@ -249,7 +250,8 @@ function splitPreview(people, rules, store) {
         fact("Commission at plan", fmtUZS(comm)),
         fact("Programmes, at most", fmtUZS(cap * elig), tr("{n} eligible × {v}", { n: elig, v: fmtUZS(cap) })),
         fact("Total, at most", fmtUZS(comm + cap * elig), tr("{p} of the store target", { p: fmtPct((comm + cap * elig) / store, 2) }))], "in-cost"),
-      el("p", { class: "note", text: tr("Before the store guardrail. Programmes are shown at their ceiling: what they pay depends on the tickets.") }));
+      el("p", { class: "note", text: tr("Before the store guardrail. Programmes are shown at their ceiling: what they pay depends on the tickets.") }),
+      bigRule(rules) ? el("p", { class: "note", id: "in-cost-big", text: tr("The big ticket bonus is not in this estimate: it depends on the receipts.") }) : null);
   }
   return frame(tr("What this split means"), null, kids, null, "in-preview");
 }
@@ -281,6 +283,7 @@ function schemeBlock(d) {
     el("p", { class: "note", id: "in-person-cap" }, figures(tr("Most one person can earn on programmes in a month: {v}.", { v: soms(cap === null ? progMost(rules) : cap)
       + (cap === null ? " (" + progs.map((p) => fmtNum(p.max) + " × " + fmtUZS(p.pays)).join(" + ") + ")" : "") }))),
   ] : el("p", { class: "note", text: tr("This scheme has no programmes.") }))];
+  if (bigRule(rules)) out.push(frame(tr("Big ticket bonus"), null, bigWords(bigRule(rules)), null, "in-big"));
   const bands = (rules.bands || []).slice().sort((a, b) => num(a.from) - num(b.from)), from = (v) => tr("from {p}", { p: fmtPct(v, 0) }), two = [];
   if (bands.length) two.push(frame(tr("Commission bands"), null, kitTable({ cls: "in-rules", id: "in-bands", caption: tr("Commission bands"),
     cols: [{ label: tr("Personal target reached") }, { label: tr("Commission on own sales"), r: 1 }],

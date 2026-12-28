@@ -31,6 +31,127 @@ module.exports = async (run, browser) => {
       await ctx.close(); back();
     }
   });
+  // the big ticket bonus: the stand-in's scheme has none; mock.setBig() puts one in force (2% of a receipt above 7 000 USD)
+  const withBig = (size, opts, rule, prep) => { mock.reset(); mock.setBig(rule); if (prep) prep(mock.inputs["2031-10"].sellers); return setup(browser, size, Object.assign({ hash: "#/incentive", keepMock: true }, opts)); };
+  const bigText = (page, who) => page.$eval('.inc-person[data-seller="' + who + '"] .inc-big', (n) => n.textContent.replace(/\s+/g, " ").trim()).catch(() => "none");
+  const bigRows = (page, who) => cells(page, '.inc-person[data-seller="' + who + '"] .inc-big tr');
+  const BIG_EN = "2% of the whole receipt for every receipt above $7 000 (84 000 000 so'm). On top of commission and outside the programme cap.";
+  const BIG_RU = "2% от всей суммы чека за каждый чек свыше $7 000 (84 000 000 сум). Сверх комиссии и вне лимита программ.";
+  await run("big ticket bonus: no figure is cut", async () => {
+    for (const scale of [1, 10]) for (const pass of ["demo", "viewer"]) {
+      const back = fuller({ scale, big: true });
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive", keepMock: true, pass });
+      check("big ticket bonus, fuller data (" + pass + "): the sums of the part have eleven digits", (await page.$$eval(".inc-big td", (ns) => ns.filter((n) => n.textContent.replace(/\D/g, "").length === 11).length)) >= 3);
+      for (const lang of ["en", "ru"]) {
+        await page.evaluate((l) => setLang(l), lang);
+        const bad = [];
+        for (const w of [360, 390, 600, 721, 768, 900, 940, 980, 1024, 1060, 1100, 1140, 1180, 1200, 1240, 1260, 1262, 1263, 1264, 1265, 1270, 1280, 1300, 1320, 1366, 1440, 1850]) {
+          await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(30);
+          const c = [...await cut(page, "#inc-sellers"), ...await cut(page, ".inc-prog"), ...await cut(page, ".inc-bigs")];
+          const out = await page.$$eval(".inc-big, .inc-big *:not(.sr-only)", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(), f = n.closest(".frame").getBoundingClientRect(); return r.width && (r.left < f.left || r.right > f.right + 1); }).length);
+          if (c.length || out || !(await noHScroll(page))) bad.push(w + ": " + c.slice(0, 4).join(", ") + " " + out);
+        }
+        check("big ticket bonus " + lang + ", " + pass + ", sums times " + scale + ": eleven columns and every block can be read from 360 to 1850 px, nothing slides sideways", bad.length === 0, bad.join(" | "));
+      }
+      check("big ticket bonus, widths: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close(); back();
+    }
+  });
+  await run("big ticket bonus: on paper", async () => {
+    // a sheet of A4 upright inside its margins is 718 px wide
+    const back = fuller({ big: "plain" }), { ctx, page } = await setup(browser, { width: 718, height: 1000 }, { hash: "#/incentive", keepMock: true });
+    await page.emulateMedia({ media: "print" });
+    for (const lang of ["en", "ru"]) {
+      await page.evaluate((l) => setLang(l), lang);
+      const c = [...await cut(page, "#inc-sellers"), ...await cut(page, ".inc-bigs")];
+      check("big ticket bonus on paper, " + lang + ": the eleven columns stand as a table inside the sheet, the receipts under their person", c.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= 718 && getComputedStyle(document.querySelector("#inc-sellers thead")).display === "table-header-group" && document.querySelector(".inc-bigs").getClientRects().length === 1), c.slice(0, 4).join(", "));
+    }
+    await ctx.close(); back();
+  });
+  await run("big ticket bonus: the sellers and each person", async () => {
+    let { ctx, page, errors } = await withBig({ width: 1440, height: 900 });
+    const heads = () => page.$$eval("#inc-sellers thead th", (ns) => ns.map((n) => n.textContent).join("|")), rows = async () => (await cells(page, "#inc-sellers tbody tr")).map((r) => r.join("|"));
+    const foot = async () => (await cells(page, "#inc-total"))[0].join("|");
+    check("big ticket bonus: its column stands between Programmes and Total", (await heads()) === "Seller|Sales|Plan|Attainment|Rate|Commission|Programmes|Big ticket bonus|Total|Paid|Difference", await heads());
+    check("big ticket bonus: the sellers, the bonus in the total and in the difference", (await rows()).join(" / ") === "Zz Ann|160 000 000|150 000 000|106.6%|0.70%|1 120 000|220 000|2 600 000|3 940 000|1 400 000|−2 540 000 / Zz Bee|50 000 000|50 000 000|100.0%|no commission|0|1 100 000|0|1 100 000|—|—", (await rows()).join(" / "));
+    check("big ticket bonus: the total line and the cost of the scheme", (await foot()) === "All sellers|210 000 000||||1 120 000|1 320 000|2 600 000|5 040 000|1 400 000|—" && /Cost of the scheme: 2\.40% of retail sales\./.test(norm(await page.textContent(".inc-all"))), await foot());
+    check("big ticket bonus: the person's block: the title, the rule, the receipt with its net and its bonus, no sum for one", (await bigText(page, "Zz Ann")).startsWith("Big ticket bonus" + BIG_EN) && (await bigRows(page, "Zz Ann")).map((r) => r.join("|")).join(" / ") === "Receipt|Sales|Big ticket bonus / Receipt PF-A2, 10 Oct 2031|130 000 000|2 600 000", await bigText(page, "Zz Ann"));
+    check("big ticket bonus: nobody without such a receipt gets a line, but the reason", (await bigText(page, "Zz Bee")) === "Big ticket bonus" + BIG_EN + "No receipt above $7 000 this month.", await bigText(page, "Zz Bee"));
+    check("big ticket bonus: the block stands under the programmes and above Paid, with nothing to press in it", await page.evaluate(() => [...document.querySelectorAll(".inc-person")].every((p) => { const y = (s) => p.querySelector(s).getBoundingClientRect(); return y(".inc-prog").bottom <= y(".inc-big").top && y(".inc-big").bottom <= y(".inc-pay").top && !p.querySelector(".inc-big :is(input, button, select, a)"); })));
+    check("big ticket bonus: a receipt's day stands whole on its line", await page.$eval(".inc-bigs tbody th", (n) => n.getBoundingClientRect().height < 60));
+    await page.evaluate(() => setLang("ru"));
+    check("big ticket bonus RU: the column, the rows and the total", (await heads()).split("|").slice(6, 9).join("|") === "Программы|Бонус за чек|Итого" && (await rows())[0] === "Zz Ann|160 000 000|150 000 000|106,6%|0,70%|1 120 000|220 000|2 600 000|3 940 000|1 400 000|−2 540 000"
+      && (await foot()) === "Все продавцы|210 000 000||||1 120 000|1 320 000|2 600 000|5 040 000|1 400 000|—", (await heads()) + " / " + (await foot()));
+    check("big ticket bonus RU: the block", (await bigText(page, "Zz Ann")) === "Бонус за чек" + BIG_RU + "Zz Ann · Бонус за чекЧекПродажиБонус за чекЧек PF-A2, 10 окт 2031130 000 0002 600 000" && (await bigText(page, "Zz Bee")) === "Бонус за чек" + BIG_RU + "В этом месяце нет чеков свыше $7 000.", await bigText(page, "Zz Ann"));
+    await page.evaluate(() => setLang("en")); await setCurrency(page, "usd");
+    check("big ticket bonus in dollars: the row, the total and the receipt follow the switch, the rule says both", (await rows())[0] === "Zz Ann|13 333|12 500|106.6%|0.70%|93|18|217|328|117|−212" && (await foot()) === "All sellers|17 500||||93|110|217|420|117|—"
+      && (await bigRows(page, "Zz Ann"))[1].join("|") === "Receipt PF-A2, 10 Oct 2031|10 833|217" && (await bigText(page, "Zz Bee")).includes(BIG_EN), (await rows())[0] + " / " + (await foot()) + " / " + JSON.stringify(await bigRows(page, "Zz Ann")));
+    check("big ticket bonus: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // folded on an iPad: ten figures in two lines of five, level though one name takes two lines
+    ({ ctx, page, errors } = await withBig({ width: 820, height: 1180 }));
+    const tops = await page.$$eval('#inc-sellers tr[data-seller="Zz Ann"] td', (ns) => ns.map((n) => { const g = document.createRange(); g.selectNodeContents(n); return Math.round(g.getBoundingClientRect().top); }));
+    check("big ticket bonus on an iPad: two lines of five, the figures of a line level", tops.length === 10 && new Set(tops.slice(0, 5)).size === 1 && new Set(tops.slice(5)).size === 1 && tops[5] > tops[0], tops.join());
+    await ctx.close();
+
+    // a lower threshold and half a percent: three receipts and their sum; in dollars 54, 10 and 7 make 71
+    ({ ctx, page, errors } = await withBig({ width: 1440, height: 900 }, {}, { over_usd: 1000, rate: 0.005 }));
+    const three = (await bigRows(page, "Zz Ann")).map((r) => r.join("|")).join(" / ");
+    check("big ticket bonus: two receipts or more have their sum under them, of the bonus alone", three === "Receipt|Sales|Big ticket bonus / Receipt PF-A2, 10 Oct 2031|130 000 000|650 000 / Receipt PF-A3, 12 Oct 2031|24 000 000|120 000 / Receipt PF-A6, 20 Oct 2031|16 000 000|80 000 / Total||850 000", three);
+    check("big ticket bonus: a rate of half a percent and its threshold in both currencies", (await bigText(page, "Zz Bee")).includes("0.5% of the whole receipt for every receipt above $1 000 (12 000 000 so'm)."), await bigText(page, "Zz Bee"));
+    await page.evaluate(() => setLang("ru"));
+    check("big ticket bonus RU: the rate with a comma", (await bigText(page, "Zz Bee")).includes("0,5% от всей суммы чека за каждый чек свыше $1 000 (12 000 000 сум)."), await bigText(page, "Zz Bee"));
+    await page.evaluate(() => setLang("en")); await setCurrency(page, "usd");
+    check("big ticket bonus in dollars: three receipts that add up, nothing is said about rounding", (await bigRows(page, "Zz Ann")).slice(1).map((r) => r[2]).join("|") === "54|10|7|71" && !(await page.$(".inc-big .rounded")), JSON.stringify(await bigRows(page, "Zz Ann")));
+    await ctx.close();
+    // 101 and 101 beside 201
+    const odd = { month: (d) => { if (d.incentive) { const b = d.incentive.sellers[0].big_ticket; b.tickets = [1, 2].map((i) => ({ ticket_no: "PF-Z" + i, sold_at: "2031-10-0" + i, net: 120600000, amount: 1206000 })); b.amount = 2412000; } return d; } };
+    ({ ctx, page, errors } = await withBig({ width: 1440, height: 900 }, { patch: odd }));
+    check("big ticket bonus: in so'm nothing is said about rounding", !(await page.$(".inc-big .rounded")));
+    await setCurrency(page, "usd");
+    check("big ticket bonus: 101 and 101 beside 201: the line says that sums are rounded", (await bigRows(page, "Zz Ann")).slice(1).map((r) => r[2]).join("|") === "101|101|201" && /^Rounded, so sums can differ by 1\.$/.test(norm(await page.$eval(".inc-big .rounded", (n) => n.textContent).catch(() => ""))), JSON.stringify(await bigRows(page, "Zz Ann")));
+    await ctx.close();
+
+    // the seller corrected by hand: the receipt and its bonus go over to the other person
+    ({ ctx, page, errors } = await withBig({ width: 1440, height: 900 }));
+    mock.marks["10000000-0000-4000-8000-000000000002"] = { basis: null, seller: "Zz Bee", client_id: null, note: "zz" };
+    await page.click("#refresh"); await page.waitForFunction(() => !S.busy && S.doc.incentive.sellers[0].seller === "Zz Bee");
+    check("big ticket bonus: a receipt given to another person by hand takes its bonus along", (await bigRows(page, "Zz Bee")).length === 2 && /No receipt above/.test(await bigText(page, "Zz Ann")) && (await rows())[0].split("|")[7] === "2 600 000", (await rows()).join(" / "));
+    // the tickets of a person outside the split
+    mock.inputs["2031-10"].sellers.splice(1, 1);
+    await page.click("#refresh"); await page.waitForSelector(".inc-outside");
+    const words = norm(await page.textContent(".inc-all"));
+    check("big ticket bonus: earned outside the split, the line names it with the programmes", /Zz Bee is not in this month's target split: 3 700 000 so'm of programmes and big ticket bonus is in the total and cannot be marked as paid here\./.test(words) && (await bigRows(page, "Zz Bee")).length === 2, words);
+    await page.evaluate(() => setLang("ru"));
+    check("big ticket bonus RU: earned outside the split", /Zz Bee: нет в распределении плана за этот месяц\. Сумма программ и бонуса за чек 3 700 000 сум входит в итог, но отметить её как выплаченную здесь нельзя\./.test(norm(await page.textContent(".inc-all"))), norm(await page.textContent(".inc-all")));
+    await ctx.close();
+  });
+  await run("big ticket bonus: who has no block, and who only looks", async () => {
+    // not eligible: the notice says it, no receipt is shown
+    let { ctx, page, errors } = await withBig({ width: 390, height: 844 }, {}, null, (s) => { s[0].eligible = false; });
+    check("big ticket bonus, not eligible: the notice, no receipts, a bonus of nil", norm(await page.textContent('.inc-person[data-seller="Zz Ann"] .inc-not-eligible')) === "Not eligible for programmes this month" && (await bigText(page, "Zz Ann")) === "none" && (await cells(page, '#inc-sellers tr[data-seller="Zz Ann"]'))[0][7] === "0" && (await bigText(page, "Zz Bee")) !== "none", await bigText(page, "Zz Ann"));
+    await ctx.close();
+    // a person who may only look: the same block
+    ({ ctx, page, errors } = await withBig({ width: 390, height: 844 }, { pass: "viewer" }));
+    check("big ticket bonus, viewer: the receipts and the rule, nothing to type", (await bigRows(page, "Zz Ann"))[1].join("|") === "Receipt PF-A2, 10 Oct 2031|130 000 000|2 600 000" && (await bigText(page, "Zz Ann")).includes(BIG_EN) && !(await page.$(".inc-person input")) && (await noHScroll(page)), await bigText(page, "Zz Ann"));
+    check("big ticket bonus, viewer: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // a scheme without programmes: a frame for who has a bonus, none for the other
+    const bare = { month: (d) => { if (d.incentive) { d.incentive.scheme.rules.programmes = []; d.incentive.sellers.forEach((s) => { s.programmes = []; s.programmes_before_cap = s.programmes_total = 0; }); } return d; } };
+    ({ ctx, page, errors } = await withBig({ width: 1024, height: 768 }, { pass: "viewer", patch: bare }));
+    check("big ticket bonus: with no programmes in the scheme, a frame for the person with a bonus alone", (await page.$$eval(".inc-person", (ns) => ns.map((n) => n.dataset.seller + ": " + n.querySelector(".h2").textContent).join())) === "Zz Ann: Zz Ann" && (await bigRows(page, "Zz Ann")).length === 2 && errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // no rule, and a rule that cannot be read, which the service leaves out: the ten columns
+    const broken = { month: (d) => { if (d.incentive) d.incentive.scheme.rules.big_ticket = rule; return d; } };
+    let rule;
+    for (rule of [undefined, null, {}, [], "x", { over_usd: 7000 }, { over_usd: 7000, rate: "x" }, { over_usd: 7000, rate: 0 }, { over_usd: 7000, rate: 2 }, { over_usd: 0, rate: 0.02 }]) {
+      const s = await setup(browser, { width: 1440, height: 900 }, { hash: "#/incentive", patch: broken }), said = JSON.stringify(rule);
+      check("no big ticket bonus (" + said + "): ten columns, no block, the figures of before", (await s.page.$$("#inc-sellers thead th")).length === 10 && !(await s.page.$(".inc-big")) && !/Big ticket/.test(await s.page.textContent("#app")) && (await cells(s.page, "#inc-total"))[0].join("|") === "All sellers|210 000 000||||1 120 000|1 320 000|2 440 000|1 400 000|—" && s.errors.length === 0, s.errors.join(" | "));
+      await s.ctx.close();
+    }
+  });
+
   await run("incentive faults: a person's programmes stay in their frame", async () => {
     // a count typed in says so beside it, where nothing can be typed: the widest line, in Russian
     const back = fuller(), bad = [];
@@ -285,20 +406,31 @@ module.exports = async (run, browser) => {
 
     // what the question says comes out is what the service then works out: over a programme's limit, under and over the person's
     // cap, with a commission beside it, back to the tickets
-    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" }));
-    await page.waitForSelector("#inc-sellers");
-    const sum = (t) => (/\d/.test(t) ? Number(t.replace(/^.*→/, "").replace(/^[^:]*:/, "").replace("−", "-").replace(/[^\d-]/g, "")) : null), told = [];
-    for (const [name, counts, paid] of [["Zz Ann", { focus: "9" }, "2 000 000"], ["Zz Ann", { focus: "0", newc: "0" }, "2 000 000"], ["Zz Bee", { focus: "0", newc: "1" }, "250 000"], ["Zz Bee", { focus: "0", two_piece: "0", recaptured: "0", newc: "4" }, "260 000"], ["Zz Bee", { focus: "", newc: "" }, "3 000 000"]]) {
-      const box = '.inc-person[data-seller="' + name + '"] ', of = () => page.evaluate((n) => { const s = S.doc.incentive.sellers.find((x) => x.seller === n); return { total: s.total, paid: s.paid, prog: s.programmes_total }; }, name), was = await of();
-      for (const [k, v] of Object.entries(counts)) await page.fill(box + '.inc-count[data-key="' + k + '"]', v);
-      await page.fill(box + ".inc-paid", paid);
-      const line = await typed(box); await page.click(box + ".inc-save"); q = await confirmInfo(page); await confirmOk(page);
-      await page.waitForFunction((n) => S.pay && !(S.pay.rows[n] && S.pay.rows[n].busy) && document.querySelector("#toast").textContent === "Saved.", name);
-      const now = await of(), nums = (line.match(/\d[\d ]*(?= so'm)/g) || []).map((x) => Number(x.replace(/ /g, "")));
-      told.push(q.after.length === 2 && sum(q.after[0]) === now.total && sum(q.after[1]) === now.paid - now.total && /→/.test(q.after[0]) === (was.total !== now.total) && nums.join() === [now.prog, now.total].join() ? "" : JSON.stringify([name, counts, q.after, line, was, now]));
+    const sum = (t) => (/\d/.test(t) ? Number(t.replace(/^.*→/, "").replace(/^[^:]*:/, "").replace("−", "-").replace(/[^\d-]/g, "")) : null);
+    for (const big of [false, true]) {
+      ({ ctx, page, errors } = big ? await withBig({ width: 1280, height: 800 }) : await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" }));
+      await page.waitForSelector("#inc-sellers");
+      const told = [];
+      for (const [name, counts, paid] of [["Zz Ann", { focus: "9" }, "2 000 000"], ["Zz Ann", { focus: "0", newc: "0" }, "2 000 000"], ["Zz Bee", { focus: "0", newc: "1" }, "250 000"], ["Zz Bee", { focus: "0", two_piece: "0", recaptured: "0", newc: "4" }, "260 000"], ["Zz Bee", { focus: "", newc: "" }, "3 000 000"]]) {
+        const box = '.inc-person[data-seller="' + name + '"] ', of = () => page.evaluate((n) => { const s = S.doc.incentive.sellers.find((x) => x.seller === n); return { total: s.total, paid: s.paid, prog: s.programmes_total }; }, name), was = await of();
+        for (const [k, v] of Object.entries(counts)) await page.fill(box + '.inc-count[data-key="' + k + '"]', v);
+        await page.fill(box + ".inc-paid", paid);
+        const line = await typed(box); await page.click(box + ".inc-save"); q = await confirmInfo(page); await confirmOk(page);
+        await page.waitForFunction((n) => S.pay && !(S.pay.rows[n] && S.pay.rows[n].busy) && document.querySelector("#toast").textContent === "Saved.", name);
+        const now = await of(), nums = (line.match(/\d[\d ]*(?= so'm)/g) || []).map((x) => Number(x.replace(/ /g, "")));
+        told.push(q.after.length === 2 && sum(q.after[0]) === now.total && sum(q.after[1]) === now.paid - now.total && /→/.test(q.after[0]) === (was.total !== now.total) && nums.join() === [now.prog, now.total].join() ? "" : JSON.stringify([name, counts, q.after, line, was, now]));
+      }
+      check("payout" + (big ? " with the big ticket bonus" : "") + ": the estimate and the difference in the question, and the line on the screen, are what is saved", told.length === 5 && told.every((x) => x === ""), told.filter(Boolean).join(" // "));
+      if (big) check("payout with the big ticket bonus: it is in Ann's estimate beside the counts typed", await page.evaluate(() => { const s = S.doc.incentive.sellers.find((x) => x.seller === "Zz Ann"); return s.big_ticket.amount === 2600000 && s.total === s.commission + s.programmes_total + 2600000; }));
+      await ctx.close();
     }
-    check("payout: the estimate and the difference in the question, and the line on the screen, are what is saved", told.length === 5 && told.every((x) => x === ""), told.filter(Boolean).join(" // "));
-    await ctx.close();
+    // the receipt given to somebody else while a count was being typed: the question says that the bonus is another one by now
+    ({ ctx, page, errors } = await withBig({ width: 1280, height: 800 }));
+    await page.fill(ANN + '.inc-count[data-key="newc"]', "2");
+    mock.marks["10000000-0000-4000-8000-000000000002"] = { basis: "trade", seller: null, client_id: null, note: "zz" };
+    await page.click(ANN + ".inc-save"); q = await confirmInfo(page);
+    check("payout: a bonus that has changed since stands in what comes out", q.after.join(" / ") === "Commission: 1 120 000 so'm → 0 so'm / Big ticket bonus: 2 600 000 so'm → 0 so'm / Incentive estimate: 3 940 000 so'm → 440 000 so'm / Paid minus the estimate: +960 000 so'm", JSON.stringify(q.after));
+    await confirmCancel(page); await ctx.close();
 
     // not eligible this month: the counts stay on show, greyed, the amount is nil; Paid can still be typed
     ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" }));

@@ -617,4 +617,30 @@ module.exports = async (run, browser) => {
       await ctx.close();
     }
   });
+
+  // the big ticket bonus: the stand-in's scheme has none until mock.setBig()
+  await run("inputs: the big ticket bonus", async () => {
+    const PLAN = "The big ticket bonus is not in this estimate: it depends on the receipts.", text = (page, sel) => page.$eval(sel, (n) => n.textContent.replace(/\s+/g, " ").trim()).catch(() => "none");
+    for (const pass of ["demo", "viewer"]) {
+      mock.reset(); mock.setBig();
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs/2031-10", keepMock: true, pass, wait: (p) => p.waitForSelector("#in-programmes") });
+      check("big ticket bonus (" + pass + "): a frame with the rule, read-only", (await text(page, "#in-big")) === "Big ticket bonus2% of the whole receipt for every receipt above $7 000 (84 000 000 so'm). On top of commission and outside the programme cap." && (await page.$$("#in-big :is(input, button, select, a)")).length === 0 && await page.$eval("#in-big", (n) => n.classList.contains("frame")), await text(page, "#in-big"));
+      check("big ticket bonus (" + pass + "): the cost at plan says that it is not in it", (await text(page, "#in-cost-big")) === PLAN && await page.evaluate(() => document.querySelector("#in-cost").getBoundingClientRect().bottom <= document.querySelector("#in-cost-big").getBoundingClientRect().top && document.querySelector("#in-preview").contains(document.querySelector("#in-cost-big"))), await text(page, "#in-cost-big"));
+      if (pass === "demo") {                       // the preview is drawn again while a share is typed
+        await page.fill("#in-split .in-p-share", "70");
+        check("big ticket bonus: the line stays while the split is typed", (await text(page, "#in-cost-big")) === PLAN);
+        await page.fill("#in-split .in-p-share", "75");
+      }
+      await page.evaluate(() => setLang("ru"));
+      check("big ticket bonus RU (" + pass + ")", (await text(page, "#in-big")) === "Бонус за чек2% от всей суммы чека за каждый чек свыше $7 000 (84 000 000 сум). Сверх комиссии и вне лимита программ." && (await text(page, "#in-cost-big")) === "Бонус за чек в эту оценку не входит: он зависит от чеков.", (await text(page, "#in-big")) + " / " + (await text(page, "#in-cost-big")));
+      const bad = [];
+      for (const lang of ["ru", "en"]) for (const w of [360, 390, 768, 1024, 1280, 1850]) { await page.evaluate((l) => setLang(l), lang); await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(30);
+        if (!(await noHScroll(page)) || await page.evaluate(() => { const f = document.querySelector("#in-big").getBoundingClientRect(); return [...document.querySelectorAll("#in-big *")].some((n) => { const r = n.getBoundingClientRect(); return r.left < f.left || r.right > f.right; }); })) bad.push(lang + " " + w); }
+      check("big ticket bonus (" + pass + "): inside its frame from 360 to 1850 px, no script errors", bad.length === 0 && errors.length === 0, bad.concat(errors).join(", "));
+      await ctx.close();
+    }
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs/2031-10", wait: (p) => p.waitForSelector("#in-programmes") });
+    check("no big ticket bonus in the scheme: no frame, no line, no word of it", !(await page.$("#in-big")) && !(await page.$("#in-cost-big")) && !/Big ticket/i.test(await page.textContent("#app")));
+    await ctx.close();
+  });
 };
