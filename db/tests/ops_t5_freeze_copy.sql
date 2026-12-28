@@ -67,6 +67,9 @@
 -- and the step of the Catalogue assistant after it (20270125_ast_01_assistant), undone before that one
 \set ast_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/ast_01_assistant_rollback.sql`
 \set ast_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270125_ast_01_assistant.sql db/migrations/archive/20270125_ast_01_assistant.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and the assistant's own right (20270126_ast_02_right), undone before that one
+\set ask_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/ast_02_right_rollback.sql`
+\set ask_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270126_ast_02_right.sql db/migrations/archive/20270126_ast_02_right.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -579,6 +582,8 @@ begin
 end $$;
 
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:ask_rollback
+;
 :ast_rollback
 ;
 :big_rollback
@@ -684,6 +689,8 @@ set local check_function_bodies = off;
 :big_body
 ;
 :ast_body
+;
+:ask_body
 ;
 set local check_function_bodies = on;
 do $$

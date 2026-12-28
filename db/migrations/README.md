@@ -1,7 +1,8 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. All of them are live today. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
+and the ones gone live since the baseline was last refreshed. One waits for its go-live today:
+`20270126_ast_02_right.sql` (the Catalogue assistant's own right, the last section). A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
 refreshed, and only then moves to `archive/`: `20270122_cat_reserve_01_client.sql`, `20270123_cat_photo_01_shared_file.sql`
 and `20270124_perf_big_01_ticket.sql` ("Performance: the big ticket bonus", live since 28 Dec 2026; its scheme's rule is
 a data row put in after the merge) and `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
@@ -742,6 +743,7 @@ answer. This step is what the service stands on; nothing that exists changes, an
   `ast_begin` locks the settings row, so two quick questions cannot both pass the limit. The month's budget counts a question that
   `ast_finish` has not finished yet as 0.10 USD (`ast_log.spent`), then as what it cost.
 - **The right**, for the trial: an active person who sees and manages the Catalogue (`can_view_catalogue` and `can_manage_catalogue`).
+  The next section gives the assistant a right of its own.
 - **A question run** (`ast_begin` with `p_run_model`) does not ask the switch, the right or the daily limit; the month's money it does.
 
 Switch on and off, at once: `update public.ast_settings set enabled = true;` (or `false`).
@@ -749,3 +751,19 @@ Switch on and off, at once: `update public.ast_settings set enabled = true;` (or
 Order: this migration, the drift check and its record, the merge (the pages show no button), then the service `assistant-api`.
 Undo: `enabled = false` hides it; `db/rollback/ast_01_assistant_rollback.sql` removes it, with the log and the notes. Test:
 `db/tests/ast_t1_assistant.sql`; `ops_t5_freeze_copy.sql` undoes this step first and applies it again.
+
+## Catalogue: the assistant's own right
+
+`20270126_ast_02_right.sql` (asked by Alex, 28 Dec 2026). **Waits for go-live.** The assistant can be given to people who do
+not edit the Catalogue.
+
+- **A right of its own**, `board_users.can_ask_assistant` ("Ask the assistant" in Access, in the Catalogue's group).
+- **Who may ask**: an active person with "See the Catalogue" and this right (`ast_status`, `ast_begin`). "Manage the
+  Catalogue" no longer opens the assistant by itself.
+- **Whoever had it keeps it**: the run that makes the column gives the right to everyone who sees and manages the Catalogue.
+  A later run gives nothing, so a right taken away stays away.
+
+No service changes and no deploy: the services ask the database. Order:
+this migration, the drift check and its record, then the merge (the Access page has the right's words; until then it does
+not show the new right). Undo: `db/rollback/ast_02_right_rollback.sql` (the old rule comes back; put the Access page of before back too). Test:
+`db/tests/ast_t2_right.sql`.

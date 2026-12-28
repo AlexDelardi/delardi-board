@@ -25,10 +25,10 @@ declare
   c constant uuid := '00000000-0000-4000-8000-000000000001';
   j jsonb; n int; v_id bigint; v_other bigint; t text;
 begin
-  insert into board_users(name, signin_hash, active, can_view_catalogue, can_manage_catalogue) values
-    ('Zz Asker', 'zz-hash-ast-1', true, true, true), ('Zz Second', 'zz-hash-ast-2', true, true, true),
-    ('Zz Viewer', 'zz-hash-ast-3', true, true, false), ('Zz Blind', 'zz-hash-ast-4', true, false, true),
-    ('Zz Gone', 'zz-hash-ast-5', false, true, true);
+  insert into board_users(name, signin_hash, active, can_view_catalogue, can_manage_catalogue, can_ask_assistant) values
+    ('Zz Asker', 'zz-hash-ast-1', true, true, true, true), ('Zz Second', 'zz-hash-ast-2', true, true, false, true),
+    ('Zz Viewer', 'zz-hash-ast-3', true, true, true, false), ('Zz Blind', 'zz-hash-ast-4', true, false, true, true),
+    ('Zz Gone', 'zz-hash-ast-5', false, true, true, true);
 
   -- ---- closed to the outside, the service's own
   foreach t in array array['ast_status(text)', 'ast_begin(text,uuid,text,text,text)', 'ast_finish(bigint,jsonb)', 'ast_feedback(bigint,text,boolean,text)'] loop
@@ -44,7 +44,7 @@ begin
   assert pg_temp.zz_ask('Zz Asker') = '{"ok":false,"reason":"off"}', 'off: ' || pg_temp.zz_ask('Zz Asker')::text;
   assert (select count(*) from ast_log) = 0, 'a refused question is not logged';
 
-  -- ---- the right: both rights and an active person
+  -- ---- the right: "See the Catalogue", the assistant's own and an active person
   update ast_settings set enabled = true;
   foreach t in array array['Zz Viewer', 'Zz Blind', 'Zz Gone', 'Zz Nobody'] loop
     assert pg_temp.zz_ask(t) = '{"ok":false,"reason":"right"}' and ast_status(t) = '{"on":false,"left":0}', 'no right: ' || t;
