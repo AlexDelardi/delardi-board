@@ -32,36 +32,58 @@ const CHK_LOCAL = new RegExp("(?:(?<![\\p{L}\\d]|\\p{L}-(?:\\d{1,6}-)?)|(?<=(?:�
 // A messenger's names: a link to a person or a chat, a handle ("ring @18K" is none).
 const CHK_LINK = /(?<![\p{L}\d._-])(?:(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.(?:me|dog))\/|tg:\/\/)[^\s,;)\]<>"»]*[\p{L}\d_=/-]/giu;
 const CHK_HANDLE = /(?<![\p{L}\d._%+@-])@(?=[\w.]{4})[A-Za-z_]\w*(?:\.\w+)*/gu;
-// The header of a message copied from Telegram: "Name, [28.12.2026 14:05]". The field of the page has no lines, so it may stand
-// behind the text of the message before: then the name is what follows the end of a sentence, or the last words with a capital.
-const CHK_HEADER = /,[^\S\n]?\[\d{1,2}[./]\d{1,2}[./](?:\d{4}|\d\d),?\s\d{1,2}:\d\d(?::\d\d)?(?:\s?[AP]M)?\]/giu;
-const CHK_NAME = 80, CHK_NAME_WORDS = 4;
+// The header of a copied message: "Name, [28.12.2026 14:05]", "[28.12.2026 14:05] Name:", "[14:05, 28.12.2026] Name:". The field of the
+// page has no lines, so the header may stand right behind the words of the message before, and those are the client's wish. So only a
+// name and a surname go: at most two words with a capital letter that touch the header, or the one word there when it has none.
+// Both are in one script and hold no digit, so a brand in Latin letters or a reference before a Russian name stays. What cannot be told
+// from a surname is lost: a brand (or a "Ring") right before a single name in the same script loses that one word.
+const CHK_DAY = "(?:\\d{1,2}[./]\\d{1,2}[./](?:\\d{4}|\\d\\d)|\\d{1,2}\\s\\p{L}{3,9}\\.?\\s\\d{4}(?:\\sг\\.?)?)", CHK_CLOCK = "\\d{1,2}:\\d\\d(?::\\d\\d)?(?:\\s?[AP]M)?";
+const CHK_HEADER = new RegExp(`(,[^\\S\\n]?)?\\[(?:${CHK_DAY},?\\s(?:(?:at|в)\\s)?${CHK_CLOCK}|${CHK_CLOCK},?\\s${CHK_DAY})\\]`, "giu");
+const CHK_NAME = 80;
+const chkIsName = (w: string) => w.includes("[hidden]") || (/^[^\p{L}\d]*\p{Lu}/u.test(w) && !/\d/.test(w));
+const chkIsWord = (w: string) => /[\p{L}\d]/u.test(w); // an emoji or a "~" beside a name is none
+const chkEnds = (w: string) => /[!?…;:,)]$|[\p{L}\d]{3}\.$/u.test(w); // the end of a sentence
+const chkScript = (a: string, b: string) => [a, b].some((w) => w.includes("[hidden]")) || /\p{Script=Cyrillic}/u.test(a) === /\p{Script=Cyrillic}/u.test(b);
+// How much of a text's end is the name before a header, and how much of its start the name after one (0: it is no header).
+function chkNameBefore(near: string): number {
+  const words = [...near.slice(near.lastIndexOf("\n") + 1).matchAll(/\S+/gu)].map((m) => ({ w: m[0], left: near.length - (near.lastIndexOf("\n") + 1) - m.index }));
+  if (!words.length) return 0;
+  let i = words.length - 1;
+  while (i > 0 && !chkIsWord(words[i].w)) i--;
+  if (i > 0 && chkIsName(words[i].w) && chkIsName(words[i - 1].w) && !chkEnds(words[i - 1].w) && chkScript(words[i - 1].w, words[i].w)) i--;
+  return words[i].left;
+}
+function chkNameAfter(near: string): number {
+  const said = near.match(/^[^\S\n]?([^\n:]+):(?=\s|$)/u);
+  if (!said) return 0;
+  const words = [...said[0].slice(0, -1).matchAll(/\S+/gu)].filter((m) => chkIsWord(m[0]));
+  if (!words.length || words.some((m) => chkEnds(m[0])) || (words.length > 1 && !words.every((m) => chkIsName(m[0])))) return 0;
+  return words.length > 2 ? words[1].index + words[1][0].length : said[0].length;
+}
 function chkHeaders(s: string): string {
   let out = "", at = 0;
   for (const m of s.matchAll(CHK_HEADER)) {
-    const near = s.slice(Math.max(at, m.index - CHK_NAME), m.index);
-    const cut = [...near.matchAll(/[\n!?…;:,)]|(?<=[\p{L}\d]{3})\.(?=\s)|(?<!\[hidden)\]/gu)].at(-1);
-    const words = [...near.slice(cut ? cut.index + 1 : 0).matchAll(/\S+/gu)];
-    let name = words;
-    if (words.length > CHK_NAME_WORDS) {
-      const other = words.findLastIndex((w) => /^\p{Ll}|^\d/u.test(w[0]));
-      name = words.slice(Math.max(other + 1, words.length - CHK_NAME_WORDS));
-      if (!name.length) name = words.slice(-1);
+    let from = m.index, to = from + m[0].length;
+    if (m[1]) from -= chkNameBefore(s.slice(Math.max(at, from - CHK_NAME), from));
+    else {
+      const name = chkNameAfter(s.slice(to, to + CHK_NAME));
+      if (!name) continue;
+      to += name;
     }
-    const from = name.length ? m.index - near.length + (cut ? cut.index + 1 : 0) + name[0].index : m.index;
     out += s.slice(at, from) + "[hidden]";
-    at = m.index + m[0].length;
+    at = to;
   }
   return out + s.slice(at);
 }
 
 export function maskPersonal(s: string): string {
-  return chkHeaders(s.replace(CHK_EMAIL, "[hidden]").replace(CHK_LINK, "[hidden]").replace(CHK_HANDLE, "[hidden]")).replace(CHK_CLIENT, "[hidden]").replace(CHK_INTL, "[hidden]").replace(CHK_LOCAL, (run, at: number, all: string) => {
+  // the headers last: a phone may stand in the place of a name, and must be read whole
+  return chkHeaders(s.replace(CHK_EMAIL, "[hidden]").replace(CHK_LINK, "[hidden]").replace(CHK_HANDLE, "[hidden]").replace(CHK_CLIENT, "[hidden]").replace(CHK_INTL, "[hidden]").replace(CHK_LOCAL, (run, at: number, all: string) => {
     // a long last group may be a price: it ends in 000, or money stands beside it
     const end = at + run.length, price = /\d{3}$/.test(run)
       && (run.endsWith("000") || CHK_AFTER.test(all.slice(end, end + CHK_NEAR)) || CHK_BEFORE.test(all.slice(Math.max(0, at - CHK_NEAR), at)));
     return price ? run : "[hidden]";
-  });
+  }));
 }
 
 // ---- reading figures ----
@@ -252,34 +274,63 @@ function chkMayBeSize(text: string, f: ChkFig): boolean {
 const CHK_RING = "(?<!\\p{L})(?:кол(?:ьц|ец|еч)\\p{L}*|обручал\\p{L}*|перст(?:ен|н)\\p{L}*|uzuk\\p{L}*|узук\\p{L}*|rings?(?!\\p{L}))";
 const CHK_KINDS = new RegExp(`(${CHK_RING})|(?<!\\p{L})(?:браслет\\p{L}*|bracelets?|bila[gk]uzu[kg]\\p{L}*|била[гк]узу[кг]\\p{L}*|цеп(?:ь|и|оч)\\p{L}*|chains?|zanjir\\p{L}*|занжир\\p{L}*|колье|ожерел\\p{L}*|necklaces?|кулон\\p{L}*|подвес\\p{L}*|pendants?|сер(?:ьг|[её][гж])\\p{L}*|earrings?|sirg\\p{L}*|часы|watch(?:es)?|ремеш\\p{L}*|straps?)`, "giu");
 
-// The ring sizes of a question that the table has, each with its European size. A number is one when a size word stands beside it,
-// or when the question speaks of a ring and nothing says that the number is something else.
-export function convertedSizes(question: string, table: Record<string, number>): ChkPair[] {
-  const text = chkHalves(chkPlain(question)), kinds = [...text.matchAll(CHK_KINDS)].map((m) => ({ at: m.index, ring: !!m[1] }));
-  const isRingSize = (f: ChkFig) => {
-    const [before, after] = chkAround(text, f), last = kinds.findLast((k) => k.at < f.from);
-    if (f.mult !== 1 || f.money || CHK_PART.test(before)) return false;
-    const led = CHK_LED_LIST.test(before) && chkMayBeSize(text, f);
-    if (led || CHK_SIZE_AFTER.test(after)) {
-      // the kind is the one of the same part of the sentence, else a ring wherever it is named
-      const part = [...text.slice(0, f.from).matchAll(/[;!?\n]|[.,](?!\d)/g)].at(-1)?.index ?? -1, here = kinds.filter((k) => k.at > part && k.at < f.from);
-      return !(here.length ? here : kinds).length || (here.length ? here : kinds).some((k) => k.ring);
-    }
-    return !!(last ?? kinds[0])?.ring && chkMayBeSize(text, f) && !CHK_AGE.test(before);
-  };
-  return chkFigures(text).filter((f) => Object.hasOwn(table, String(f.vals[0])) && isRingSize(f)).map((f) => [f.vals[0], table[String(f.vals[0])]]);
+// Kinds that CHK_KINDS leaves out, as its words decide for the numbers beside them ("кольцо к 18 часам, 17").
+const CHK_OTHER = /(?<!\p{L})(?:запон\p{L}*|cuff ?links?|брош\p{L}*|brooch\p{L}*|(?<!\d\s?)час(?:ов|ам|ами|ах))(?!\p{L})/iu;
+
+type ChkKind = { at: number; ring: boolean };
+const chkKinds = (text: string): ChkKind[] => [...text.matchAll(CHK_KINDS)].map((m) => ({ at: m.index, ring: !!m[1] }));
+// A number is a ring size when a size word stands beside it, or when the question speaks of a ring (or names no kind of piece, and
+// the talk is about a ring) and nothing says that the number is something else.
+function chkIsRingSize(text: string, kinds: ChkKind[], f: ChkFig, ring: boolean): boolean {
+  const [before, after] = chkAround(text, f), last = kinds.findLast((k) => k.at < f.from) ?? kinds[0];
+  if (f.mult !== 1 || f.money || CHK_PART.test(before)) return false;
+  const led = CHK_LED_LIST.test(before) && chkMayBeSize(text, f);
+  if (led || CHK_SIZE_AFTER.test(after)) {
+    // the kind is the one of the same part of the sentence, else a ring wherever it is named
+    const part = [...text.slice(0, f.from).matchAll(/[;!?\n]|[.,](?!\d)/g)].at(-1)?.index ?? -1, here = kinds.filter((k) => k.at > part && k.at < f.from);
+    return !(here.length ? here : kinds).length || (here.length ? here : kinds).some((k) => k.ring);
+  }
+  return (last ? last.ring : ring && !CHK_OTHER.test(text)) && chkMayBeSize(text, f) && !CHK_AGE.test(before);
 }
 
-// A text without its conversions of a ring size: where it holds both sizes of a pair, both are taken out (";" for each sign, so
-// positions hold). A 57 that is a weight, a count or a price stays, and so does one without its Russian size.
+// The ring sizes of a question that the table has, each with its European size. ring: the talk is about a ring already (the piece on
+// screen is one, or an earlier question named one), so "А в 17 есть?" asks for a size.
+export function convertedSizes(question: string, table: Record<string, number>, ring = false): ChkPair[] {
+  const text = chkHalves(chkPlain(question)), kinds = chkKinds(text);
+  return chkFigures(text).filter((f) => Object.hasOwn(table, String(f.vals[0])) && chkIsRingSize(text, kinds, f, ring)).map((f) => [f.vals[0], table[String(f.vals[0])]]);
+}
+
+// The question names a ring, or a ring's size (Russian or European) with no other kind of piece.
+export function namesRing(question: string): boolean {
+  const text = chkHalves(chkPlain(question)), kinds = chkKinds(text), size = (v: number) => (v >= 14 && v < 23) || (v >= 44 && v <= 75);
+  return kinds.some((k) => k.ring) || (!CHK_OTHER.test(text) && chkFigures(text).some((f) => size(f.vals[0]) && !CHK_MM.test(chkAround(text, f)[1]) && chkIsRingSize(text, kinds, f, false)));
+}
+
+// A text without its conversions of a ring size (";" for each sign, so positions hold). In a line that holds both sizes of a pair, the
+// two that stand nearest to each other are the conversion, when they are near and in one sentence. Once it is there, the Russian size
+// goes everywhere, and the European one where it is said to be a size ("in 57", "размер 57"). Any other 57 stays: it may be a weight or a count.
+const CHK_CONVERSION = 40;
+const CHK_BREAK = /[!?\n]|(?<=\p{L}{3}|\d)\.(?=\s)/u;
+const CHK_IN = /(?<![\p{L}\d-])(?:in|sizes?|в|размер\p{L}*)[\s:№]{1,3}$/iu;
 export function withoutSizes(text: string, pairs: ChkPair[]): string {
   let body = chkPlain(text);
   if (!pairs.length) return body;
   const read = chkHalves(body), may = chkFigures(read).filter((f) => chkMayBeSize(read, f));
   const european = (f: ChkFig) => { const [before, after] = chkAround(read, f); return !CHK_LONE.test(after) && !CHK_MM.test(after) && !CHK_TOLD.test(before); };
   for (const [ru, eu] of pairs) {
-    const own = may.filter((f) => f.vals[0] === ru), its = may.filter((f) => f.vals[0] === eu && european(f));
-    if (own.length && its.length) for (const f of [...own, ...its]) body = body.slice(0, f.from) + ";".repeat(f.to - f.from) + body.slice(f.to);
+    const both = may.filter((f) => f.vals[0] === ru || (f.vals[0] === eu && european(f)));
+    const nearest = new Map<number, { f: ChkFig; gap: number }>(); // by the line: the answer and the client's text may each hold one
+    let line = 0, seen = 0;
+    for (let i = 1; i < both.length; i++) {
+      const [a, b] = [both[i - 1], both[i]], between = read.slice(a.to, b.from);
+      line += read.slice(seen, b.from).split("\n").length - 1;
+      seen = b.from;
+      if (a.vals[0] === b.vals[0] || between.length > CHK_CONVERSION || CHK_BREAK.test(between)) continue;
+      if (between.length < (nearest.get(line)?.gap ?? Infinity)) nearest.set(line, { f: a.vals[0] === eu ? a : b, gap: between.length });
+    }
+    if (!nearest.size) continue;
+    const told = new Set([...nearest.values()].map((x) => x.f));
+    for (const f of both) if (f.vals[0] === ru || told.has(f) || CHK_IN.test(chkAround(read, f)[0])) body = body.slice(0, f.from) + ";".repeat(f.to - f.from) + body.slice(f.to);
   }
   return body;
 }

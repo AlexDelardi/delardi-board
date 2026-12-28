@@ -205,6 +205,20 @@ async function lkDoubts(db: LkDb, rows: LkRow[], models: Map<string, LkRow>, f: 
   return Object.fromEntries(found.filter((x) => x.doubtful.length).map((x) => [x.id, x.doubtful.map((a) => a.key as string)]));
 }
 
+// The sizes, as they are recorded, through which a condition of sizes found each design: "52-54" for 53. From the rows the filter itself
+// searches, by its own availability and price. A piece that is held has the origin "label" there and is not asked for.
+async function lkMatchedSizes(db: LkDb, rows: LkRow[], f: LkRow): Promise<Record<string, string[]>> {
+  const keys = f.sizes as string[], of = (x: LkRow) => (x.matched_variant_ids ?? []) as string[], variants = lkUnique(rows.flatMap(of));
+  if (!keys.length || !variants.length) return {};
+  const there = await db.select(`cat_filter_candidates_v2?variant_id=in.${lkIn(variants)}&size_key=in.${lkIn(keys)}&origin=in.${lkIn(["boutique", "transit", "historical"])}&select=variant_id,size_key,size_meta,price,availability:c->availability`);
+  const min = lkNum(f.price_min_uzs), max = lkNum(f.price_max_uzs);
+  const fits = there.filter((p) => {
+    const price = lkNum(p.price);
+    return p.size_meta && ((p.availability ?? []) as unknown[]).includes(f.availability) && (min === undefined || (price !== undefined && price >= min)) && (max === undefined || (price !== undefined && price <= max));
+  });
+  return Object.fromEntries(rows.map((x) => [x.model_id as string, lkUnique(fits.filter((p) => of(x).includes(p.variant_id as string)).map((p) => lkSizeLabel(p.size_meta as LkRow))).sort((a, b) => parseFloat(a) - parseFloat(b) || (a < b ? -1 : 1))]));
+}
+
 async function lkFindPieces(db: LkDb, seen: LkSeen, input: LkRow): Promise<LkRow> {
   const list = (k: string) => (Array.isArray(input[k]) ? lkUnique((input[k] as unknown[]).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim())) : []);
   const askedBrands = list("brands"), askedSizes = list("sizes"), types = list("types");
@@ -244,13 +258,13 @@ async function lkFindPieces(db: LkDb, seen: LkSeen, input: LkRow): Promise<LkRow
   const found = (r?.rows ?? []).slice(0, LK_ROWS), total = Number(r?.total) || 0;
   const models = await lkModels(db, found.map((x) => x.model_id as string));
   const rows = found.filter((x) => models.has(x.model_id as string));
-  const doubts = await lkDoubts(db, rows, models, request.filters);
+  const [doubts, matched] = await Promise.all([lkDoubts(db, rows, models, request.filters), lkMatchedSizes(db, rows, request.filters)]);
   // price and availability are the filter's: of the pieces that match (a size may be on its way while others are here), in all the
   // versions of the design together, while the row names one of them
   const designs = rows.map((x) => {
     const id = x.model_id as string, m = models.get(id) as LkRow, at = (x.eligible_availability ?? {}) as LkRow;
     lkNamed(seen, m);
-    return { ...lkDesign(m, { min: x.price_min_uzs, max: x.price_max_uzs }, lkAvailability({ in_stock: at.boutique, qty_transit: at.transit === true ? 1 : 0, to_order: at.order })), match_not_confirmed: doubts[id] && lkUnique(doubts[id]) };
+    return { ...lkDesign(m, { min: x.price_min_uzs, max: x.price_max_uzs }, lkAvailability({ in_stock: at.boutique, qty_transit: at.transit === true ? 1 : 0, to_order: at.order })), matched_sizes: matched[id]?.length ? matched[id] : undefined, match_not_confirmed: doubts[id] && lkUnique(doubts[id]) };
   });
   const ids = rows.map((x) => x.model_id as string);
   ids.forEach((id) => seen.found.add(id));

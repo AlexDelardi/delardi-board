@@ -23,7 +23,7 @@ const load = (files, names, globals = {}) => {
 
 // ===== pure functions: assistant-check.ts =====
 function pureChecks() {
-  const c = load(["assistant-check.ts"], ["maskPersonal", "figuresIn", "foreignFigures", "foreignPrices", "convertedSizes"]);
+  const c = load(["assistant-check.ts"], ["maskPersonal", "figuresIn", "foreignFigures", "foreignPrices", "convertedSizes", "namesRing"]);
   // arrays come from another vm context: JSON compares them by content
   const mask = (s, want) => eq(c.maskPersonal(s), want, "mask: " + s);
   const same = (s) => mask(s, s);
@@ -50,11 +50,34 @@ function pureChecks() {
   mask("zz@example.com @zz_name", "[hidden] [hidden]");
   for (const keep of ["2 @ 500", "@ 18:00", "@", "ring @18K", "zz@localhost", "at.me/zz", "[28.12.2026 14:05]", "Zz ring [52, 54]"]) same(keep);
   mask("Zz Name, [28.12.2026 14:05]\nЕсть кольцо 18?", "[hidden]\nЕсть кольцо 18?");
-  mask("Zz Name, [28.12.2026 14:05] Есть кольцо 18? Zz Other Name, [28.12.2026 14:06] И в белом золоте?", "[hidden] Есть кольцо 18? [hidden] И в белом золоте?");
+  mask("Zz Name, [28.12.2026 14:05] Есть кольцо 18? Zz Other Name, [28.12.2026 14:06] И в белом золоте?", "[hidden] Есть кольцо 18? Zz [hidden] И в белом золоте?");
   mask("Здравствуйте, есть ли у вас кольцо 18 Zz Name, [28.12.2026 14:05] Спасибо", "Здравствуйте, есть ли у вас кольцо 18 [hidden] Спасибо");
-  mask("Хочу кольцо. zz name, [28.12.2026 14:05:10]Да", "Хочу кольцо. [hidden]Да");
+  mask("Хочу кольцо. zz name, [28.12.2026 14:05:10]Да", "Хочу кольцо. zz [hidden]Да");
   mask("Zz N., [12/28/2026 2:05 PM] ok", "[hidden] ok");
   mask("Zz @zz_name, [28.12.2026 14:05] ok", "[hidden] ok");
+  // only a name goes: at most two words with a capital before the comma, and the wish that runs into them stays
+  const AT = "[28.12.2026 14:05]";
+  mask(`Кольцо 17 размер Анна, ${AT} спасибо`, "Кольцо 17 размер [hidden] спасибо");
+  mask(`в белом золоте Анна, ${AT} есть?`, "в белом золоте [hidden] есть?");
+  mask(`Анна, ${AT} Кольцо 17 размер Анна, ${AT} до 20 млн`, "[hidden] Кольцо 17 размер [hidden] до 20 млн");
+  mask(`Есть кольцо Zzbrand Анна, ${AT}`, "Есть кольцо Zzbrand [hidden]");
+  mask(`Есть кольцо Zzbrand Анна Зетова, ${AT} да`, "Есть кольцо Zzbrand [hidden] да");
+  mask(`Нужно AM-R-1042 Анна, ${AT} да`, "Нужно AM-R-1042 [hidden] да");
+  mask(`Есть Зубренд? Анна, ${AT} да`, "Есть Зубренд? [hidden] да");
+  mask(`Есть Зубренд\nАнна, ${AT} да`, "Есть Зубренд\n[hidden] да");
+  mask(`кольцо 17 анна, ${AT} да`, "кольцо 17 [hidden] да");
+  mask(`кольцо 17 Анна \u{1F338}, ${AT} да`, "кольцо 17 [hidden] да");
+  mask("кольцо 17 Анна, [28 Dec 2026 at 14:05] да", "кольцо 17 [hidden] да");
+  mask("кольцо 17 Анна, [28 дек. 2026 г. в 14:05] да", "кольцо 17 [hidden] да");
+  for (const stamp of [AT, "[14:05, 28.12.2026]", "[28.12.2026, 14:05:10]", "[2:05 PM, 12/28/2026]"]) {
+    mask(`${stamp} Анна: Кольцо 17 размер`, "[hidden] Кольцо 17 размер");
+    mask(`Кольцо 17 размер ${stamp} Анна Зетова: до 20 млн`, "Кольцо 17 размер [hidden] до 20 млн");
+    mask(`${stamp} анна: есть?`, "[hidden] есть?");
+    mask(`${stamp} +998 90 123 45 67: есть?`, "[hidden] есть?");
+    same(`${stamp} Кольцо 17 размер: есть?`);
+    same(`${stamp} Есть? Размер: 18`);
+  }
+  mask(`Анна, ${AT} Размер: 18`, "[hidden] Размер: 18");
   check("mask: a phone as the name", !/\d/.test(c.maskPersonal("+998 90 123 45 67, [28.12.2026 14:05]")), c.maskPersonal("+998 90 123 45 67, [28.12.2026 14:05]"));
 
   // a phone beside other figures
@@ -185,11 +208,25 @@ function pureChecks() {
   // a bracelet's 18 is its length in centimetres, also where it is called a size; and bilaguzuk is a bracelet, not an uzuk
   for (const q of ["браслет 18 размер", "браслет, размер 18", "18 размер браслет", "bilaguzuk 18", "bilaguzuk 18 razmer", "кольцо и браслет 18", "цепочка размер 18"]) sizes(q, []);
 
+  // a question that follows on names no ring: a lone number is a size only when the talk is about one
+  const about = (q, want) => { sizes(q, []); eq(c.convertedSizes(q, TABLE, true).map((x) => x[0]), want, "about a ring: " + q); };
+  about("А в 17,5 есть?", [17.5]);
+  about("Есть 18?", [18]);
+  about("Do you have it in 17?", [17]);
+  about("Помолвочное 17 есть?", [17]);
+  for (const q of [...NOT_SIZES, "браслет 18 есть?", "А цепочка 18?", "запонки 18", "А часов 18 нет?", "18 колец", "55"]) about(q, []);
+  for (const q of ["Есть кольца?", "size 57", "18 размер", "uzuk bormi"]) check("names a ring: " + q, c.namesRing(q) === true);
+  for (const q of ["Есть 18?", "браслет 18 размер", "часы, размер 42", "размер 40 мм", "Zz?", "до 50 млн"]) check("names no ring: " + q, c.namesRing(q) === false);
+
   // --- and in an answer: the European size only with the Russian one, and never as a weight, a count or a price
   const conv = (text, q, want = []) => eq(c.foreignFigures(text, [q], pairs(q)), want, "conversion: " + text + " | " + q);
   for (const text of ["18 is about 57 here: Zz.", "18 — это примерно 57, есть Zz.", "18 is about **57** here.", "Zz 18 (57).", "В размере 57 (18) кольца есть.", "18 — это 57 размер.", "18 is about 57 here, and there is nothing in 57.", "18 mm is about 57", "18 may be about 57 here", '"18" is "57"', "57 (18) есть"]) conv(text, "размер 18");
   for (const text of ["It weighs 57 g", "57 designs were found", "57 carat", "57", "In size 57 there is Zz."]) conv(text, "размер 18", ["57"]);
   for (const text of ["It weighs 57 g", "57 designs were found", "57 gold rings", "57 carat", "57 карат", "57 г", "57 mm", "57 см", "57 колец", "57 таких колец", "57 шт", "57 USD", "57%", "57 лет", "Вес 57", "Total: 57"]) conv("18 is wanted. " + text, "размер 18", ["57"]);
+  // after the conversion a 57 passes only where it is said to be a size
+  for (const text of ["18 is about 57 here. Zz has 57 baguette diamonds", "18 — это примерно 57. Zz, камней: 57", "18 is wanted. Zz has 57 baguette diamonds", "18 is wanted, and of all that there is in the boutique today 57", "18 is about 57 here. Zz 57."]) conv(text, "размер 18", ["57"]);
+  for (const text of ["18 is about 57 here. Zz is there in 57, Yy in size 57.", "18 — это примерно 57. В 57 ничего нет.", "18 — это примерно 57: Zz в размере 57, размер 57.", "18 is about 57 here.\nZz 18 (57)."]) conv(text, "размер 18");
+  conv("17, 17.5 и 18 — это примерно 53, 55 и 57.", "размеры 17, 17.5, 18");
   conv("18K gold, 57 here.", "размер 18, золото 18К", ["57"]);
   conv("18 is about 60 here.", "размер 18", ["60"]);
   conv("18.5 is about 58 here.", "18 с половиной размер");
@@ -245,7 +282,7 @@ function pureChecks() {
     "size 8 333444-5555", "size 50 3150000", "2050000.00", "4600000000017", "750 52 54 56", "AM-R-90-123-45-67", "18 750 52 54"]) same(keep);
 
   // --- no pattern is slow on a long text
-  for (const part of ["1", "1 ", "1,", "111,", "111 ", "1/2 ", "a", "a.", "a@", "+", "+9", "(9", "90 ", "998 ", "*", "1*", "1**", "- ", " ", "\n", "м", "1m ", "$", "$1", "USD ", "water ", "water-", "to 1m ", "руб", "52,54,", "28.12.", "DLD ", "'", "1'", "@", "@a", "t.me/", "a, [28.12.2026 14:05] ", "18 ", "размер 18 ", "18,", "17,17", "и ", "р", "кольцо 18 "]) {
+  for (const part of ["1", "1 ", "1,", "111,", "111 ", "1/2 ", "a", "a.", "a@", "+", "+9", "(9", "90 ", "998 ", "*", "1*", "1**", "- ", " ", "\n", "м", "1m ", "$", "$1", "USD ", "water ", "water-", "to 1m ", "руб", "52,54,", "28.12.", "DLD ", "'", "1'", "@", "@a", "t.me/", "a, [28.12.2026 14:05] ", "A, [28.12.2026 14:05] ", "[28.12.2026 14:05] A: ", "[14:05, ", "A ", "18 57 ", "18 ", "размер 18 ", "18,", "17,17", "и ", "р", "кольцо 18 "]) {
     const long = part.repeat(Math.ceil(16000 / part.length)).slice(0, 16000), t0 = Date.now();
     c.maskPersonal(long); c.foreignFigures(long, [long], [[18, 57]]); c.convertedSizes("размер " + long, { "18": 57 }); c.foreignPrices(long, [long], ["5555500", "1"]);
     check("fast: " + JSON.stringify(part), Date.now() - t0 < 500, Date.now() - t0);
@@ -271,6 +308,8 @@ const colour = (variant_id, model_id, over) => ({ ...hush(["sources", "conflicts
   variant_id, model_id, colour_name_en: "White", colour_name_ru: "Белый", in_stock: true, qty_transit: 0, to_order: false, description_en: "Zz slim band.", description_ru: "Зз тонкое кольцо.", ...over });
 const factRow = (variant_id, key, value, flag = "confirmed") => ({ variant_id, key, value, flag, ...hush(["value_num", "import_run"]) });
 const piece = (variant_id, size) => ({ variant_id, size, ...hush(["serial", "price_uzs", "barcode", "id"]) });
+// a piece as the filter knows it, with its size as recorded; one that is held has the origin "label"
+const sizedRow = (variant_id, n, value, over) => ({ variant_id, model_id: variant_id.slice(0, 4), origin: "boutique", price: 40000001, size_key: SZ(n), size_meta: { product_type: "ring", kind: "ring_size", unit: null, value }, availability: ["all", "boutique"], ...hush(["serial", "c", "sort_order"]), ...over });
 const tables = () => ({
   cat_models: [model("ZZ-1"), model("ZZ-2", { in_stock: false, brand: "Zz Other" }), model("ZZ-3", { hidden: true }), model("ZZ-4", { in_stock: false, qty_transit: 2, to_order: true, is_new: true }), model("ZZ-5"), model("ZZ-6"), model("ZZ-7"), model("ZZ-8")],
   cat_variants: [colour("ZZ-1-W", "ZZ-1"), colour("ZZ-1-Y", "ZZ-1", { colour_name_en: "Yellow", colour_name_ru: "Жёлтый", in_stock: false }), colour("ZZ-2-W", "ZZ-2", { in_stock: false }), colour("ZZ-3-W", "ZZ-3"), colour("ZZ-4-W", "ZZ-4")],
@@ -281,6 +320,7 @@ const tables = () => ({
   ast_log: [],
   cat_import_tokens: [{ token_hash: sha(RUN_KEY), purpose: "assistant_run", created_at: "2026-12-28T10:00:00.5+00:00", expires_at: "2099-01-01T00:00:00Z" }, { token_hash: sha("old-" + RUN_KEY), purpose: "assistant_run", expires_at: "2020-01-01T00:00:00Z" },
     { token_hash: sha("load-" + RUN_KEY), purpose: "load", expires_at: "2099-01-01T00:00:00Z" }],
+  cat_filter_candidates_v2: [sizedRow("ZZ-1-W", 1, "52")],
   cat_import_runs: [{ id: 1 }],
 });
 const SZ = (n) => "sz_" + String(n).repeat(32).slice(0, 32);
@@ -442,11 +482,11 @@ async function leakChecks() {
   const cols = w.reqs.map((r) => (r.query.match(/select=([^&]*)/) || [])[1]).filter(Boolean).join(",");
   check("LEAK: the database is not asked for them either", !/serial|qty_damaged|qty_reserved|qty_booked|qty_stock|hold_|client|note|source|conflict|receipt|buyer|cost|barcode|confidence|\*/i.test(cols), cols);
   check("LEAK: no reason of a held piece is asked of the filter", w.of("rpc/cat_filter_v2").every((r) => !r.body.p_request.held_reasons && !r.body.p_request.piece_states));
-  check("LEAK: only the known tables are read", w.reqs.every((r) => ["rpc/ses_check", "rpc/ast_begin", "rpc/ast_finish", "rpc/cat_filter_v2", "rpc/cat_ru_for", "ast_notes", "cat_models", "cat_variants", "cat_live_pieces", "cat_attributes"].includes(r.name)), w.reqs.map((r) => r.name));
+  check("LEAK: only the known tables are read", w.reqs.every((r) => ["rpc/ses_check", "rpc/ast_begin", "rpc/ast_finish", "rpc/cat_filter_v2", "rpc/cat_ru_for", "ast_notes", "cat_models", "cat_variants", "cat_live_pieces", "cat_filter_candidates_v2", "cat_attributes"].includes(r.name)), w.reqs.map((r) => r.name));
   const [found, opened, compared, note] = w.results();
   eq(Object.keys(found), ["total", "designs"], "find_pieces: its fields");
   const DESIGN = ["model_id", "article", "brand", "collection", "model_name", "name_en", "name_ru", "category", "retail_category", "gender", "availability", "price_min_uzs", "price_max_uzs", "is_new"];
-  check("a design has the allowed fields and no other", [...found.designs, opened, ...compared.designs].every((d) => Object.keys(d).every((k) => DESIGN.includes(k) || k === "colours")), found.designs);
+  check("a design has the allowed fields and no other", [...found.designs, opened, ...compared.designs].every((d) => Object.keys(d).every((k) => DESIGN.includes(k) || k === "colours" || k === "matched_sizes")), found.designs);
   check("a colour and a fact too", [opened, ...compared.designs].every((d) => d.colours.every((c) => Object.keys(c).every((k) => ["colour_en", "colour_ru", "availability", "sizes_in_stock", "pieces_without_size", "description_en", "description_ru", "facts"].includes(k)) && c.facts.every((f) => Object.keys(f).every((k) => ["key", "value", "ru", "state"].includes(k))))), opened);
   check("a design with nothing to be had is not available now, without a reason", found.designs[1].availability.join() === "not_available_now" && found.designs[0].availability.join() === "in_boutique" && found.designs[2].availability.join() === "in_transit,to_order", found.designs);
   check("the filter's prices in a search, the design's own when it is opened", found.designs[0].price_min_uzs === 40000001 && opened.price_max_uzs === 32000001, [found.designs[0], opened.price_max_uzs]);
@@ -499,6 +539,14 @@ async function searchChecks() {
     x = await sized(["53 cm"], ["ring"]); check("a length is in no range", x.out.error, x.out);
     x = await sized(["60", "70"]); check("one on file, one not: searched by the first, and the other is named", x.asked === by(6) && x.out.total === 1 && x.out.sizes_not_on_file.join() === "70", [x.asked, x.out]);
     x = await sized(["55", "70"]); check("none on file: the sizes there are", x.out.error && x.out.asked.join() === "55,70" && x.out.sizes.includes("52-54") && !x.asked, x.out);
+    // the sizes through which a design was found, as they are recorded
+    const T = tables(); T.cat_filter_candidates_v2 = [sizedRow("ZZ-1-W", 2, "52-54"), sizedRow("ZZ-1-W", 2, "52-54"), sizedRow("ZZ-1-W", 6, "60", { origin: "transit", availability: ["all", "transit"], price: null }), sizedRow("ZZ-1-Y", 1, "52", { origin: "label", availability: ["reserved"] }), sizedRow("ZZ-4-W", 1, "52")];
+    const matched = async (input, answer = "Zz answer.", question = "Zz?") => { const x = await run([use(["find_pieces", { types: ["ring"], ...input }]), final({ answer }), final({ answer })], question, {}, { facets, T }); x.sizes = x.results()[0].designs[0].matched_sizes; return x; };
+    for (const [what, input, want] of [["a range is told as one", { sizes: ["53"] }, ["52-54"]], ["several", { sizes: ["53", "60"] }, ["52-54", "60"]], ["not that of a held piece", { sizes: ["52"] }, ["52-54"]], ["only those in the boutique, when that is asked", { sizes: ["53", "60"], availability: "boutique" }, ["52-54"]],
+      ["on its way", { sizes: ["53", "60"], availability: "transit" }, ["60"]], ["within the price", { sizes: ["53", "60"], price_max_uzs: 50000000 }, ["52-54"]], ["none within the price", { sizes: ["53"], price_max_uzs: 5 }, undefined], ["no size asked", {}, undefined]]) { x = await matched(input); eq(x.sizes, want, "matched_sizes: " + what); }
+    check("no size asked: the sizes are not read", !x.of("cat_filter_candidates_v2").length);
+    x = await matched({ sizes: ["53"] }, "17 is about 53 here. Zz is recorded as 52-54.", "Zz 17 размер"); check("the recorded range may be told", x.r.d.status === "ok" && x.sent.length === 2, x.r.d);
+    x = await matched({ sizes: ["53"] }, "Zz is recorded as 52-55."); check("another one may not", x.r.d.status === "unchecked", x.r.d);
     x = await sized(["60", "70"], ["ring"], { answer: "Zz weighs 70 g." }); check("a size that is not on file is no source of a figure", x.out.total === 1 && x.sent.length === 3 && JSON.stringify(x.sent[2].messages.at(-1)).includes("70"), x.sent.length);
   }
   check("a brand that does not exist too", b.error && b.brands.join() === "Zz Brand,Zz Other", b);
@@ -663,6 +711,13 @@ async function doubtChecks() {
   const before = { turns: [{ question: "Zz размер 18", answer: "18 is about 57 here.", found_ids: ["ZZ-1"] }] };
   w = await run([final({ answer: "Zz weighs 57 g." }), final({ answer: "Zz weighs 57 g." })], "Zz?", {}, before); check("nor does an earlier answer with the conversion allow it", w.r.d.status === "unchecked", w.r.d);
   w = await run([final({ answer: "18 is about 57 here, as said." })], "Zz?", {}, before); check("the conversion itself may be told again", w.r.d.status === "ok", w.r.d);
+  // a question that follows on, about a ring: the one on screen, or one named earlier
+  const follow = (question, more, over, answer = "17 is about 53 here.") => run([final({ answer }), final({ answer })], question, more, over);
+  const bracelet = tables(); bracelet.cat_models[0].retail_category = "bracelet";
+  const talk = (question) => ({ turns: [{ question, answer: "Zz.", found_ids: ["ZZ-1"] }] });
+  for (const [what, more, over, want] of [["nothing before it", {}, {}, "unchecked"], ["a ring on screen", { model_id: "ZZ-1" }, {}, "ok"], ["a bracelet on screen", { model_id: "ZZ-1" }, { T: bracelet }, "unchecked"],
+    ["a ring named earlier", {}, talk("Zz кольцо?"), "ok"], ["a ring size named earlier", {}, talk("Zz размер 57?"), "ok"], ["a bracelet named earlier", {}, talk("Zz браслет?"), "unchecked"]]) { w = await follow("А в 17 есть?", more, over); check("a lone 17 after " + what + ": " + want, w.r.d.status === want, w.r.d); }
+  for (const answer of ["18 is about 57 here. Zz has 57 baguette diamonds.", "18 — это примерно 57. Камней: 57."]) { w = await said(answer, "Zz размер 18"); check("a second 57 that is no size is refused: " + answer, w.r.d.status === "unchecked", w.r.d); }
   // the sizes of a conversion are no figures of a fact in doubt
   const gold = { T: T(factRow("ZZ-1-W", "fineness", "18K", "unconfirmed")) };
   w = await run([open1(), final({ answer: "18 is about 57 here: Zz." })], "Zz размер 18", {}, gold); check("the 18 of a conversion is not an unconfirmed 18K", w.r.d.status === "ok", w.r.d);
@@ -743,8 +798,8 @@ function wordChecks() {
   eq(Object.keys(c.ASK_RING_SIZES).map(Number).sort((a, b) => a - b), Array.from({ length: 29 }, (_, i) => 15 + i / 4), "ring sizes from 15 to 22, by quarters");
   eq(["15", "15.25", "15.75", "16", "17.25", "18", "18.75", "19.75", "21.75", "22"].map((k) => c.ASK_RING_SIZES[k]), [47, 48, 49, 50, 54, 57, 59, 62, 68, 69], "ring sizes, some of them by hand");
   for (const [mm, eu] of Object.entries(c.ASK_RING_SIZES)) check("ring size " + mm, eu === Math.round(Number(mm) * Math.PI) && new RegExp(`[ ,]${mm.replace(".", "\\.")} = ${eu}[,.]`).test(c.ASK_SYSTEM), eu);
-  for (const words of ["cannot see photos", "answered in Russian", "12 000 UZS", "Uzbek in Latin or Cyrillic letters", "sizes_not_on_file", "If the client means [reference]", "the client's photo", "the nearest are", "under 30 that a result shows"]) check("the system text says: " + words, c.ASK_SYSTEM.includes(words));
-  for (const words of ["next to it", "do not meet exactly", "does not find them"]) check("the system text no longer says: " + words, !c.ASK_SYSTEM.includes(words));
+  for (const words of ["cannot see photos", "answered in Russian", "12 000 UZS", "Uzbek in Latin or Cyrillic letters", "sizes_not_on_file", "If the client means [reference]", "the client's photo", "the nearest are", "under 30 that a result shows", "The Catalogue shows none in 57", "matched_sizes", "its retail_category", "a range as a range", "only the nearest sizes were found"]) check("the system text says: " + words, c.ASK_SYSTEM.includes(words));
+  for (const words of ["next to it", "do not meet exactly", "does not find them", "nothing in 57", "В 57 ничего нет"]) check("the system text no longer says: " + words, !c.ASK_SYSTEM.includes(words));
   const src = fs.readFileSync(path.join(API, "../model.js"), "utf8"), ATTR = vm.runInNewContext("(" + src.match(/const ATTR = (\{[\s\S]*?\n\});/)[1] + ")");
   eq([...c.ASK_FACTS].sort(), Object.keys(ATTR).filter((k) => ATTR[k].l).sort(), "the facts are those the design page names");
   check("the system text is constant and long enough for the cache", c.ASK_SYSTEM.length > 4000 && !c.ASK_SYSTEM.includes("undefined") && !/ZZ|Delardi/i.test(c.ASK_SYSTEM));

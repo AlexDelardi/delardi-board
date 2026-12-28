@@ -21,7 +21,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
-import { convertedSizes, foreignFigures, foreignPrices, maskPersonal, withoutSizes } from "./assistant-check.ts";
+import { convertedSizes, foreignFigures, foreignPrices, maskPersonal, namesRing, withoutSizes } from "./assistant-check.ts";
 import { ASK_ANSWER, ASK_FACTS, ASK_MODELS, ASK_NO_MORE, ASK_RING_SIZES, ASK_STATUS, ASK_SYSTEM, ASK_WORDS, askAgain, askTools, askUsd } from "./assistant-prompt.ts";
 import { type LkDb, lkDoubt, lkEarlier, lkOnScreen, lkRun, lkSeen, lkStill } from "./assistant-lookups.ts";
 
@@ -228,7 +228,9 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   ledger.found = [...seen.found];
   const questions = [...turns.map((t) => t.question), q.question];
   // the Russian ring sizes a person gave, with the European ones of the table: known only together, also from an earlier answer
-  const pairs = questions.flatMap((x) => convertedSizes(x, ASK_RING_SIZES));
+  // "А в 17 есть?" gives one too when the talk is about a ring: the piece on screen is one, or a question before it named one.
+  let ring = screen?.retail_category === "ring";
+  const pairs = questions.flatMap((x) => { const own = convertedSizes(x, ASK_RING_SIZES, ring); ring ||= namesRing(x); return own; });
 
   // ---- talking to Claude. Within a question the messages only grow, the system text and the tools stay: Claude checks it.
   const client = new Anthropic({ apiKey: key, maxRetries: 1, logLevel: "off" });
