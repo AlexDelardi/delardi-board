@@ -4,3 +4,4 @@
 # What reads this list: qa/public-check.py (a listed or archived migration is never edited, so it is exempt from
 # the private-word check) and db/dev/refresh_baseline.sh.
 20270122_cat_reserve_01_client.sql
+20270123_cat_photo_01_shared_file.sql
