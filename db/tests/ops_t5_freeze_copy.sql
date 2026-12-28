@@ -64,6 +64,9 @@
 -- and the step of Performance after it (20270124_perf_big_01_ticket), undone before that one
 \set big_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/perf_big_01_ticket_rollback.sql`
 \set big_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270124_perf_big_01_ticket.sql db/migrations/archive/20270124_perf_big_01_ticket.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and the step of the Catalogue assistant after it (20270125_ast_01_assistant), undone before that one
+\set ast_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/ast_01_assistant_rollback.sql`
+\set ast_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270125_ast_01_assistant.sql db/migrations/archive/20270125_ast_01_assistant.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -576,6 +579,8 @@ begin
 end $$;
 
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:ast_rollback
+;
 :big_rollback
 ;
 :pic_rollback
@@ -677,6 +682,8 @@ set local check_function_bodies = off;
 :pic_body
 ;
 :big_body
+;
+:ast_body
 ;
 set local check_function_bodies = on;
 do $$
