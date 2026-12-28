@@ -765,5 +765,5 @@ not edit the Catalogue.
 
 No service changes and no deploy: the services ask the database. Order:
 this migration, the drift check and its record, then the merge (the Access page has the right's words; until then it does
-not show the new right). Undo: `db/rollback/ast_02_right_rollback.sql` (the old rule comes back; put the Access page of before back too). Test:
-`db/tests/ast_t2_right.sql`.
+not show the new right). Undo: `db/rollback/ast_02_right_rollback.sql` (the old rule comes back; the Access page stays, it shows only the rights the
+database names). Test: `db/tests/ast_t2_right.sql`.

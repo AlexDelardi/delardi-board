@@ -1,7 +1,9 @@
 -- Rollback of 20270126_ast_02_right: the three functions get their texts of before back, byte for byte, and the right
 -- "Ask the assistant" goes with whoever held it. The assistant is then open again to whoever sees and manages the
--- Catalogue. No service needs to go back. Put the Access page of before back too: the new one still draws the switch,
--- and the database then refuses it.
+-- Catalogue. No service needs to go back, and the Access page neither: it shows only the rights the database names, so
+-- this one is simply not there.
+-- Dropping the column loses every grant made in Access, and applying the step again grants by the old view-and-manage
+-- rule, so people given Ask without manage must be given it again.
 -- A lock not free within 5 seconds stops it with nothing changed: run it again. Safe to run twice.
 begin;
 set local lock_timeout = '5s';

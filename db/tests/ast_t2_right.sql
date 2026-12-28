@@ -81,12 +81,23 @@ begin
   assert (select count(*) from lock_open_objects()) = 0, 'nothing open';
 end $$;
 
--- ---- the undo gives the texts of before back; the step once more
+-- ---- the undo: the old rule holds again (view and manage); the step once more
 :rollback_body
 ;
 do $$
+declare t text;
 begin
-  assert (select count(*) from pg_proc p join zz_before z on z.n = p.oid::regprocedure::text and z.h = md5(p.prosrc) where p.pronamespace = 'public'::regnamespace) = (select count(*) from zz_before), 'undo: the texts of before';
+  assert not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'board_users' and column_name = 'can_ask_assistant'), 'undo after use: the column is gone';
+  assert not 'can_ask_assistant' = any (acc_right_keys()), 'undo after use: the right is gone';
+  -- sees and manages: may ask, also who had "Ask the assistant" taken away
+  foreach t in array array['Zz Had', 'Zz Taken', 'Zz Later'] loop
+    assert (ast_status(t)->>'on')::boolean, 'undo, view and manage is on: ' || t;
+    assert (ast_begin(t, gen_random_uuid(), 'en', 'Zz question')->>'ok')::boolean, 'undo, view and manage may ask: ' || t;
+  end loop;
+  -- view without manage (also who was given the right); no view; switched off
+  foreach t in array array['Zz Looks', 'Zz Asks', 'Zz Unseeing', 'Zz Gone'] loop
+    assert ast_status(t) = '{"on":false,"left":0}' and ast_begin(t, gen_random_uuid(), 'en', 'Zz question') = '{"ok":false,"reason":"right"}', 'undo, no right: ' || t;
+  end loop;
 end $$;
 :migration_body
 ;
