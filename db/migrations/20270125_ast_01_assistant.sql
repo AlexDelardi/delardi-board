@@ -47,7 +47,9 @@ create table if not exists public.ast_log (
   usd          numeric not null default 0,
   ms           int,
   helpful      boolean,
-  feedback     text
+  feedback     text,
+  -- what the month's budget counts: ast_finish sets status, and until it does a question holds 0.10, so that none passes unpaid
+  spent        numeric generated always as (case when status is null then 0.10 else usd end) stored
 );
 alter table public.ast_log enable row level security;
 revoke all on table public.ast_log from public, anon, authenticated;

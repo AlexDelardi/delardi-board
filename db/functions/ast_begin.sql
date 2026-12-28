@@ -31,7 +31,7 @@ begin
   -- the day and the month are Tashkent's
   select count(*) into v_asked from ast_log where actor = p_actor and at >= v_today;
   if p_run_model is null and v_asked >= s.daily_limit then return jsonb_build_object('ok', false, 'reason', 'limit'); end if;
-  if (select coalesce(sum(usd), 0) from ast_log where at >= v_month) >= s.monthly_usd then
+  if (select coalesce(sum(spent), 0) from ast_log where at >= v_month) >= s.monthly_usd then
     return jsonb_build_object('ok', false, 'reason', 'budget');
   end if;
   v_model := coalesce(p_run_model, s.model);

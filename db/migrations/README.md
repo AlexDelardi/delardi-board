@@ -739,7 +739,8 @@ answer. This step is what the service stands on; nothing that exists changes, an
 - **Four functions for the service**: `ast_status` (whether there is a button, how many questions are left), `ast_begin` (accepts a
   question or says why not: `off`, `right`, `limit`, `budget`; gives the last 6 answered turns of the conversation from the last 8 hours),
   `ast_finish`, `ast_feedback` (one's own answer only). An accepted question counts towards the day's limit, answered or not.
-  `ast_begin` locks the settings row, so two quick questions cannot both pass the limit.
+  `ast_begin` locks the settings row, so two quick questions cannot both pass the limit. The month's budget counts a question that
+  `ast_finish` has not finished yet as 0.10 USD (`ast_log.spent`), then as what it cost.
 - **The right**, for the trial: an active person who sees and manages the Catalogue (`can_view_catalogue` and `can_manage_catalogue`).
 - **A question run** (`ast_begin` with `p_run_model`) does not ask the switch, the right or the daily limit; the month's money it does.
 

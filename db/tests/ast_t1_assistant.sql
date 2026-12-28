@@ -87,11 +87,38 @@ begin
   perform pg_temp.zz_row('Zz Second', month0 - interval '1 minute', 100);
   perform pg_temp.zz_row('Zz Second', month0 + interval '1 minute', 12.5);
   perform pg_temp.zz_row('Zz Gone', now(), 7.49);
-  assert (ast_status('Zz Asker')->>'on')::boolean and (pg_temp.zz_ask('Zz Asker')->>'ok')::boolean, 'under 20';
+  update ast_log set status = 'ok';
+  j := pg_temp.zz_ask('Zz Asker');
+  assert (j->>'ok')::boolean, 'under 20';
+  perform ast_finish((j->>'id')::bigint, '{"status":"ok"}');
+  assert (ast_status('Zz Asker')->>'on')::boolean, 'a button under 20';
   perform pg_temp.zz_row('Zz Gone', now(), 0.01);
+  update ast_log set status = 'ok';
   assert pg_temp.zz_ask('Zz Asker') = '{"ok":false,"reason":"budget"}', 'at 20';
   assert not (ast_status('Zz Asker')->>'on')::boolean, 'no button without money';
   assert pg_temp.zz_ask('Zz Run', c, 'claude-haiku-5-5') = '{"ok":false,"reason":"budget"}', 'a question run has the same budget';
+
+  -- ---- a question not finished yet holds 0.10 of the month's money until ast_finish puts its cost there
+  delete from ast_log;
+  perform pg_temp.zz_row('Zz Gone', now(), 19.89);
+  update ast_log set status = 'ok';
+  v_id := (pg_temp.zz_ask('Zz Asker')->>'id')::bigint;
+  assert (ast_status('Zz Second')->>'on')::boolean, 'one on its way: 19.99';
+  v_other := (pg_temp.zz_ask('Zz Second')->>'id')::bigint;
+  assert v_id is not null and v_other is not null, 'under 20 with one on its way';
+  assert pg_temp.zz_ask('Zz Asker') = '{"ok":false,"reason":"budget"}', 'two on their way: 20.09';
+  assert not (ast_status('Zz Asker')->>'on')::boolean, 'no button while the money is held';
+  perform ast_finish(v_id, '{"status":"error","usd":0}');
+  perform ast_finish(v_other, '{"status":"slow","usd":0.02}');
+  assert (ast_status('Zz Asker')->>'on')::boolean, 'a button again at 19.91';
+  -- the budget nearly used: the second is refused while the first is unfinished, accepted after it cost little
+  update ast_log set usd = 19.95 where actor = 'Zz Gone';
+  update ast_log set usd = 0 where actor <> 'Zz Gone';
+  v_id := (pg_temp.zz_ask('Zz Asker')->>'id')::bigint;
+  assert v_id is not null, 'the first at 19.95';
+  assert pg_temp.zz_ask('Zz Second') = '{"ok":false,"reason":"budget"}', 'the second while the first is on its way';
+  perform ast_finish(v_id, '{"answer":"Zz","status":"ok","usd":0.01}');
+  assert (pg_temp.zz_ask('Zz Second')->>'ok')::boolean, 'the next after a small cost';
 
   -- ---- turns: the last 6 answered of this conversation, this actor, 8 hours; oldest first
   delete from ast_log;
