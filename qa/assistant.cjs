@@ -117,6 +117,83 @@ function pureChecks() {
   prices("1 000 000 UZS 2 pieces", ["до 1 000 000 UZS"]);
   prices("Yes, 500 $ is the limit", ["under 500 dollars?"]);
   prices("1. 45 000 000\n2. 45 000 000", [], ["45 000 000"]);
+
+  // --- an invented price beside figures that the data has: one of the two checks must find it
+  const DATA = ['{"article":"AM-R-1042","sizes":["52","54"],"metal":"750 / 18K","water":"50m"}'], ASKED = ["кольца до 50 млн, размер 52?"];
+  const caught = (text, found) => {
+    prices(text, ASKED, found);
+    check("caught: " + text, c.foreignPrices(text, ASKED).length + c.foreignFigures(text, [...DATA, ...ASKED]).length > 0);
+  };
+  for (const [text, found] of [["52 **USD**", "52 USD"], ["**52** USD", "52 USD"], ["**750** $", "750 $"], ["USD **750**", "USD 750"], ["$**750**", "$750"], ["__52__ `USD`", "52 USD"],
+    ["52 M UZS", "52 M UZS"], ["52 M", "52 M"], ["52 м сум", "52 м сум"], ["52м сум", "52м сум"], ["18K USD", "18K USD"], ["18K $", "18K $"], ["18k dollars", "18k dollars"], ["18 K USD", "18 K USD"],
+    ["Water resistant 50 m. Price 52m so'm", "52m so'm"], ["Water resistant 50 m. Price 52m", "52m"], ["Water resistant to 50m, price 52m", "52m"], ["Price 52m, water resistant to 50m", "52m"],
+    ["so'm 52", "so'm 52"], ["USD: 52", "USD: 52"], ["Price (USD): 52", "USD): 52"], ["сум 52", "сум 52"], ["750 руб", "750 руб"], ["750 рублей", "750 рублей"], ["750 £", "750 £"], ["750 ₽", "750 ₽"], ["£750", "£750"],
+    ["52 лямов", "52 лямов"], ["52 лимона", "52 лимона"], ["750 баксов", "750 баксов"], ["750  USD", "750  USD"], ["750 CHF", "750 CHF"],
+    ["52 (USD)", "52 (USD"], ["52 US dollars", "52 US dollars"], ["52 US$", "52 US$"], ["USD = 52", "USD = 52"], ["750 у. е.", "750 у. е."], ["Цена 52м", "52м"], ["52кк", "52кк"]]) caught(text, [found]);
+  // a sign glued to the next number is that number's
+  prices("Size 52 $500, 18K $500", ["under $500?"]);
+
+  // --- metres and millions
+  const WATER = ['{"key":"water_resistance","value":"50m"}'], LONG = ['{"value":"1.5m"}'];
+  for (const text of ["Water resistant to 50 m", "Водостойкость 50 м", "Water resistance: 50m", "Water-resistant (50m)", "50m water resistance", "Водостойкость 50м", "5 ATM (50m)", "**Water resistance:** 50 M"]) { figs(text, [...WATER, "5"]); prices(text, []); }
+  for (const text of ["длина 1,5 м", "Length 1.5m", "1.5m long", "Длина цепи: 1.5m"]) { figs(text, LONG); prices(text, []); }
+  figs("Water resistant to 60 m", WATER, ["60"]);
+  figs("До 50 млн", ["до 50м?"]);
+  prices("До 50 млн", ["до 50м?"]);
+
+  // --- sizes with commas and no spaces: every one of them must be known
+  const SIZES = ['{"sizes":["52","54","56"]}'];
+  figs("Sizes 52,54 and 56", SIZES);
+  figs("Размеры: 52,54,56.", SIZES);
+  figs("Sizes 52,55 and 56", SIZES, ["52,55"]);
+  figs("Weight 5,4 g", ['{"a":[5,4]}'], ["5,4"]);
+
+  // --- a reference made of digits is not a price, unless money stands beside it
+  const named = (text, names, want = [], q = []) => eq(c.foreignPrices(text, q, names), want, "names: " + text + " | " + names.join(" | "));
+  for (const ref of ["5267200", "341235-5001", "АМР104200"]) {
+    named("Zz ring " + ref + ", size 52", [ref]);
+    named("Zz ring **" + ref + "**.", ["Zz Solo", ref]);
+    check("names: without it " + ref, c.foreignPrices("Zz ring " + ref, []).length === 1);
+  }
+  named("5267200 сум", ["5267200"], ["5267200 сум"]);
+  named("USD 5267200", ["5267200"], ["USD 5267200"]);
+  named("5 267 200", ["5267200"], ["5 267 200"]);
+  named("15267200 / 5267200,50", ["5267200"], ["15267200", "5267200,50"]);
+  named("52 млн", ["52"], ["52 млн"]);
+  named("Costs 31 500 000", ["5267200"], ["31 500 000"]);
+
+  // --- fractions, list numbers, short dates
+  values("½ ct, 1½ ct, 1 1/2 ct, 1/4 ct, ¾, 24/7", [0.5, 1.5, 1.5, 0.25, 0.75, 24, 7]);
+  figs("½ ct and 1/2 ct", ['{"ct":"0.5"}']);
+  figs("0.5 ct", ['{"ct":"1/2 ct"}']);
+  figs("¼ ct, 1/2 ct", ['{"a":[1,2,4]}'], ["¼", "1/2"]);
+  figs("**1.** Zz ring\n- 2. Zz band\n**3**. Zz cuff\n• 4) Zz pin\n* 5. Zz chain", []);
+  figs("- 57 mm", [], ["57"]);
+  figs("Expected 28.12.26", ['{"eta":"2026-12-28"}']);
+  figs("Expected 28.12", ["28.12.2026?"]);
+  figs("Expected 29.12.26", ['{"eta":"2026-12-28"}'], ["29"]);
+
+  // --- phones written in other ways
+  for (const phone of ["+998 90  123 45 67", "998 90  123 45 67", "+998/90/123/45/67", "+998_90_123_45_67", "+998\n901234567", "8 495 123 4567", "89161234567", "916 123-45-67", "+44 7911 123456"]) mask("Zz " + phone + ", ok", "Zz [hidden], ok");
+  mask("тел998901234567", "тел[hidden]");
+  mask("tel998901234567", "tel[hidden]");
+  mask("тел901234567", "тел[hidden]");
+  mask("тел-901234567", "тел-[hidden]");
+  mask("номер901234567", "номер[hidden]");
+  mask("(+998) 90 123 45 67", "[hidden]");
+  mask("66 123 45 67", "[hidden]");
+  mask("+998 901234567 2 шт", "[hidden] 2 шт");
+  mask("90 123 45 67\n52", "[hidden]\n52");
+  for (const code of ["DLD–0012", "DLD - 0012", "DLD_0012", "DLD №0012"]) mask("Zz " + code + " ok", "Zz [hidden] ok");
+  for (const keep of ["341.235.5001", "REF 341 235 5001", "Ref. 100.200.3000", "326 934 0003", "sizes 52 54 750 1000", "sizes 52 55 750 1000", "148600500", "501234567 сум", "UZS 501234567", "5267200", "341235-5001",
+    "size 8 341235-5001", "size 50 3150000", "2050000.00", "4600000000017", "750 52 54 56", "AM-R-90-123-45-67", "18 750 52 54"]) same(keep);
+
+  // --- no pattern is slow on a long text
+  for (const part of ["1", "1 ", "1,", "111,", "111 ", "1/2 ", "a", "a.", "a@", "+", "+9", "(9", "90 ", "998 ", "*", "1*", "1**", "- ", " ", "\n", "м", "1m ", "$", "$1", "USD ", "water ", "water-", "to 1m ", "руб", "52,54,", "28.12.", "DLD ", "'", "1'"]) {
+    const long = part.repeat(Math.ceil(16000 / part.length)).slice(0, 16000), t0 = Date.now();
+    c.maskPersonal(long); c.foreignFigures(long, [long]); c.foreignPrices(long, [long], ["5267200", "1"]);
+    check("fast: " + JSON.stringify(part), Date.now() - t0 < 500, Date.now() - t0);
+  }
 }
 
 // ===== the service =====

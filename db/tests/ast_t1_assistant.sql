@@ -141,6 +141,12 @@ begin
     raise exception using errcode = 'ZZRAN';
   exception when raise_exception then assert sqlerrm = 'Unknown model.', sqlerrm; end;
   assert (select count(*) from ast_log) = n, 'nothing logged for an unknown model';
+  -- without the settings row everything is off, a question run too
+  delete from ast_settings;
+  assert pg_temp.zz_ask('Zz Run', c, 'claude-haiku-5-5') = '{"ok":false,"reason":"off"}', 'a run without the row: ' || pg_temp.zz_ask('Zz Run', c, 'claude-haiku-5-5')::text;
+  assert pg_temp.zz_ask('Zz Second') = '{"ok":false,"reason":"off"}' and ast_status('Zz Second') = '{"on":false,"left":0}', 'a person without the row';
+  assert (select count(*) from ast_log) = n, 'nothing logged without the row';
+  insert into ast_settings(id) values (1);
   -- the model of the settings row
   update ast_settings set enabled = true, daily_limit = 40, model = 'claude-haiku-5-5';
   assert pg_temp.zz_ask('Zz Second')->>'model' = 'claude-haiku-5-5', 'the chosen model';
