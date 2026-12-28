@@ -1,6 +1,7 @@
 // The checks of My performance: one person's own tab. Run through qa/test.js: node qa/test.js my
 "use strict";
 const { path, mock, SHOTS, check, setup, gates, handedOver, noHScroll, callsOf, openMenu, closeMenu, chooseLang, focusOn, myLoaded, tabsOf, myText } = require("./lib");
+const { fuller } = require("./incentive");
 
 module.exports = async (run, browser) => {
   // "My performance": one person's own tab. The mock's current month is October 2031; June 2031 is a month the person also worked, with no target.
@@ -249,5 +250,53 @@ module.exports = async (run, browser) => {
     check("360 px, Russian, sums of eleven digits: no figure breaks over two lines", broken.length === 0, broken.join(" | "));
     check("360 px, Russian, sums of eleven digits: nothing scrolls sideways or leaves its frame", (await noHScroll(page)) && await page.evaluate(() => [...document.querySelectorAll("#my-screen .frame *")].every((n) => n.getBoundingClientRect().right <= n.closest(".frame").getBoundingClientRect().right)));
     await ctx.close();
+  });
+
+  // the big ticket bonus: the stand-in's scheme has none until mock.setBig()
+  await run("my performance: the big ticket bonus", async () => {
+    const at = (size, opts, rule) => { mock.reset(); mock.setBig(rule); return setup(browser, size, Object.assign({ pass: "ann", wait: myLoaded, keepMock: true }, opts)); };
+    const lines = (page) => page.$$eval("#my-big > *, #my-big .my-prog", (ns) => ns.filter((n) => !n.querySelector(".my-prog")).map((n) => [...(n.classList.contains("my-prog") ? n.children : [n])].map((c) => c.textContent.replace(/\s+/g, " ").trim()).join("|")));
+    const RULE = "2% of the whole receipt for every receipt above $7 000 (84 000 000 so'm). On top of commission and outside the programme cap.";
+    let { ctx, page, errors } = await at({ width: 390, height: 844 });
+    check("bonus: the title, the rule and the receipt with its net and its bonus", JSON.stringify(await lines(page)) === JSON.stringify(["Big ticket bonus", RULE, "Receipt PF-A2, 10 Oct 2031 130 000 000 so'm|2 600 000 so'm"]), JSON.stringify(await lines(page)));
+    check("bonus: it stands after the programmes, their total and their maximum, before the estimate line; the programmes' total is their own", (await myText(page, "#my-total")) === "Total220 000 so'm" && await page.evaluate(() => { const y = (s) => document.querySelector(s).getBoundingClientRect(); return !!document.querySelector("#my-screen .my-programmes #my-big") && y("#my-cap").bottom <= y("#my-big").top && y("#my-big").bottom <= y("#my-foot").top; }));
+    check("bonus: on a phone the receipt's day stands whole, its net on a line of its own", await page.evaluate(() => { const row = document.querySelector("#my-big .my-prog-l"), name = row.firstChild, text = name.firstChild, r = document.createRange(), at = text.data.indexOf("10"); r.setStart(text, at); r.setEnd(text, text.length);
+      return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1 && row.querySelector(".my-prog-n").getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 1; }));
+    check("bonus: nothing to press in it", (await page.$$("#my-big :is(a, button, input, select)")).length === 0);
+    await chooseLang(page, "ru"); await myLoaded(page);
+    check("bonus RU", JSON.stringify(await lines(page)) === JSON.stringify(["Бонус за чек", "2% от всей суммы чека за каждый чек свыше $7 000 (84 000 000 сум). Сверх комиссии и вне лимита программ.", "Чек PF-A2, 10 окт 2031 130 000 000 сум|2 600 000 сум"]), JSON.stringify(await lines(page)));
+    check("bonus: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // several receipts: their sum
+    ({ ctx, page, errors } = await at({ width: 390, height: 844 }, {}, { over_usd: 1000, rate: 0.015 }));
+    check("bonus: receipts in the order of their days, and the sum of the bonus", (await lines(page)).slice(1).join(" / ") === "1.5% of the whole receipt for every receipt above $1 000 (12 000 000 so'm). On top of commission and outside the programme cap. / Receipt PF-A2, 10 Oct 2031 130 000 000 so'm|1 950 000 so'm / Receipt PF-A3, 12 Oct 2031 24 000 000 so'm|360 000 so'm / Receipt PF-A6, 20 Oct 2031 16 000 000 so'm|240 000 so'm / Total|2 550 000 so'm", (await lines(page)).join(" / "));
+    await ctx.close();
+    // none, in both languages
+    ({ ctx, page, errors } = await at({ width: 390, height: 844 }, { pass: "bee" }));
+    check("bonus: no such receipt", JSON.stringify(await lines(page)) === JSON.stringify(["Big ticket bonus", RULE, "No receipt above $7 000 this month."]), JSON.stringify(await lines(page)));
+    await chooseLang(page, "ru"); await myLoaded(page);
+    check("bonus RU: no such receipt", (await lines(page)).pop() === "В этом месяце нет чеков свыше $7 000.", (await lines(page)).pop());
+    // not eligible: the notice, no block
+    mock.inputs["2031-10"].sellers[1].eligible = false;
+    await page.click("#my-refresh"); await page.waitForSelector("#my-noelig");
+    check("bonus: not eligible: the line about the programmes, no block", !(await page.$("#my-big")));
+    await ctx.close();
+    ({ ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { pass: "ann", wait: myLoaded }));
+    check("bonus: a scheme without it: no block, no word of it", !(await page.$("#my-big")) && !/Big ticket|Receipt/.test(await page.textContent("#app")));
+    await ctx.close();
+    // sums of eleven digits, every width, both languages
+    mock.reset(); const back = fuller({ big: true });
+    ({ ctx, page, errors } = await setup(browser, { width: 360, height: 800 }, { pass: "ann", wait: myLoaded, keepMock: true }));
+    const bad = [];
+    for (const lang of ["en", "ru"]) {
+      await page.evaluate((l) => setLang(l), lang);
+      for (const w of [360, 390, 600, 768, 900, 1023, 1024, 1100, 1280, 1440, 1850]) {
+        await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(30);
+        const out = await page.evaluate(() => { const f = document.querySelector(".my-programmes").getBoundingClientRect(); return !document.querySelector("#my-big .total") || [...document.querySelectorAll("#my-big *")].some((n) => { const r = n.getBoundingClientRect(); return r.right > f.right - 12 || r.left < f.left || (n.classList.contains("nb") && n.getClientRects().length > 1); }); });
+        if (out || !(await noHScroll(page))) bad.push(lang + " " + w);
+      }
+    }
+    check("bonus of eleven digits: inside its frame from 360 to 1850 px, no figure broken, nothing slides sideways", bad.length === 0 && errors.length === 0, bad.concat(errors).join(", "));
+    await ctx.close(); back();
   });
 };

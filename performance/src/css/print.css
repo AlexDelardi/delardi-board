@@ -40,6 +40,11 @@
   .tbl.br-table.paper thead th:first-child { min-width: 0; }
   .tbl.inc-sellers.paper td.r { white-space: nowrap; }
   .tbl.inc-sellers.paper td.words { white-space: normal; }
+  /* eleven, with the big ticket bonus: a little smaller still, so the sheet holds them in English too, with the hair line of the year between them */
+  .tbl.inc-sellers.eleven.paper, .tbl.inc-sellers.eleven.paper thead th { font-size: 10px; }
+  .tbl.inc-sellers.eleven.paper :is(td, tbody th[scope="row"], tfoot th[scope="row"], thead th):not(:first-child, :last-child) { padding-left: 2px; padding-right: 2px; }
+  .tbl.inc-sellers.eleven.paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }
+  .tbl.inc-sellers.eleven.paper thead th:not(:first-child) { border-left-color: var(--sky); }
   /* the year and the brands: a hair line between the columns and thinner thousands, so two figures do not read as one */
   .tbl:is(.yr-months, .br-table, .inc-sellers).paper td.r { word-spacing: -.06em; }
   .tbl:is(.yr-months, .br-table).paper :is(td, thead th):not(:first-child) { border-left: 1px solid var(--mist); }

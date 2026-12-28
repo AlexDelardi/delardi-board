@@ -8,7 +8,8 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .inc-heads .head-card { --big: 24px; }
 }
 @media (min-width: 1024px) { .heads.inc-heads { grid-template-columns: repeat(4, minmax(0, 1fr)); } .inc-heads .head-card { --big: clamp(20px, 2.1vw, 28px); padding: 16px; } }
-/* ten columns of figures: narrower cells and heads, so the table stays a table on a laptop, in Russian too (wider than its fold in incentive.js) */
+/* ten columns of figures: narrower cells and heads, so the table stays a table on a laptop, in Russian too (wider than its fold in incentive.js; eleven
+   with the big ticket bonus, which fold earlier) */
 @container kit-frame (min-width: 1080.1px) {
   .tbl.inc-sellers tr > * { padding-left: 6px; padding-right: 6px; }
   .tbl.inc-sellers tr > :first-child { padding-left: 12px; }
@@ -17,6 +18,7 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
   .tbl.inc-sellers td { font-size: 14px; }
   .tbl.inc-sellers td.r { white-space: nowrap; }
 }
+@container kit-frame (min-width: 1173.1px) { .tbl.inc-sellers.eleven tr > :not(:first-child, :last-child) { padding-left: 5px; padding-right: 5px; } }
 #inc-nobody th { color: var(--slate); }
 /* the people: two frames side by side as soon as their tables fit */
 .inc-people { display: grid; gap: 24px; align-items: start; }
@@ -34,10 +36,20 @@ input.figure, input.inc-count { text-align: right; font-variant-numeric: tabular
 .tbl.inc-prog input.inc-count { width: 72px; min-height: var(--tap); }
 .inc-before { display: block; font-weight: 400; white-space: normal; }
 .tbl.inc-off :is(td, tbody th) { color: var(--slate); }
+/* the big ticket bonus: under the programmes, its rule over its receipts */
+.inc-big > .in-sub { margin: 20px 0 0; }
+.big-none { margin: 8px 0 0; }
+.inc-bigs { margin-top: 12px; }
+.tbl.inc-bigs tbody:last-child tr:last-child, .tbl.inc-bigs tbody:last-child tr:last-child > * { border-bottom: 0; }      /* one receipt, no sum: the line over "Paid" follows */
+@container kit-frame (min-width: 400.1px) {
+  .tbl.inc-bigs tr > :is(th, td, [scope]) { padding-left: 8px; padding-right: 8px; }
+  .tbl.inc-bigs thead th { font-size: 11px; letter-spacing: .04em; }
+  .tbl.inc-bigs tbody tr > :is(td, [scope]) { font-size: 14px; }
+}
 .inc-pay { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0 0; padding-top: 16px; border-top: 1px solid var(--mist); }
 .inc-pay .field { flex: 0 1 220px; }
 .inc-err { margin: 8px 0 0; }
 @media (max-width: 599px) { .inc-pay .field, .inc-pay .btn { flex: 1 1 100%; } }
 @media print { .inc-heads:lang(ru) .lbl { display: flex; align-items: flex-end; min-height: 2.8em; }      /* one of the four names takes two lines */
   .inc-people { display: block; } .inc-person { margin-bottom: 16px; break-inside: avoid; }
-  .tbl.inc-prog tr { height: auto; } .tbl.inc-prog tr > :is(th, td, [scope]) { padding-top: 4px; padding-bottom: 4px; } .tbl.inc-prog input.inc-count, .inc-pay input { min-height: 28px; height: 28px; } .inc-pay { margin-top: 8px; padding-top: 8px; } }
+  .tbl.inc-prog tr { height: auto; } .tbl.inc-prog tr > :is(th, td, [scope]) { padding-top: 4px; padding-bottom: 4px; } .tbl.inc-prog input.inc-count, .inc-pay input { min-height: 28px; height: 28px; } .inc-pay { margin-top: 8px; padding-top: 8px; } .inc-big > .in-sub { margin-top: 12px; } .tbl.inc-bigs tr { height: auto; } .tbl.inc-bigs tr > :is(th, td, [scope]) { padding-top: 4px; padding-bottom: 4px; } }

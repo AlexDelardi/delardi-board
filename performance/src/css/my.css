@@ -25,6 +25,10 @@
 .my-prog-l { min-width: 0; overflow-wrap: anywhere; }
 .my-prog-n { color: var(--slate); }
 .my-prog.total { border-bottom: 0; border-top: 2px solid var(--navy); margin-top: -1px; font-weight: 700; }
+/* the big ticket bonus: under the programmes, its rule over its receipts; a receipt's net stands under its name */
+#my-big > .in-sub { margin: 24px 0 0; }
+#my-big > .my-progs { margin-top: 12px; }
+#my-big .my-prog-n { display: block; }
 #my-screen .my-foot { margin-top: auto; padding-top: 16px; }
 #my-noelig { margin: 0; }
 /* no target this month: the only block of the screen, so it is a frame like the others */

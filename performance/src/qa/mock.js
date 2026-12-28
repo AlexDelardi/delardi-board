@@ -11,6 +11,7 @@ const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, bos
   plain: { name: "Zz Plain", my: true } };
 const delay = {};
 let sessions, calls, failNext, inputs, marks, expired, people, mgrCards, mgrNextId, rules;
+let big = null;           // the big ticket bonus: off, as in the scheme of the scenario; a test switches it on (setBig)
 let oldService = false;   // ping answers as the service from before the target split did: no `tabs`
 // The people who can be given a target (perf_sellers): the switched-on sellers (the Sells tick in Access): person, name,
 // label, and seller (since 5.3b the label; the rows are tied to the person).
@@ -77,7 +78,7 @@ function rulesDoc(s) {
       return { id: r.id, pattern: r.pattern, seller: r.seller, seller_name: p ? p.label : r.seller, on_list: !!p, added_by: r.added_by, added_at: r.added_at, tickets: ns[r.id] || 0, tickets_all: ns[r.id] || 0, paid_months: pm(ns[r.id]) }; }) };
 }
 function reset() {
-  sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false; oldService = false; mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
+  sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false; oldService = false; big = null; mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
   rules = { nextId: 10,
     basis: [{ id: 1, kind: "client", pattern: "DLD-9103", basis: "founder", note: null, added_by: null, added_at: null },
       { id: 2, kind: "note", pattern: "zzstaff", basis: "staff", note: "Zz staff price", added_by: "Demo Director", added_at: "2031-09-14T06:00:00Z" }],
@@ -215,7 +216,8 @@ function myDoc(s, body) {
     commission: r.commission_applies ? { rate: r.rate, next_at: next ? next.from : null, next_rate: next ? next.rate : null, to_next_uzs: next ? Math.max(Math.ceil(next.from * r.plan - r.net), 0) : null } : null,
     store: { attainment: m.incentive.store.attainment, guardrail: m.incentive.store.guardrail }, eligible: r.eligible,
     programmes: r.eligible ? r.programmes.map((p) => ({ key: p.key, label: p.label, label_ru: p.label_ru, count: p.count, paid_count: p.paid_count, max: p.max, pays: p.pays, amount: p.amount })) : [],
-    programmes_total: r.programmes_total, person_cap: RULES.person_cap });
+    programmes_total: r.programmes_total, person_cap: RULES.person_cap },
+    r.eligible && r.big_ticket ? { big_ticket: Object.assign({}, r.big_ticket, big) } : {});
 }
 // The two actions that change something need the edit right, read afresh from the session's person, before anything else.
 function needEdit(s) { if (!s.edit) fail(403, "This account cannot edit Performance."); }
@@ -267,15 +269,18 @@ function monthDoc(ym) {
         return { key: p.key, label: p.label, label_ru: p.label_ru, pays: p.pays, max: p.max, auto, count, overridden: over !== undefined, paid_count: paidCount, amount: paidCount * p.pays };
       });
       const before = programmes.reduce((a, p) => a + p.amount, 0), commission = Math.round(Math.max(sNet, 0) * rate * guard);
-      return { seller: name, net: sNet, tickets: retail.filter((t) => t.seller === name && t.net > 0).length, plan: sm.plan_uzs === undefined ? null : sm.plan_uzs,
+      // a share of the whole of every retail receipt above the threshold, for whoever is eligible; two receipts are never added
+      const over = (big && eligible ? sale : []).filter((t) => t.seller === name && t.net > big.over_usd * 12000).map((t) => ({ ticket_no: t.ticket_no, sold_at: t.sold_at, net: t.net, amount: Math.round(t.net * big.rate) }));
+      const bonus = over.reduce((a, t) => a + t.amount, 0);
+      return Object.assign({ seller: name, net: sNet, tickets: retail.filter((t) => t.seller === name && t.net > 0).length, plan: sm.plan_uzs === undefined ? null : sm.plan_uzs,
         attainment: att === null ? null : Math.round(att * 10000) / 10000, commission_applies: applies, rate, guardrail: guard, commission, programmes,
-        programmes_before_cap: before, programmes_total: Math.min(before, RULES.person_cap), total: commission + Math.min(before, RULES.person_cap), paid: sm.paid_uzs === undefined ? null : sm.paid_uzs,
-        eligible, in_split: sm.seller !== undefined, person_id: sm.person_id || null, share_pct: sm.share_pct === undefined ? null : sm.share_pct };
+        programmes_before_cap: before, programmes_total: Math.min(before, RULES.person_cap), total: commission + Math.min(before, RULES.person_cap) + bonus, paid: sm.paid_uzs === undefined ? null : sm.paid_uzs,
+        eligible, in_split: sm.seller !== undefined, person_id: sm.person_id || null, share_pct: sm.share_pct === undefined ? null : sm.share_pct }, big ? { big_ticket: { tickets: over, amount: bonus } } : {});
     }).sort((a, b) => b.net - a.net);
-    const tc = sellers.reduce((a, s) => a + s.commission, 0), tp = sellers.reduce((a, s) => a + s.programmes_total, 0);
+    const tc = sellers.reduce((a, s) => a + s.commission, 0), tp = sellers.reduce((a, s) => a + s.programmes_total, 0), tb = big ? sellers.reduce((a, s) => a + s.big_ticket.amount, 0) : 0;
     const paid = inp.sellers.some((s) => s.paid_uzs !== null && s.paid_uzs !== undefined) ? inp.sellers.reduce((a, s) => a + (s.paid_uzs || 0), 0) : null;
-    incentive = { scheme: { name: "Zz scheme", valid_from: "2031-10-01", rules: RULES }, store: { net, plan: inp.plan_uzs, attainment: storeAtt === null ? null : Math.round(storeAtt * 10000) / 10000, guardrail: guard },
-      sellers, total: { commission: tc, programmes: tp, total: tc + tp, pct_of_sales: net > 0 ? Math.round((tc + tp) / net * 10000) / 10000 : null, paid } };
+    incentive = { scheme: { name: "Zz scheme", valid_from: "2031-10-01", rules: big ? Object.assign({}, RULES, { big_ticket: big }) : RULES }, store: { net, plan: inp.plan_uzs, attainment: storeAtt === null ? null : Math.round(storeAtt * 10000) / 10000, guardrail: guard },
+      sellers, total: Object.assign({ commission: tc, programmes: tp, total: tc + tp + tb, pct_of_sales: net > 0 ? Math.round((tc + tp + tb) / net * 10000) / 10000 : null, paid }, big ? { big_ticket: tb } : {}) };
   }
   const by = {};
   off.forEach((t) => { by[t.basis] = by[t.basis] || { basis: t.basis, tickets: 0, net: 0 }; by[t.basis].tickets++; by[t.basis].net += t.net; });
@@ -511,6 +516,8 @@ function handle(body) {
 reset();
 module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
   get inputs() { return inputs; }, get marks() { return marks; }, get rules() { return rules; }, expire() { expired = true; }, seedLegacy, PEOPLE,
+  // the scheme pays the big ticket bonus (invented: 2% of a receipt above 7 000 USD, unless a test says otherwise) until the next reset
+  setBig(rule) { big = Object.assign({ over_usd: 7000, rate: 0.02 }, rule); },
   // a person leaves the list of salespeople (switched off in Access, or their rep entry closed)
   dropPerson(id) { people = people.filter((p) => p.person_id !== id); },
   // the service from before the target split answers (the page was merged before the service was deployed), or the new one again
