@@ -69,7 +69,7 @@ function setClient(on) {
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
   if (S.model) S.model.sisters = null;   // the versions looked at before, with or without the reasons
-  if (S.client) { heldBoxes().forEach(dropReasons); S.reports = null; }
+  if (S.client) { heldBoxes().forEach(dropReasons); S.reports = null; askDrop(); }
   if (S.client && !was) {
     hideToast();   // a staff error waiting to be closed is not for the client
     S.histDepth = 0;   // the model page's Back button must not step back past the guard
@@ -82,7 +82,7 @@ function setClient(on) {
   closeAllLayers();
   if (S.client && parseHash().view === "reports") route(); else render();   // the owner's reports give way to the start page
   if (onGuard) { try { history.back(); } catch (e) { /* ignore */ } } else keepAddress();
-  if (!S.client && was) heldReasons();
+  if (!S.client && was) { heldReasons(); if (S.ask.on === null) askStatus(); }
 }
 // Everything the page keeps that may say why a piece is held.
 const heldBoxes = () => [S.list, S.recent, S.arrivals, S.model, S.cartData, S.sheetF];

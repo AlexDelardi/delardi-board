@@ -518,4 +518,31 @@ function handle(b, log) {
   }
   return [400, { error: "Unknown action: " + b.action }];
 }
-module.exports = { handle, signIn, MODELS, setV2, setGone, setHeld, setPieces, mayReserve, pieceAt, refusePiece, setFolds, FOLD_OF, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };
+
+/* ------------------------------------------------------------- the assistant
+   A stand-in for assistant-api (ask.js): nothing is asked of any model, every answer is one a check has put here. setAsk(false),
+   as it starts: the service is switched off. setAsk(true): on, for staff; setAsk(true, [status, body]): what `status` answers.
+   nextAsk(...answers): what the next questions get, in order: an object is laid over the plain answer, [status, body] is a refusal.
+   holdAsk(true): questions wait until askGo(i) lets one go. Every call is written down in ASKED. */
+let ASK = { on: false, status: null }, askQueue = [], askN = 0;
+const ASKED = [], askHeld = { on: false, waiting: [] };
+function setAsk(on, status) { ASK = { on: !!on, status: status || null }; askQueue = []; holdAsk(false); ASKED.length = 0; }
+const nextAsk = (...answers) => { askQueue.push(...answers); };
+function holdAsk(on) { askHeld.on = !!on; if (!on) for (const go of askHeld.waiting.splice(0)) go(); }
+const askWaiting = () => askHeld.waiting.length;
+function askGo(i = 0) { const go = askHeld.waiting.splice(i, 1)[0]; if (!go) throw new Error("askGo: no question waiting at " + i); go(); }
+const askGate = (b) => (b.action === "ask" && askHeld.on ? new Promise((go) => askHeld.waiting.push(go)) : Promise.resolve());
+function handleAsk(b) {
+  ASKED.push(b);
+  if (b.token !== "t".repeat(64)) return [401, { error: "That session is not valid.", code: "session" }];
+  if (b.action === "status") return ASK.status || [200, { on: ASK.on, left: ASK.on ? 40 : 0 }];
+  if (!ASK.on) return [503, { error: "Off.", code: "off" }];
+  if (b.action === "feedback") return typeof b.helpful === "boolean" && b.id ? [200, { ok: true }] : [400, { error: "Invalid feedback." }];
+  if (b.action !== "ask") return [400, { error: "Unknown action." }];
+  if (typeof b.question !== "string" || !b.question.trim() || b.question.length > 500 || !["en", "ru"].includes(b.lang)) return [400, { error: "Invalid question." }];
+  const next = askQueue.shift();
+  if (Array.isArray(next)) return next;
+  askN++;
+  return [200, { id: "zz-answer-" + askN, conversation: b.conversation || "zz-talk-" + askN, text: "Zz answer " + askN + ".", client_text: null, cards: [], more: null, status: "ok", facts: [], at: "2026-12-28T09:05:00Z", left: 39, ...next }];
+}
+module.exports = { setAsk, nextAsk, holdAsk, askWaiting, askGo, askGate, handleAsk, ASKED, handle, signIn, MODELS, setV2, setGone, setHeld, setPieces, mayReserve, pieceAt, refusePiece, setFolds, FOLD_OF, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };

@@ -191,7 +191,7 @@ const TOOLS = {
       .concat([menu({ here: '#list-host [data-id]', tab: './', act: steps(wait('#list-host[aria-busy="false"] [data-id]'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })]) },
   catalogue: { title: 'Catalogue', step: 'V2', kitTabs: false, pass: '1234',
     menuHere: ['#/', '#/brands', '#/categories', '#/collections', '#/list?avail=order', '#/reports'],   // the selection stands under "With a client", with its count
-    api: { 'catalogue-api': (m, b) => m.handle(b, []) },
+    api: { 'catalogue-api': (m, b) => m.handle(b, []), 'assistant-api': (m, b) => m.handleAsk(b) },
     seed: (m, pass) => ({ local: { cat_session: JSON.stringify(m.signIn(pass)), cat_cart: JSON.stringify(m.MODELS.slice(0, 3).map(x => ({ m: x.model_id, v: null }))) } }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!document.querySelector('main > *') && !document.querySelector('main [aria-busy=true]'),
     setExp: (st, m) => ({ catalogue: { grid: '.cards', item: '.cards .card', row: '.listbar', search: '#q-list', filters: '#scope-filters', picked: '.scope-sel', client: 'main .client-on',
@@ -216,6 +216,11 @@ const TOOLS = {
       { name: 'sheet', few: true, here: ['main .sel-row .nm', '.sel-sheet #sheet-go:not([disabled])'], kind: 'panel', scope: '.sel-sheet', hash: '#/selection',
         act: steps(wait('.sel-row .nm'), wait('.sel-actions .btn.primary:not([disabled])'), click('.sel-actions .btn.primary'), wait('.sel-sheet #sheet-go:not([disabled])')) },
       { name: 'report', few: true, here: ['main .mp-top .mp-info', '.report #rep-msg'], kind: 'panel', scope: '.report', hash: design(() => true), act: steps(wait('#report-btn'), click('#report-btn'), wait('.report #rep-msg')) },
+      // the assistant: its panel before the first question, and with an answer that has all its parts
+      { name: 'ask', few: true, here: ['main .listbar #ask-btn', '.ask .ask-ex'], kind: 'panel', scope: '.ask', hash: '#/list', prep: (m) => m.setAsk(true), act: steps(wait('#ask-btn'), wait('main a.card'), click('#ask-btn'), wait('.ask .ask-ex')) },
+      { name: 'ask-answer', few: true, here: ['main .mp-actions #ask-btn', '.ask .ask-card', '.ask .ask-more', '.ask .ask-client', '.ask .ask-wrong'], kind: 'panel', scope: '.ask', hash: design(() => true),
+        prep: (m) => { m.setAsk(true); m.nextAsk({ text: 'Zz two designs.', cards: m.MODELS.slice(0, 2).map(x => x.model_id), more: { filters: { types: ['ring'] }, total: 15 }, client_text: 'Zz a ring.' }); },
+        act: steps(wait('#ask-btn'), click('#ask-btn'), wait('.ask .ask-ex'), click('.ask .ask-ex'), wait('.ask .ask-card'), click('.ask-foot button:last-child'), wait('.ask .ask-wrong')) },
       { name: 'client-start', here: ['.kit-head.kit-client', 'main .cards .card'], kind: 'client', hash: '#/', local: { cat_client: '1' } },
       { name: 'client-list', here: ['.kit-head.kit-client', 'main .card'], set: ['catalogue.columns', 'catalogue.scopeRow', 'catalogue.clientView'], kind: 'client', hash: '#/list', local: { cat_client: '1' }, act: wait('main .card') },
       { name: 'client-model', set: ['catalogue.clientView'], here: ['.kit-head.kit-client', 'main .mp-top .mp-info'], kind: 'client', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), local: { cat_client: '1' }, act: wait('.mp-gallery, .mp-photo, .g-strip') },
