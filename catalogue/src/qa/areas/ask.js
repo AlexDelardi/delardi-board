@@ -187,6 +187,15 @@ module.exports = async (browser) => {
     ok((await line({})).join() === "From the Catalogue, 14:05,2", "the time is the boutique's");
     ok((await line({ status: "missing", facts: ["earring_fastening", "zz_unknown"] })).join() === "Fastening: no entry,2", "a fact without an entry is named, a key without a name is not");
     ok((await line({ status: "unconfirmed", facts: ["total_weight_g", "clasp_type"] })).join() === "Total weight: not confirmed · Clasp: not confirmed,2", "facts not confirmed are named");
+    for (const facts of [["zz_unknown"], []]) {
+      ok((await line({ status: "unconfirmed", facts })).join() === "Not confirmed,2", "not confirmed, with no fact the page knows: it says so, not that it is from the Catalogue: " + JSON.stringify(facts));
+      ok((await line({ status: "missing", facts })).join() === "No entry,2", "no entry, with no fact the page knows: " + JSON.stringify(facts));
+    }
+    ok((await line({ status: "zz_new" })).join() === ",2", "only an answer that is ok says it is from the Catalogue");
+    await page.evaluate(() => setLang("ru"));
+    const ruSrc = await page.$$eval(".ask-src", (ns) => ns.map((n) => n.textContent));
+    ok(["Не подтверждено", "Нет данных"].every((w) => ruSrc.filter((x) => x === w).length === 2), "in Russian too", ruSrc);
+    await page.evaluate(() => setLang("en"));
     ok((await line({ status: "declined" })).join() === ",0", "a question it does not answer has no source and asks for no opinion");
     ok((await line({ status: "unchecked" })).join() === ",2", "an answer that was not checked does not say it is from the Catalogue");
     quiet(errors, "the answer");
@@ -202,10 +211,26 @@ module.exports = async (browser) => {
     const t = await page.$$eval(".ask-card", (ns) => ns.map((n) => n.textContent.replace(/\u00a0/g, " ")));
     ok(t[0].includes("FA901#.05.3W") && t[0].includes("60 000 000 so'm") && !t[0].includes("from") && t[1].endsWith("Reserved"), "a version's card has its own reference and price; a held design says why to staff", t);
     const down = (r) => (JSON.parse(r.request().postData()).action === "list" ? r.fulfill({ status: 500, contentType: "application/json", headers: CORS, body: JSON.stringify({ error: "Zz resting." }) }) : r.fallback());
-    await page.route(API, down); nextAsk({ cards: ["HD0001"] }); await send(page); await page.waitForSelector(".ask .err-panel");
-    ok(await count(page, ".ask-text") === 2 && await count(page, ".ask-card") === 2, "the cards do not come: the answer stands, the earlier cards too, and it says so");
-    await page.unroute(API, down); await page.click(".ask .err-panel .btn"); await page.waitForFunction(() => document.querySelectorAll(".ask-card").length === 3);
-    ok(!(await count(page, ".ask .err-panel")), "Try again brings them");
+    const state = () => page.evaluate(() => ({ text: document.querySelectorAll(".ask-text").length, cards: document.querySelectorAll(".ask-card").length, panels: document.querySelectorAll(".ask-cards .err-panel").length, words: document.querySelectorAll(".ask-cards :is(.stock, .ask-price)").length }));
+    const failed = () => page.waitForFunction(() => document.querySelector(".ask-cards .err-panel"));
+    await page.route(API, down); nextAsk({ cards: ["HD0001"] }); await send(page); await failed(); await settle(page);
+    let st = await state();
+    ok(st.text === 2 && st.cards === 0 && st.words === 0 && st.panels === 2, "a refresh that fails: the answers stand, no old price or stock word stays, and it says so", st);
+    await send(page, "Zz no cards"); await answered(page, 3); await settle(page);
+    ok((await state()).panels === 2, "an answer without cards has no error of its own", await state());
+    // Try again with the keyboard: the focus does not fall to the page
+    await page.unroute(API, down); await page.focus(".ask-cards .err-panel .btn"); await page.keyboard.press("Enter"); await page.waitForFunction(() => document.querySelectorAll(".ask-card").length === 3); await settle(page);
+    st = await state();
+    ok(st.panels === 0 && st.words === 6, "Try again brings them", st);
+    ok(await page.evaluate(() => document.activeElement === document.querySelector(".ask-cards a")), "and the focus is on the first card", await page.evaluate(() => document.activeElement.tagName));
+    // opened again while the list fails: a piece sold meanwhile does not go on saying In stock
+    await page.keyboard.press("Escape"); await gone(page); await page.route(API, down); await show(page); await failed(); await settle(page);
+    st = await state();
+    ok(st.cards === 0 && st.words === 0 && st.panels === 2 && !/In stock|Reserved|so'm/.test(await page.textContent(".ask .scroll")), "opened again and the list fails: no old price or stock word, Try again instead", st);
+    await page.focus(".ask-cards .err-panel .btn"); await page.keyboard.press("Enter"); await failed(); await settle(page);
+    st = await state();
+    ok(st.words === 0 && st.panels === 2 && await page.evaluate(() => !!document.activeElement.closest(".ask")), "Try again that fails too: still no old word, the focus stays in the panel", [st, await page.evaluate(() => document.activeElement.tagName)]);
+    await page.unroute(API, down);
     quiet(errors, "versions");
     await ctx.close(); setFolds(false); setHeld(false);
   }
@@ -280,6 +305,13 @@ module.exports = async (browser) => {
     // a failed first question: the examples are there again
     await page.click(".ask header button:has-text('New question')"); nextAsk([502, { code: "claude" }]); await send(page); await page.waitForSelector(".ask .err-panel");
     ok(await count(page, ".ask-ex") === 4, "a first question that failed: the examples are back");
+    // an example that fails while something is typed: the typing stays, and the failed question can be sent again
+    await page.click(".ask header button:has-text('New question')"); await page.fill("#ask-q", "Zz half typed");
+    const ex = await page.textContent(".ask-ex"); nextAsk([502, { code: "claude" }]); await page.click(".ask-ex"); await page.waitForSelector(".ask .err-panel");
+    ok(await page.inputValue("#ask-q") === "Zz half typed" && (await page.textContent(".ask .err-panel")).includes(NO) && (await page.textContent(".ask .err-panel")).includes(ex) && await count(page, ".ask .err-panel .btn") === 1, "a failed example: the typing stays, the question is still there with Try again", await page.textContent(".ask .err-panel"));
+    await page.click(".ask .err-panel .btn"); await answered(page); await settle(page);
+    ok(asks().at(-1).question === ex && await page.inputValue("#ask-q") === "Zz half typed" && !(await count(page, ".ask .err-panel")) && await page.evaluate(() => !!document.activeElement.closest(".ask")), "Try again sends that question and leaves the typing", asks().at(-1));
+    await page.click(".ask header button:has-text('New question')"); await page.fill("#ask-q", T);
     // switched off meanwhile: the button goes
     const n = statuses().length; nextAsk([503, { error: "Off.", code: "budget" }]);
     const off = (r) => (JSON.parse(r.request().postData()).action === "status" ? r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: '{"on":false,"left":0}' }) : r.fallback());
@@ -324,6 +356,15 @@ module.exports = async (browser) => {
     ok(await page.evaluate(() => document.activeElement.matches(".ask-wrong textarea")), "another answer arriving leaves the focus there");
     await page.click(".ask-wrong button:has-text('Send')"); await page.waitForSelector(".ask-wrong", { state: "detached" });
     ok(backs().at(-1).helpful === false && backs().at(-1).text === "Zz it is 52" && backs().at(-1).id === id && await pressed() === "false,true,false,false" && await page.evaluate(() => document.activeElement.textContent) === "Not right", "what is wrong goes with the answer's number", backs().at(-1));
+    // a Helpful that is answered late, after "Not right" was opened: the form stays
+    let free; const gate = new Promise((r) => { free = r; });
+    const late = async (r) => { if (JSON.parse(r.request().postData()).action === "feedback") await gate; return r.fallback(); };
+    await page.route(ASK_API, late);
+    const last = page.locator(".ask-item").last();
+    await last.locator(".ask-foot button:has-text('Helpful')").click(); await last.locator(".ask-foot button:has-text('Not right')").click();
+    await page.keyboard.type("Zz typing"); const sent = backs().length; free(); await page.waitForTimeout(250);
+    ok(backs().length === sent + 1 && await count(page, ".ask-wrong textarea") === 1 && await page.evaluate(() => document.activeElement.matches(".ask-wrong textarea") && document.activeElement.value === "Zz typing"), "a late Helpful leaves the Not right form, its words and the focus", [sent, backs().length]);
+    await last.locator(".ask-foot button:has-text('Not right')").click(); await page.unroute(ASK_API, late);
     await page.evaluate(() => setLang("ru")); await page.locator(".ask-foot button:has-text('Неверно')").last().click();
     ok(await page.textContent(".ask-wrong label") === "Что неверно?" && (await page.textContent(".ask-wrong button")) === "Отправить", "Russian: Not right", await page.textContent(".ask-wrong"));
     quiet(errors, "Helpful, Not right");
@@ -346,6 +387,23 @@ module.exports = async (browser) => {
     ok(own.length === 4 && !own.some((x) => plain.includes(x)) && /this piece/.test(own.join()), "its examples are about the piece on screen", own);
     ok(!ASKED.some((b) => /client|buyer|serial|price/i.test(Object.keys(b).join())), "nothing else goes with a question");
     quiet(errors, "from a design page");
+    await ctx.close();
+  }
+
+  // ------------------------------------ design A, the panel, the card of design B, and Back twice
+  {
+    setAsk(true);
+    const { ctx, page, errors } = await open(browser);
+    await signedIn(page); await toList(page, "#/list?avail=all"); await page.waitForSelector("#ask-btn");
+    await page.click(`.cards .card[href="#/model/${ring.model_id}"]`); await page.waitForSelector(".mp-top");
+    const a = page.url(); nextAsk({ cards: [sized.model_id] }); await show(page); await send(page); await page.waitForSelector(".ask-card"); await settle(page);
+    await page.click(".ask-card"); await gone(page); await page.waitForFunction((id) => S.model && S.model.data && S.model.data.model.model_id === id, sized.model_id); await settle(page);
+    ok(page.url() === PAGE + "#/model/" + sized.model_id, "from design A the card opens design B", page.url());
+    await page.goBack(); await page.waitForFunction((id) => S.curView === "model" && S.model.data && S.model.data.model.model_id === id, ring.model_id); await settle(page);
+    ok(page.url() === a && !(await count(page, ".ask")), "Back: design A, the panel closed", page.url());
+    await page.goBack(); await page.waitForSelector(".listbar"); await settle(page);
+    ok(page.url() === PAGE + "#/list?avail=all" && !(await count(page, ".ask, .mp-top")), "Back again: the list", page.url());
+    quiet(errors, "Back from a card");
     await ctx.close();
   }
 

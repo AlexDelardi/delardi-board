@@ -23,6 +23,8 @@ Object.assign(RU, {
   "From the Catalogue, {time}": "Из каталога, {time}",
   "{fact}: not confirmed": "{fact}: не подтверждено",
   "{fact}: no entry": "{fact}: нет данных",
+  "Not confirmed": "Не подтверждено",
+  "No entry": "Нет данных",
   "Helpful": "Помогло",
   "Not right": "Неверно",
   "Show all {n} in the list": "Показать все {n} в списке",
@@ -53,12 +55,12 @@ const ASK_MAX = 500, ASK_CARDS = 5;
 // on: the service said that this person may ask (null: not known). The rest is one conversation; askDrop puts a new object in
 // its place, so an answer on its way finds that S.ask is no longer the one it was asked for, and is dropped.
 //   items: { q, id, d (the answer; null while it is on its way), rows (its cards; undefined until they came), … }
-const askEmpty = (on, left) => ({ on, left, conversation: null, items: [], draft: "", asking: null, failed: null, cardSeq: 0, els: null });
-S.ask = askEmpty(null, 0);
+const askEmpty = (on) => ({ on, conversation: null, items: [], draft: "", asking: null, failed: null, again: null, cardSeq: 0, els: null });
+S.ask = askEmpty(null);
 function askDrop() {
   const A = S.ask;
   if (A.asking) A.asking.abort();
-  S.ask = askEmpty(A.on, A.left);
+  S.ask = askEmpty(A.on);
   if (A.els && !S.locked && !S.client) { S.ask.els = A.els; askDraw(); }
 }
 
@@ -82,7 +84,7 @@ async function askStatus() {
   let d = null;
   try { d = await askCall("status", {}, 20000); } catch (e) { /* no button */ }
   if (S.session !== sess || S.locked) return;
-  S.ask.on = !!(d && d.on === true); S.ask.left = (d && d.left) || 0;
+  S.ask.on = !!(d && d.on === true);
   askPlace();
 }
 window.addEventListener("online", () => { if (!S.ask.on) askStatus(); });
@@ -158,7 +160,7 @@ function askSync() {
   E.field.readOnly = !!A.asking;
   if (E.field.value !== A.draft) E.field.value = A.draft;
   if (A.asking) E.go.setAttribute("aria-disabled", "true"); else E.go.removeAttribute("aria-disabled");
-  E.fail.replaceChildren(...(A.failed ? [errorPanel(tr(A.failed))] : []));
+  E.fail.replaceChildren(...(A.failed ? [errorPanel(tr(A.failed), A.again, A.again && (() => askSend(A.again, true)))] : []));
 }
 const askToEnd = () => { const E = S.ask.els; if (E && S.ask.items.length) E.scroll.scrollTop = E.scroll.scrollHeight; };
 
@@ -169,7 +171,7 @@ async function askSend(text, example) {
   if (!q) { A.els.field.focus(); return; }
   const it = { q, d: null }, ctl = A.asking = new AbortController(), here = () => S.ask === A && S.session === sess && !S.locked && !S.client;
   const draft = example ? A.draft : "";   // an example leaves what was being typed where it is
-  A.draft = draft; A.failed = null;
+  A.draft = draft; A.failed = A.again = null;
   if (!A.items.length) A.els.list.replaceChildren();
   A.items.push(it);
   askAdd(it); askSync(); askSay(tr("Looking in the Catalogue…")); askToEnd();
@@ -182,7 +184,7 @@ async function askSend(text, example) {
   if (!here()) return;
   A.asking = null;
   if (err) return askFailed(it, err, draft);
-  A.conversation = d.conversation || A.conversation; if (typeof d.left === "number") A.left = d.left;
+  A.conversation = d.conversation || A.conversation;
   it.d = d; it.id = d.id;
   it.ids = (Array.isArray(d.cards) ? d.cards : []).filter((x) => typeof x === "string").slice(0, ASK_CARDS);
   if (!A.els) return;            // the panel is closed: it is there when it is opened again
@@ -191,15 +193,18 @@ async function askSend(text, example) {
   A.els.scroll.scrollTop = it.node.offsetTop - A.els.list.offsetTop;
   askCards();
 }
-// It did not go: the question is back in the field. 401: locked, as after every call. Off, over the budget, no right: asked
+// It did not go: the question is back in the field, or, where the field holds other typing (an example), it is kept in the
+// error panel, whose Try again sends it. 401: locked, as after every call. Off, over the budget, no right: asked
 // again whether there is a button.
 function askFailed(it, e, draft) {
   const A = S.ask, off = e.status === 403 || (e.status === 503 && (e.code === "off" || e.code === "budget"));
   if (e.status === 401) { lockDown(); return; }
   A.items = A.items.filter((x) => x !== it);
-  A.draft = draft && draft.trim() ? draft : it.q;
+  const typed = !!(draft && draft.trim());
+  A.draft = typed ? draft : it.q;
   A.failed = e.code === "limit" ? "You have reached today's limit. The search and filters work as usual."
     : off ? "Questions are not available now. The search and filters work as usual." : "No answer came. Your question is still here. Try again.";
+  A.again = typed && e.code !== "limit" && !off ? it.q : null;
   if (e.status === 503 || off) askStatus();
   if (!A.els) return;
   it.node.remove(); askSay("");
@@ -223,13 +228,13 @@ function askAdd(it) {
   if (old) old.replaceWith(it.node); else E.list.append(it.node);
   if (d) askRows(it);
 }
-// Where the answer comes from: the facts it could not give or confirm, by their names on the design page, else the time.
-// An answer whose figures were not checked does not say that they are the Catalogue's.
+// Where the answer comes from. Only an answer that is "ok" says that it is from the Catalogue, with the time; one with facts
+// it could not give or confirm names them as the design page does, and says the same without a name where it has none.
 function askSource(d) {
-  const form = { missing: "{fact}: no entry", unconfirmed: "{fact}: not confirmed" }[d.status];
-  const facts = form ? (Array.isArray(d.facts) ? d.facts : []).filter((k) => Object.prototype.hasOwnProperty.call(ATTR, k) && ATTR[k].l).map((k) => tr(form, { fact: tr(ATTR[k].l) })) : [];
-  if (facts.length) return facts.join(" · ");
-  return d.status === "unchecked" || isNaN(new Date(d.at)) ? "" : tr("From the Catalogue, {time}", { time: inTashkent(d.at).toISOString().slice(11, 16) });
+  const form = { missing: ["{fact}: no entry", "No entry"], unconfirmed: ["{fact}: not confirmed", "Not confirmed"] }[d.status];
+  if (!form) return d.status !== "ok" || isNaN(new Date(d.at)) ? "" : tr("From the Catalogue, {time}", { time: inTashkent(d.at).toISOString().slice(11, 16) });
+  const facts = (Array.isArray(d.facts) ? d.facts : []).filter((k) => Object.prototype.hasOwnProperty.call(ATTR, k) && ATTR[k].l);
+  return facts.length ? facts.map((k) => tr(form[0], { fact: tr(ATTR[k].l) })).join(" · ") : tr(form[1]);
 }
 // The list with everything the answer found, where the page's address can say those filters. If it cannot, the list would
 // show another number than the button: then there is no button.
@@ -262,7 +267,7 @@ async function askCards() {
   catch (e) { err = e; }
   if (S.ask !== A || A.cardSeq !== seq || S.locked || S.client) return;
   for (const it of its) {
-    it.failed = err && !it.rows ? err : null;
+    it.failed = err && it.ids.length ? err : null;   // then no card stays: its price and stock word may no longer be true
     if (!err) it.rows = it.ids.map((id) => by.get(id)).filter(Boolean);
     if (A.els) askRows(it);
   }
@@ -273,9 +278,18 @@ function askRows(it) {
   if (it.drawn === now) return;
   const on = it.cards.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
   it.drawn = now;
-  it.cards.replaceChildren(...(it.failed ? [errorPanel(whyText(it.failed), null, () => { it.failed = null; askRows(it); askCards(); })]
+  it.cards.replaceChildren(...(it.failed ? [errorPanel(whyText(it.failed), null, () => askRetryCards(it))]
     : it.rows ? it.rows.map(askCard) : it.ids.map(() => el("div", { class: "skel" }))));
   if (on) ([...it.cards.querySelectorAll("a")].find((a) => a.getAttribute("href") === on) || S.ask.els.close).focus({ preventScroll: true });
+}
+// Try again on the cards. Its button goes, so the focus waits on Close and then takes the first card. The cards from before
+// are not drawn while the new ones are on their way.
+async function askRetryCards(it) {
+  S.ask.els.close.focus({ preventScroll: true });
+  it.failed = null; it.rows = undefined; askRows(it);
+  await askCards();
+  const E = S.ask.els, first = it.cards.querySelector("a");
+  if (E && first && document.activeElement === E.close) first.focus({ preventScroll: true });
 }
 // One design: this very reference, with its own price, also where a design has several versions.
 function askCard(m) {
@@ -326,13 +340,13 @@ async function askOpinion(it, helpful) {
   it.sending = false;
   if (S.ask !== A || S.session !== sess || S.locked || S.client) return;
   if (err && err.status === 401) { lockDown(); return; }
-  if (err) it.helpful = was; else it.wrong = false;
+  if (err) it.helpful = was; else if (!helpful) it.wrong = false;   // a "Helpful" answered late leaves the form that was opened after it
   it.unsent = !!err && !helpful;
   if (err && helpful) toast(tr(NO_ANSWER), true);
   if (!A.els) return;
   const inForm = it.foot.host.contains(document.activeElement);
   askOpinionDraw(it);
-  if (!err && inForm) it.foot.no.focus({ preventScroll: true });
+  if (!err && !helpful && inForm) it.foot.no.focus({ preventScroll: true });
 }
 
 /* ------------------------------------------------ the on-screen keyboard */
