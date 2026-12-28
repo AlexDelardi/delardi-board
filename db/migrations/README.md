@@ -697,4 +697,5 @@ size kept its own copy of the file.
 - The migration moves nothing. Pointing the copies at one file, and later deleting the spare files, are separate data steps.
 
 Order: this migration, the drift check and its record, the merge, then the data step. No service to deploy.
-Undo: `db/rollback/cat_photo_01_shared_file_rollback.sql`; it refuses while two photos share a file. Test: `db/tests/cat_t14_shared_photo.sql`.
+Undo: `db/rollback/cat_photo_01_shared_file_rollback.sql`; it refuses while two photos share a file. Test: `db/tests/cat_t14_shared_photo.sql`;
+`ops_t5_freeze_copy.sql` undoes this step first and applies it again.

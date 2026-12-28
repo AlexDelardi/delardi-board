@@ -1,5 +1,8 @@
 -- Several designs show one picture file (20270123_cat_photo_01_shared_file). Invented rows. Rolled back.
+\set pic_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/cat_photo_01_shared_file_rollback.sql`
+\set pic_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270123_cat_photo_01_shared_file.sql db/migrations/archive/20270123_cat_photo_01_shared_file.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
+select set_config('zz.undo', :'pic_rollback', true) is not null as set_undo;
 do $$
 declare v_a uuid; v_b uuid; v_c uuid; pa bigint; pb bigint; pc bigint; pt bigint; res jsonb; r jsonb;
   gone constant jsonb := '{"path_full":"zz/s/1-1200.webp","path_thumb":"zz/s/1-400.webp"}'; kept constant jsonb := '{"path_full":null,"path_thumb":null}';
@@ -52,6 +55,27 @@ begin
   insert into cat_photos(model_id, variant_id, path_full, path_thumb, source_file) values ('ZZ-SHP-C', 'ZZ-SHP-C-WG', 'zz/s/3-1200.webp', 'zz/s/2-400.webp', 'u.webp');
   res := cat_photo_remove(v_b, pt, 'ZZ Shp Editor');
   assert res->'removed' = '{"path_full":"zz/s/2-1200.webp","path_thumb":null}'::jsonb, res::text;
+end $$;
+-- the undo refuses while a file is shared (here the thumbnail no longer is, the picture is made to be), with nothing changed
+insert into cat_photos(model_id, variant_id, path_full, path_thumb, source_file) values ('ZZ-SHP-A', 'ZZ-SHP-A-WG', 'zz/s/3-1200.webp', 'zz/s/9.webp', 'w.webp');
+do $$ begin
+  begin execute current_setting('zz.undo'); assert false, 'undone while shared';
+  exception when raise_exception then assert sqlerrm like 'Some photos share a file%', sqlerrm; end;
+  assert exists (select 1 from pg_constraint where conname = 'cat_photos_model_id_path_full_key'), 'refused: nothing changed';
+end $$;
+delete from cat_photos where source_file = 'w.webp';
+-- without a shared file it goes back, and the step runs again, twice
+:pic_rollback
+do $$ begin
+  assert exists (select 1 from pg_constraint where conname = 'cat_photos_path_full_key')
+     and not exists (select 1 from pg_constraint where conname = 'cat_photos_model_id_path_full_key'), 'undone';
+  assert pg_get_functiondef('public.cat_photo_remove(uuid,bigint,text)'::regprocedure) not like '%still uses%', 'the function of before';
+end $$;
+:pic_body
+:pic_body
+do $$ begin
+  assert exists (select 1 from pg_constraint where conname = 'cat_photos_model_id_path_full_key')
+     and pg_get_functiondef('public.cat_photo_remove(uuid,bigint,text)'::regprocedure) like '%still uses%', 'applied again';
 end $$;
 select 'cat_t14_shared_photo ok' as result;
 rollback;
