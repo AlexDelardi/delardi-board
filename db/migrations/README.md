@@ -685,3 +685,16 @@ the client's page.
 Order: this migration, the merge, then crm-api and catalogue-api v27. The pages and the services from before work with it.
 Undo: `db/rollback/cat_reserve_01_client_rollback.sql` (the history keeps its clients). Test: `db/tests/cat_t13_reserve_client.sql`;
 `ops_t5_freeze_copy.sql` undoes this step first and applies it again.
+
+## Catalogue: several designs show one picture file
+
+`20270123_cat_photo_01_shared_file.sql` (Alex, 28 Dec 2026). A brand gives one picture for every carat size of a design; until now each
+size kept its own copy of the file.
+
+- **`cat_photos`**: a file may stand on more than one design, once per design (`unique (model_id, path_full)` in place of `unique (path_full)`).
+- **`cat_photo_remove`** names a file for deletion only when no other photo uses it. Inventory's service deletes what is named and
+  passes over an empty name, so it needs no new version. `cat_photo_add` still refuses a file name that is taken.
+- The migration moves nothing. Pointing the copies at one file, and later deleting the spare files, are separate data steps.
+
+Order: this migration, the drift check and its record, the merge, then the data step. No service to deploy.
+Undo: `db/rollback/cat_photo_01_shared_file_rollback.sql`; it refuses while two photos share a file. Test: `db/tests/cat_t14_shared_photo.sql`.
