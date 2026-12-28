@@ -1,8 +1,7 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. One waits for its go-live today:
-`20270126_ast_02_right.sql` (the Catalogue assistant's own right, the last section). A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
+and the ones gone live since the baseline was last refreshed. All of them are live today; the last, `20270126_ast_02_right.sql` (the Catalogue assistant's own right), since 28 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
 refreshed, and only then moves to `archive/`: `20270122_cat_reserve_01_client.sql`, `20270123_cat_photo_01_shared_file.sql`
 and `20270124_perf_big_01_ticket.sql` ("Performance: the big ticket bonus", live since 28 Dec 2026; its scheme's rule is
 a data row put in after the merge) and `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
@@ -754,7 +753,7 @@ Undo: `enabled = false` hides it; `db/rollback/ast_01_assistant_rollback.sql` re
 
 ## Catalogue: the assistant's own right
 
-`20270126_ast_02_right.sql` (asked by Alex, 28 Dec 2026). **Waits for go-live.** The assistant can be given to people who do
+`20270126_ast_02_right.sql` (asked by Alex, 28 Dec 2026). Live since 28 Dec 2026 (the database step; the Access page follows with the merge). The assistant can be given to people who do
 not edit the Catalogue.
 
 - **A right of its own**, `board_users.can_ask_assistant` ("Ask the assistant" in Access, in the Catalogue's group).
