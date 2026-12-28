@@ -23,7 +23,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
 import { foreignFigures, foreignPrices, maskPersonal } from "./assistant-check.ts";
 import { ASK_ANSWER, ASK_FACTS, ASK_MODELS, ASK_NO_MORE, ASK_STATUS, ASK_SYSTEM, ASK_WORDS, askAgain, askTools, askUsd } from "./assistant-prompt.ts";
-import { type LkDb, lkOnScreen, lkRun, lkSeen, lkStill } from "./assistant-lookups.ts";
+import { type LkDb, lkDoubt, lkEarlier, lkOnScreen, lkRun, lkSeen, lkStill } from "./assistant-lookups.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 // The database key: the new secret key when the function has one, else the legacy service key (as in catalogue-api).
@@ -44,6 +44,8 @@ const MAX_CARDS = 5;
 const MAX_REQUESTS = 9;      // four searches one by one, the answer, one repeat, one correction, and a little room
 const ANSWER_MS = 45_000;
 const MAX_TOKENS = 4000;
+const RUN_QUESTIONS = 200;    // for one key of question_run
+const CHARS_A_TOKEN = 3;      // a guess, rather too many tokens than too few: only for a request that never told its usage
 
 class HttpErr extends Error {
   status: number;
@@ -190,12 +192,18 @@ async function answerQuestion(q: Asked): Promise<AskAnswer & { usd: number; ms: 
     if (begun?.ok !== true) throw (REFUSED[begun?.reason ?? ""] ?? REFUSED.off)();
     const ledger: Ledger = { usd: 0, lookups: [], found: [] };
     const finish = async (p: Record<string, unknown>) => {
-      const ms = Date.now() - started;
-      // the answer is worth more than its line in the log
-      try { await rpc("ast_finish", { p_id: begun.id, p: { ...p, found_ids: ledger.found, lookups: ledger.lookups, usd: ledger.usd, ms } }); }
+      const ms = Date.now() - started, line = { p_id: begun.id, p: { ...p, found_ids: ledger.found, lookups: ledger.lookups, usd: ledger.usd, ms } };
+      // once more when it fails; after that the answer is worth more than its line in the log
+      try { await rpc("ast_finish", line).catch(() => rpc("ast_finish", line)); }
       catch (e) { console.error("assistant-api: the log was not finished:", faultOf(e)); }
       return ms;
     };
+    // a model without a price here would cost money that nobody counts
+    if (!Object.hasOwn(ASK_MODELS, begun.model)) {
+      console.error("assistant-api: the settings name a model that this service does not know");
+      await finish({ status: "error" });
+      throw REFUSED.off();
+    }
     try {
       const a = await converse(q, begun, key, stop.signal, ledger);
       // a text for the client is kept with the answer, so that "make it shorter" has something to go by
@@ -215,6 +223,7 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   const [screen, notes] = await Promise.all([
     lkOnScreen(read, seen, q.model_id, q.variant_id),
     select("ast_notes?approved=is.true&select=key,title&order=key", signal),
+    lkEarlier(read, seen, turns.flatMap((t) => t.found_ids ?? [])),
   ]);
   ledger.found = [...seen.found];
   const questions = [...turns.map((t) => t.question), q.question];
@@ -240,7 +249,11 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
       if (signal.aborted) throw slow();
       let r: Anthropic.Message;
       try { r = await client.messages.create({ ...fixed, messages }, { signal }); } catch (e) {
-        if (signal.aborted) throw slow();
+        if (signal.aborted) {
+          // paid for, but its usage never came: its input is estimated (what Claude had written by then is not known)
+          ledger.usd += askUsd(begun.model, { input_tokens: Math.ceil(JSON.stringify({ ...fixed, messages }).length / CHARS_A_TOKEN) });
+          throw slow();
+        }
         const status = (e as { status?: unknown })?.status;
         console.error("assistant-api: Claude did not answer:", typeof status === "number" ? "status " + status : "no connection");
         throw noAnswer();
@@ -279,7 +292,7 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   const declined = { text: ASK_WORDS.declined[q.lang], client_text: null, cards: [], more: null, status: "declined", facts: [] };
   // What has no source, in the words for the seller and in those for the client.
   const foreign = (f: Final) => {
-    const said = [f.answer, f.client_text ?? ""].join("\n"), prices = foreignPrices(said, questions);
+    const said = [f.answer, f.client_text ?? ""].join("\n"), prices = foreignPrices(said, questions, seen.names);
     const figures = foreignFigures(said, [...seen.allowed, ...questions, ...turns.map((t) => t.answer)]);
     return { prices, figures, any: prices.length + figures.length > 0 };
   };
@@ -301,20 +314,27 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   const cards = await lkStill(read, [...new Set(final.piece_ids)].filter((id) => known.has(id)).slice(0, MAX_CARDS));
   if (bad.any) return { text: ASK_WORDS.unchecked[q.lang], client_text: null, cards, more: null, status: "unchecked", facts: [] };
 
-  // An answer that rests on an unconfirmed fact and does not say so. The states are those of the pieces it shows, else of every
-  // piece opened. One doubtful colour is enough for the mark; the client's text goes only when no piece or colour has it confirmed.
-  const opened = [...seen.states.keys()], about = opened.filter((id) => cards.includes(id));
-  const states = (k: string) => (about.length ? about : opened).flatMap((id) => seen.states.get(id)?.get(k) ?? []);
-  const doubt = (s: string) => s === "unconfirmed" || s === "conflict";
-  const doubtful = final.fact_keys.some((k) => states(k).some(doubt)), sure = final.fact_keys.some((k) => states(k).length > 0 && states(k).every(doubt));
-  // the page writes "not confirmed" or "no entry" beside each of the facts: with those two only the facts that are so
-  const status = final.status === "ok" && doubtful ? "unconfirmed" : final.status;
   // the search behind the answer: the last one that found a piece it shows, else the last one that found anything
   const find = seen.finds.findLast((f) => f.ids.some((id) => cards.includes(id))) ?? seen.finds.at(-1);
+  // ---- what is not confirmed. The facts the answer rests on: those Claude names, those whose figure it gives when no sure result
+  // has that figure, and those through which a search found a piece it shows. One in doubt, in any piece or colour looked at,
+  // marks the answer, whatever status Claude gave it.
+  const said = [final.answer, final.client_text ?? ""].join("\n");
+  const unsure = foreignFigures(said, seen.sure).filter((x) => !foreignPrices(x, []).length);
+  const told = seen.doubtful.filter((d) => { const other = foreignFigures(said, [d.text]); return unsure.some((x) => !other.includes(x)); }).map((d) => d.key);
+  const rests = [...new Set([...final.fact_keys, ...told, ...seen.finds.flatMap((f) => cards.flatMap((id) => f.doubts[id] ?? []))])];
+  const doubtful = rests.filter((k) => [...seen.states.values()].some((s) => s.get(k)?.some(lkDoubt)));
+  const status = doubtful.length && final.status !== "declined" ? "unconfirmed" : final.status;
+  // A client's text stands on pieces opened in this question and on nothing in doubt; an earlier answer is no source for it.
+  const sound = status !== "declined" && !doubtful.length && seen.opened.size > 0 && cards.every((id) => seen.opened.has(id))
+    && !foreignFigures(final.client_text ?? "", [...seen.allowed, ...questions]).length;
+  // the page writes "not confirmed" or "no entry" beside each of the facts: with those two only the facts that are so
+  const about = cards.some((id) => seen.opened.has(id)) ? cards : [...seen.opened];
+  const onFile = (k: string) => about.some((id) => seen.states.get(id)?.has(k));
   return {
-    text: final.answer, client_text: final.status === "declined" || (final.status === "ok" && sure) ? null : final.client_text, cards,
+    text: final.answer, client_text: sound ? final.client_text : null, cards,
     more: final.show_all && find && find.total > cards.length ? { filters: find.filters, total: find.total } : null,
-    status, facts: final.fact_keys.filter((k) => (status === "missing" ? !states(k).length : status !== "unconfirmed" || !states(k).length || states(k).some(doubt))),
+    status, facts: status === "unconfirmed" && doubtful.length ? doubtful : status === "missing" || status === "unconfirmed" ? final.fact_keys.filter((k) => !onFile(k)) : final.fact_keys,
   };
 }
 
@@ -362,10 +382,12 @@ async function handle(body: Record<string, unknown>) {
   if (action === "question_run") {
     const key = str(body.run_key, 200), refused = "That key is not valid or has expired.";
     if (!key || key.length < 32) throw new HttpErr(401, refused);
-    const ok = await select(`cat_import_tokens?token_hash=eq.${await sha256hex(key)}&purpose=eq.assistant_run&expires_at=gt.${new Date().toISOString()}&select=token_hash`);
-    if (!ok?.length) throw new HttpErr(401, refused);
+    const [made] = await select(`cat_import_tokens?token_hash=eq.${await sha256hex(key)}&purpose=eq.assistant_run&expires_at=gt.${new Date().toISOString()}&select=created_at`) ?? [];
+    if (!made) throw new HttpErr(401, refused);
     const model = str(body.model, 60) ?? "";
     if (!Object.hasOwn(ASK_MODELS, model)) throw new HttpErr(400, "Unknown model.", "model");
+    const asked = await select(`ast_log?actor=eq.question_run&at=gte.${encodeURIComponent(made.created_at)}&select=id&limit=${RUN_QUESTIONS}`);
+    if (asked?.length >= RUN_QUESTIONS) throw new HttpErr(429, `A key is good for ${RUN_QUESTIONS} questions.`, "limit");
     return await answerQuestion({ actor: "question_run", conversation: crypto.randomUUID(), lang: langOf(body.lang), question: questionOf(body.question), runModel: model });
   }
 

@@ -218,11 +218,12 @@ const piece = (variant_id, size) => ({ variant_id, size, ...hush(["serial", "pri
 const tables = () => ({
   cat_models: [model("ZZ-1"), model("ZZ-2", { in_stock: false, brand: "Zz Other" }), model("ZZ-3", { hidden: true }), model("ZZ-4", { in_stock: false, qty_transit: 2, to_order: true, is_new: true }), model("ZZ-5"), model("ZZ-6"), model("ZZ-7"), model("ZZ-8")],
   cat_variants: [colour("ZZ-1-W", "ZZ-1"), colour("ZZ-1-Y", "ZZ-1", { colour_name_en: "Yellow", colour_name_ru: "Жёлтый", in_stock: false }), colour("ZZ-2-W", "ZZ-2", { in_stock: false }), colour("ZZ-3-W", "ZZ-3"), colour("ZZ-4-W", "ZZ-4")],
-  cat_live_pieces: [piece("ZZ-1-W", "52"), piece("ZZ-1-W", "52"), piece("ZZ-1-W", "54"), piece("ZZ-1-W", null)],
+  cat_live_pieces: [piece("ZZ-1-W", "52"), piece("ZZ-1-W", "52"), piece("ZZ-1-W", "54"), piece("ZZ-1-W", null), piece("ZZ-1-W", null)],
   cat_attributes: [factRow("ZZ-1-W", "metal", "white gold"), factRow("ZZ-1-W", "total_weight_g", "6.2"), factRow("ZZ-1-W", "stones", "Zz stones", "unconfirmed"), factRow("ZZ-1-W", "setting", "Zz setting", "conflict"), factRow("ZZ-1-Y", "setting", "Zz setting"),
     factRow("ZZ-1-W", "finish", "satin", "colibri_only"), factRow("ZZ-1-W", "receipt_name", SECRET), factRow("ZZ-1-W", "zz_new_key", SECRET), factRow("ZZ-2-W", "total_weight_g", "9.9")],
   ast_notes: [{ key: "reserve", title: "Zz reserving", body_en: "Zz press Reserve.", body_ru: "Зз нажмите.", approved: true }, { key: "draft", title: SECRET, body_en: SECRET, body_ru: SECRET, approved: false }],
-  cat_import_tokens: [{ token_hash: sha(RUN_KEY), purpose: "assistant_run", expires_at: "2099-01-01T00:00:00Z" }, { token_hash: sha("old-" + RUN_KEY), purpose: "assistant_run", expires_at: "2020-01-01T00:00:00Z" },
+  ast_log: [],
+  cat_import_tokens: [{ token_hash: sha(RUN_KEY), purpose: "assistant_run", created_at: "2026-12-28T10:00:00.5+00:00", expires_at: "2099-01-01T00:00:00Z" }, { token_hash: sha("old-" + RUN_KEY), purpose: "assistant_run", expires_at: "2020-01-01T00:00:00Z" },
     { token_hash: sha("load-" + RUN_KEY), purpose: "load", expires_at: "2099-01-01T00:00:00Z" }],
   cat_import_runs: [{ id: 1 }],
 });
@@ -240,7 +241,7 @@ const final = (over) => says("end_turn", [{ type: "text", text: JSON.stringify({
 const open1 = () => use(["open_piece", { model_id: "ZZ-1" }]);
 
 function service(over = {}) {
-  const w = { reqs: [], sent: [], errors: [], timers: [], clients: [], T: tables(), session: { ok: true, name: "Zz Person", expires_at: "2099-01-01T00:00:00Z" }, begin: null, turns: [], script: [], total: 1, hits: ["ZZ-1"], broken: {},
+  const w = { reqs: [], sent: [], errors: [], timers: [], clients: [], T: tables(), session: { ok: true, name: "Zz Person", expires_at: "2099-01-01T00:00:00Z" }, begin: null, turns: [], script: [], total: 1, hits: ["ZZ-1"], rows: {}, broken: {},
     env: { SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "service-key", ANTHROPIC_API_KEY: CLAUDE_KEY }, ...over };
   const res = (x, status = 200) => new Response(x === undefined ? null : JSON.stringify(x), { status });
   class Anthropic {
@@ -258,7 +259,7 @@ function service(over = {}) {
     const u = new URL(String(url)), name = u.pathname.replace("/rest/v1/", ""), body = init.body ? JSON.parse(init.body) : null;
     w.reqs.push({ name, query: decodeURIComponent(u.search), body });
     if (init.signal && init.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
-    if (w.broken[name]) return res({ code: "23514", message: "Zz row (" + SECRET + ")", details: SECRET }, 400);
+    if (typeof w.broken[name] === "number" ? w.broken[name]-- > 0 : w.broken[name]) return res({ code: "23514", message: "Zz row (" + SECRET + ")", details: SECRET }, 400);
     if (name === "rpc/ses_check") return res(w.session);
     if (name === "rpc/ast_status") return res({ on: true, left: 12 });
     if (name === "rpc/ast_begin") return res(w.begin || { ok: true, id: 7, left: 11, model: body.p_run_model || "claude-sonnet-5-6", turns: w.turns });
@@ -266,13 +267,14 @@ function service(over = {}) {
     if (name === "rpc/ast_feedback") return res(body.p_id === 7);
     if (name === "rpc/cat_ru_for") return res(body.vals.filter((v) => v === "white gold").map((en) => ({ en, ru: "белое золото" })));
     if (name === "rpc/cat_filter_v2") return res(body.p_request.action === "facets" ? { total: 9, facets: FACETS }
-      : { total: w.total, normalised_filters: body.p_request.filters, rows: w.hits.map((id) => ({ ...w.T.cat_models.find((m) => m.model_id === id), price_min_uzs: 40000001, price_max_uzs: 41000001, matched_models: [id], eligible_attributes: SECRET })) });
+      : { total: w.total, normalised_filters: body.p_request.filters, rows: w.hits.map((id) => { const m = w.T.cat_models.find((x) => x.model_id === id); return { ...m, price_min_uzs: 40000001, price_max_uzs: 41000001, matched_models: [id], eligible_attributes: SECRET,
+        matched_variant_ids: w.T.cat_variants.filter((v) => v.model_id === id).map((v) => v.variant_id), eligible_availability: { boutique: m.in_stock, transit: m.qty_transit > 0, order: m.to_order }, ...w.rows[id] }; }) });
     if (!w.T[name]) return res({ message: "unexpected path " + name }, 404);
     let rows = w.T[name];
     for (const [k, v] of u.searchParams) {
       if (["select", "order", "limit"].includes(k)) continue;
-      const m = v.match(/^(eq|in|is|gt)\.(.*)$/), list = m[1] === "in" ? m[2].slice(1, -1).split(",").map((x) => x.replace(/"/g, "")) : null;
-      rows = rows.filter((r) => (list ? list.includes(r[k]) : m[1] === "gt" ? r[k] > m[2] : String(r[k]) === m[2]));
+      const m = v.match(/^(eq|in|is|gte?)\.(.*)$/), list = m[1] === "in" ? m[2].slice(1, -1).split(",").map((x) => x.replace(/"/g, "")) : null;
+      rows = rows.filter((r) => (list ? list.includes(r[k]) : m[1] === "gt" ? r[k] > m[2] : m[1] === "gte" ? r[k] >= m[2] : String(r[k]) === m[2]));
     }
     return res(rows);
   };
@@ -389,7 +391,7 @@ async function leakChecks() {
   eq(Object.keys(found), ["total", "designs"], "find_pieces: its fields");
   const DESIGN = ["model_id", "article", "brand", "collection", "model_name", "name_en", "name_ru", "category", "retail_category", "gender", "availability", "price_min_uzs", "price_max_uzs", "is_new"];
   check("a design has the allowed fields and no other", [...found.designs, opened, ...compared.designs].every((d) => Object.keys(d).every((k) => DESIGN.includes(k) || k === "colours")), found.designs);
-  check("a colour and a fact too", [opened, ...compared.designs].every((d) => d.colours.every((c) => Object.keys(c).every((k) => ["colour_en", "colour_ru", "availability", "sizes_in_stock", "description_en", "description_ru", "facts"].includes(k)) && c.facts.every((f) => Object.keys(f).every((k) => ["key", "value", "ru", "state"].includes(k))))), opened);
+  check("a colour and a fact too", [opened, ...compared.designs].every((d) => d.colours.every((c) => Object.keys(c).every((k) => ["colour_en", "colour_ru", "availability", "sizes_in_stock", "pieces_without_size", "description_en", "description_ru", "facts"].includes(k)) && c.facts.every((f) => Object.keys(f).every((k) => ["key", "value", "ru", "state"].includes(k))))), opened);
   check("a design with nothing to be had is not available now, without a reason", found.designs[1].availability.join() === "not_available_now" && found.designs[0].availability.join() === "in_boutique" && found.designs[2].availability.join() === "in_transit,to_order", found.designs);
   check("the filter's prices in a search, the design's own when it is opened", found.designs[0].price_min_uzs === 40000001 && opened.price_max_uzs === 32000001, [found.designs[0], opened.price_max_uzs]);
   eq(opened.colours[0].sizes_in_stock, ["52", "54"], "each size once");
@@ -433,7 +435,7 @@ async function searchChecks() {
   w = await run([use(["read_note", { key: "reserve" }]), final({ answer: "Zz press Reserve.", piece_ids: [] })]); check("read_note", w.results()[0].body_en === "Zz press Reserve." && w.r.d.cards.length === 0, w.results());
 
   w = await run([use(...[1, 2, 3, 4, 5].map((n) => ["find_pieces", { q: "zz" + n }])), use(["open_piece", { model_id: "ZZ-1" }]), final()]);
-  check("the fifth search does not reach the database, nor the sixth", w.r.st === 200 && w.of("rpc/cat_filter_v2").length === 4 && !w.of("cat_variants").length && /No more searches/.test(w.results()[4]) && /No more searches/.test(w.results()[5]) && w.finished()[0].lookups.length === 4, w.results());
+  check("the fifth search does not reach the database, nor the sixth", w.r.st === 200 && w.of("rpc/cat_filter_v2").length === 4 && !w.of("cat_live_pieces").length && /No more searches/.test(w.results()[4]) && /No more searches/.test(w.results()[5]) && w.finished()[0].lookups.length === 4, w.results());
   w = await run(Array.from({ length: 30 }, () => open1())); check("a Claude that only searches is stopped", w.r.st === 502 && w.sent.length < 12 && w.finished().length === 1, [w.r, w.sent.length]);
 }
 
@@ -453,11 +455,110 @@ async function answerChecks() {
 
   w = await run([open1(), final({ client_text: "Zz of white gold." })]); check("a text for the client, kept in the log beside the answer", w.r.d.client_text === "Zz of white gold." && w.finished()[0].answer === "Zz answer.\n\nZz of white gold.", w.finished());
   w = await run([open1(), final({ status: "ok", fact_keys: ["metal", "stones"], client_text: "Zz stones." })]); check("an unconfirmed fact told as certain: the answer is marked, the client's text goes", w.r.d.status === "unconfirmed" && w.r.d.facts.join() === "stones" && w.r.d.client_text === null && w.finished()[0].status === "unconfirmed", w.r.d);
-  w = await run([open1(), final({ status: "ok", fact_keys: ["setting"], client_text: "Zz setting." })]); check("in doubt for one colour only: marked, the client's text stays", w.r.d.status === "unconfirmed" && w.r.d.client_text === "Zz setting.", w.r.d);
+  w = await run([open1(), final({ status: "ok", fact_keys: ["setting"], client_text: "Zz setting." })]); check("in doubt for one colour: marked, and the client's text goes", w.r.d.status === "unconfirmed" && w.r.d.client_text === null, w.r.d);
   w = await run([open1(), final({ status: "ok", fact_keys: ["metal", "finish"] })]); check("confirmed, and from the boutique's own records: ok", w.r.d.status === "ok" && w.r.d.facts.join() === "metal,finish", w.r.d);
-  w = await run([open1(), final({ status: "unconfirmed", fact_keys: ["metal", "stones"], client_text: "Zz of white gold." })]); check("an answer that says so itself keeps its client's text, and only the fact in doubt is named (the page writes: not confirmed)", w.r.d.status === "unconfirmed" && w.r.d.client_text === "Zz of white gold." && w.r.d.facts.join() === "stones", w.r.d);
+  for (const status of ["unconfirmed", "missing"]) { w = await run([open1(), final({ status, fact_keys: ["metal", "stones"], client_text: "Zz of white gold." })]); check("the answer itself says " + status + ": no client's text on a fact in doubt, and only that fact is named", w.r.d.status === "unconfirmed" && w.r.d.client_text === null && w.r.d.facts.join() === "stones" && w.finished()[0].answer === "Zz answer.", w.r.d); }
+  w = await run([open1(), final({ status: "missing", fact_keys: ["certificate"], client_text: "Zz of white gold." })]); check("a missing fact leaves the client's text", w.r.d.status === "missing" && w.r.d.client_text === "Zz of white gold.", w.r.d);
   w = await run([open1(), final({ status: "missing", fact_keys: ["metal", "certificate", "receipt_name"] })]); check("a missing fact is named; one that is on file and an unknown key are not", w.r.d.status === "missing" && w.r.d.facts.join() === "certificate", w.r.d);
   w = await run([final({ status: "declined", client_text: "Zz", piece_ids: [] })]); check("a declined question has no text for the client", w.r.d.status === "declined" && w.r.d.client_text === null, w.r.d);
+}
+
+// Review round 1: what is not confirmed is said to be so, by the code where Claude does not.
+async function doubtChecks() {
+  const T = (...facts) => { const t = tables(); t.cat_attributes.push(...facts); return t; };
+  const carat = factRow("ZZ-1-W", "centre_stone_carat", "7.7", "unconfirmed");
+  const compare = () => use(["compare_pieces", { model_ids: ["ZZ-1", "ZZ-2"] }]);
+  let w = await run([compare(), final({ piece_ids: ["ZZ-2"], fact_keys: ["stones"], client_text: "Zz." })]);
+  check("two compared, the fact in doubt is of the one that is no card: marked", w.r.d.status === "unconfirmed" && w.r.d.facts.join() === "stones" && w.r.d.client_text === null, w.r.d);
+
+  const turns = [{ question: "Zz?", answer: "Zz has 7.7 ct, not confirmed.", found_ids: ["ZZ-1"] }];
+  for (const piece_ids of [["ZZ-1"], []]) {
+    w = await run([final({ piece_ids, client_text: "Zz has 7.7 ct." })], "Zz text for the client", {}, { turns, T: T(carat) }); check("a client's text on a piece not opened in this question goes (cards: " + piece_ids + ")", w.r.st === 200 && w.r.d.client_text === null, w.r.d);
+  }
+  w = await run([final({ piece_ids: [], client_text: "Zz of white gold." })], "Zz?", {}, { turns }); check("nor without a card or a figure, when nothing was opened", w.r.d.client_text === null, w.r.d);
+  w = await run([use(["open_piece", { model_id: "ZZ-2" }]), final({ piece_ids: ["ZZ-2", "ZZ-1"], client_text: "Zz." })], "Zz?", {}, { turns }); check("nor when only another piece was opened", w.r.d.client_text === null, w.r.d);
+  w = await run([use(["open_piece", { model_id: "ZZ-2" }]), final({ piece_ids: ["ZZ-2"], client_text: "Zz has 7.7 ct." })], "Zz?", {}, { turns }); check("nor with a figure that only an earlier answer has", w.r.d.client_text === null, w.r.d);
+  w = await run([open1(), final({ client_text: "Zz of white gold, 6.2 g." })], "Zz shorter", {}, { turns }); check("opened again: the client's text stays", w.r.d.status === "ok" && w.r.d.client_text === "Zz of white gold, 6.2 g.", w.r.d);
+
+  for (const answer of ["Zz has 7.7 ct.", "Zz 7,7 ct."]) { w = await run([open1(), final({ answer, client_text: "Zz." })], "Is it 7.7 ct?", {}, { T: T(carat) }); check("a figure that only a fact in doubt has marks the answer, without fact_keys: " + answer, w.sent.length === 2 && w.r.d.status === "unconfirmed" && w.r.d.facts.join() === "centre_stone_carat" && w.r.d.client_text === null, w.r.d); }
+  w = await run([open1(), final({ client_text: "Zz has 7.7 ct." })], "Zz?", {}, { T: T(carat) }); check("in the client's text too", w.r.d.status === "unconfirmed" && w.r.d.client_text === null, w.r.d);
+  const described = T(carat); described.cat_variants[0].description_en = "Zz 7.7 ct stone.";
+  w = await run([open1(), final({ answer: "Zz has 7.7 ct." })], "Zz?", {}, { T: described }); check("a description does not confirm it", w.r.d.status === "unconfirmed", w.r.d);
+  w = await run([compare(), final({ answer: "Zz has 7.7 ct." })], "Zz?", {}, { T: T(carat, factRow("ZZ-2-W", "centre_stone_carat", "7.7")) }); check("a figure that a sure fact has as well stays ok", w.r.d.status === "ok", w.r.d);
+  w = await run([open1(), final({ answer: "Zz weighs 6.2 g, sizes 52 and 54.", client_text: "Zz weighs 6.2 g." })], "Zz?", {}, { T: T(carat) }); check("sure figures beside a fact in doubt: ok, with the client's text", w.r.d.status === "ok" && w.r.d.client_text === "Zz weighs 6.2 g.", w.r.d);
+  w = await run([open1(), final({ answer: "Under 50 million there is Zz." })], "Zz under 50 million?", {}, { T: T(factRow("ZZ-1-W", "water_resistance_m", "50 m", "unconfirmed")) }); check("an amount of money is not taken for such a figure", w.r.d.status === "ok", w.r.d);
+
+  // ---- a search that matches on a fact in doubt
+  const find = (input, over, last) => run([use(["find_pieces", input]), final(last)], "Zz?", {}, over), mark = (x) => x.results()[0].designs[0].match_not_confirmed;
+  const F = (...facts) => { const t = tables(); t.cat_attributes = facts; return { T: t }; };
+  const W = (key, value, flag = "unconfirmed") => factRow("ZZ-1-W", key, value, flag), Y = (key, value, flag = "unconfirmed") => factRow("ZZ-1-Y", key, value, flag);
+  w = await find({ stone_types: ["emerald"] }, F(W("stones", "Emeralds")));
+  check("a stone in doubt: the search says so, and the answer that shows the piece is marked", mark(w)?.join() === "stones" && w.r.d.status === "unconfirmed" && w.r.d.facts.join() === "stones", [w.results(), w.r.d]);
+  for (const [what, input, facts, want] of [
+    ["a conflict in the metal", { materials: ["white_gold"] }, [W("metal", "18K white gold", "conflict")], "metal"],
+    ["a movement", { movements: ["automatic"] }, [W("movement_type", "Automatic")], "movement_type"],
+    ["any stones", { stone_presence: "with_stones" }, [W("gem_set", "Diamond bezel")], "gem_set"],
+    ["a word", { q: "milgrain" }, [W("finish", "Milgrain edge")], "finish"],
+    ["one colour of two", { stone_types: ["ruby"] }, [W("stones", "Ruby", "confirmed"), Y("stones", "Rubies")], "stones"],
+    ["a metal known from elsewhere, the fact in conflict", { materials: ["white_gold"] }, [W("metal", "yellow gold", "conflict")], "metal"],
+    ["a sure fact", { stone_types: ["emerald"] }, [W("stones", "Emerald", "colibri_only"), W("centre_stone_type", "Emerald")], undefined],
+    ["another fact in doubt", { stone_types: ["diamond"] }, [W("stones", "Diamonds", "confirmed"), W("gem_set", "ruby")], undefined],
+    ["a word of the name", { q: "solo" }, [W("model_name", "Zz Solo")], undefined],
+    ["a word that a sure fact has", { q: "satin" }, [W("finish", "satin", "confirmed"), W("setting", "satin claws")], undefined],
+    ["no such condition", { types: ["ring"] }, [W("stones", "Emerald")], undefined],
+  ]) { w = await find(input, F(...facts)); eq(mark(w)?.join(), want, "match_not_confirmed: " + what); check("and the answer: " + what, w.r.d.status === (want ? "unconfirmed" : "ok"), w.r.d); }
+  w = await find({ stone_types: ["emerald"] }, { ...F(Y("stones", "Emerald"), W("stones", "Emerald", "confirmed")), rows: { "ZZ-1": { matched_variant_ids: ["ZZ-1-W"] } } }); check("a colour that did not match does not count", mark(w) === undefined, w.results());
+  w = await find({ stone_types: ["emerald"] }, { ...F(W("stones", "Emerald")), hits: ["ZZ-1", "ZZ-2"], total: 2 }, { piece_ids: ["ZZ-2"] }); check("a match in doubt that is not shown does not mark the answer", mark(w)?.join() === "stones" && w.r.d.status === "ok", w.r.d);
+  w = await run([use(["find_pieces", { stone_types: ["emerald"] }]), use(["find_pieces", { sizes: ["52"] }]), final()], "Zz?", {}, F(W("stones", "Emerald"))); check("a later search by something else does not lift the doubt", w.r.d.status === "unconfirmed" && w.r.d.facts.join() === "stones", w.r.d);
+  w = await find({ types: ["ring"], brands: ["Zz Brand"] }, {}); check("no such condition: no facts are read", !w.of("cat_attributes").length);
+  w = await find({ q: "ZA-B" }, {}); check("nor for a reference", !w.of("cat_attributes").length);
+
+  // ---- where the piece that matches is
+  w = await find({ sizes: ["52"], types: ["ring"] }, { rows: { "ZZ-1": { eligible_availability: { boutique: false, transit: true, order: false } } } });
+  eq(w.results()[0].designs[0].availability, ["in_transit"], "the size that was asked for is on its way, another is in the boutique");
+  w = await find({ sizes: ["52"], types: ["ring"] }, { rows: { "ZZ-1": { eligible_availability: { boutique: false, transit: false, order: false } } } });
+  eq(w.results()[0].designs[0].availability, ["not_available_now"], "that size is not to be had");
+
+  // ---- opened pieces
+  const t = tables(); t.cat_attributes.push(factRow("ZZ-1-W", "description_en", "Zz text of the page."));
+  w = await run([open1(), final()], "Zz?", {}, { T: t }); const [c1, c2] = w.results()[0].colours;
+  check("the English description as the page has it: the attribute first", c1.description_en === "Zz text of the page." && c2.description_en === "Zz slim band." && !c1.facts.some((f) => f.key === "description_en"), c1);
+  check("pieces in the boutique without a size are counted", c1.pieces_without_size === 2 && !("pieces_without_size" in c2), [c1, c2]);
+  const watch = tables(); watch.cat_models[0].retail_category = "watch"; w = await run([open1(), final()], "Zz?", {}, { T: watch }); check("but not where there are no sizes", !JSON.stringify(w.results()).includes("pieces_without_size"));
+
+  // ---- references made of digits
+  const digits = () => { const x = tables(); x.cat_models[0].article = "5267200"; return x; };
+  w = await run([open1(), final({ answer: "Zz 5267200 is of white gold." })], "Zz?", {}, { T: digits() }); check("a reference of digits is not a price", w.sent.length === 2 && w.r.d.status === "ok", w.r.d);
+  w = await run([final({ answer: "Zz 5267200 is meant." })], "Zz?", {}, { T: digits(), turns: [{ question: "Zz?", answer: "Zz 5267200.", found_ids: ["ZZ-1"] }] }); check("nor one of an earlier answer", w.sent.length === 1 && w.r.d.status === "ok", w.r.d);
+  w = await run([open1(), final({ answer: "Zz costs 5267200 soum." }), final({ answer: "Zz costs 5267200 soum." })], "Zz?", {}, { T: digits() }); check("with money beside it, it is one", w.r.d.status === "unchecked", w.r.d);
+
+  // ---- order, gender, movement
+  const list = (x) => x.of("rpc/cat_filter_v2").map((q) => q.body.p_request).find((q) => q.action === "list");
+  w = await find({ sort: "price_asc", genders: ["women", "unisex"], movements: ["quartz"], types: ["watch"] }, F());
+  check("sort, genders and movements reach the filter", list(w).sort === "price_asc" && list(w).filters.genders.join() === "unisex,women" && list(w).filters.movements.join() === "quartz", list(w));
+  w = await find({}, {}); check("without a sort: the newest first, as the page", list(w).sort === "newest");
+  for (const bad of [{ sort: "completeness" }, { sort: 5 }, { genders: ["zz"] }, { movements: ["zz"] }]) { w = await run([use(["find_pieces", bad]), final({ piece_ids: [] })]); check("find_pieces " + JSON.stringify(bad) + " is answered with what is wrong", typeof w.results()[0].error === "string" && !list(w), w.results()); }
+  w = await find({ types: ["ring"], movements: ["quartz"] }, {}); check("a movement of a ring is said to be left out", w.results()[0].ignored_conditions?.join() === "movements", w.results());
+
+  // ---- the model of the settings
+  for (const model of ["claude-opus-5-6", "constructor", null]) {
+    w = service({ script: [final()], begin: { ok: true, id: 7, left: 1, model, turns: [] } }); w.r = await w.ask();
+    check("the settings name the model " + model + ": 503 off, a fault in the log, Claude is not called", w.r.st === 503 && w.r.d.code === "off" && !w.sent.length && w.finished().length === 1 && w.finished()[0].status === "error" && w.errors.length === 1, [w.r, w.finished()]);
+  }
+
+  // ---- a request that is cut off costs something
+  const silent = (x) => (params, opts) => new Promise((_, no) => { opts.signal.addEventListener("abort", () => no(new Error("zz"))); setImmediate(() => x.timers[0].fn()); });
+  w = service(); w.script = [silent(w)]; w.r = await w.ask(); const one = w.finished()[0].usd;
+  check("cut off at the first request: an estimate of its input is logged", w.r.st === 504 && one > 0.003 && one < 0.05, one);
+  w = service(); w.script = [open1(), silent(w)]; w.r = await w.ask(); const usual = (1000 * 2 + 100 * 10 + 2000 * 2.5 + 3000 * 0.1) / 1e6;
+  check("at the second: on top of the first one's cost", w.finished()[0].usd > usual + one, [w.finished()[0].usd, one]);
+
+  // ---- 200 questions for one key
+  const asked = (n, at) => Array.from({ length: n }, (_, id) => ({ id, actor: "question_run", at })), key = async (log) => { const x = service({ script: [final()] }); x.T.ast_log = log; x.r = await x.post({ action: "question_run", run_key: RUN_KEY, model: "claude-haiku-5-5", question: "Zz?", lang: "en" }, null); return x; };
+  const later = "2026-12-28T11:00:00+00:00";
+  w = await key(asked(199, later)); check("a key's question 200 is answered", w.r.st === 200 && w.of("ast_log")[0].query.includes("at=gte.2026-12-28T10:00:00.5+00:00"), [w.r, w.of("ast_log")]);
+  w = await key(asked(200, later)); check("question 201 is not: 429 limit", w.r.st === 429 && w.r.d.code === "limit" && !w.sent.length && !w.of("rpc/ast_begin").length, w.r);
+  w = await key([...asked(300, "2026-12-27T00:00:00+00:00"), ...asked(300, later).map((x) => ({ ...x, actor: "Zz Person" }))]); check("older questions and those of people do not count", w.r.st === 200, w.r);
 }
 
 async function faultChecks() {
@@ -484,14 +585,20 @@ async function faultChecks() {
   w = service(); w.script = [() => { w.timers[0].fn(); return open1(); }, final()]; w.r = await w.ask(); check("time runs out in a search: 504 as well", w.r.st === 504 && w.sent.length === 1 && w.finished().length === 1, w.r);
 
   for (const name of ["ast_notes", "cat_models", "cat_attributes", "rpc/cat_filter_v2"]) { w = await run([use(["open_piece", { model_id: "ZZ-1" }], ["find_pieces", {}]), final()], "Zz?", {}, { broken: { [name]: true } }); check("the database fails at " + name + ": 500, the log is finished", w.r.st === 500 && w.finished().length === 1 && w.finished()[0].status === "error" && w.errors.length === 1, [w.r, w.errors]); clean(w, name); }
-  w = await run([final()], "Zz?", {}, { broken: { "rpc/ast_finish": true } }); check("the log cannot be finished: the answer is given all the same", w.r.st === 200 && w.r.d.text === "Zz answer." && w.errors.length === 1, [w.r, w.errors]); clean(w, "ast_finish");
+  w = await run([final()], "Zz?", {}, { broken: { "rpc/ast_finish": true } }); check("the log cannot be finished: the answer is given all the same", w.r.st === 200 && w.r.d.text === "Zz answer." && w.errors.length === 1 && w.finished().length === 2, [w.r, w.errors]); clean(w, "ast_finish");
+  w = await run([final()], "Zz?", {}, { broken: { "rpc/ast_finish": 1 } }); check("the log fails once: it is written at the second try", w.r.st === 200 && !w.errors.length && w.finished().length === 2, [w.r, w.errors]);
   w = await run([final()], "Zz?", {}, { broken: { "rpc/ast_begin": true } }); check("ast_begin fails: 500, Claude is not called", w.r.st === 500 && !w.sent.length, w.r); clean(w, "ast_begin");
 }
 
 // The words for Claude that stand in two places, and the ones the plan fixes.
 function wordChecks() {
-  const c = load(FILES.slice(0, 4), ["enums", "ASK_TYPES", "ASK_MATERIALS", "ASK_STONES", "ASK_FACTS", "ASK_SYSTEM", "askTools"]);
-  eq([c.ASK_TYPES, c.ASK_MATERIALS, c.ASK_STONES], [c.enums.types, c.enums.materials, c.enums.stone_types], "the filter's words are filter-v2.ts's");
+  const c = load(FILES.slice(0, 4), ["enums", "ASK_TYPES", "ASK_MATERIALS", "ASK_STONES", "ASK_FACTS", "ASK_SYSTEM", "askTools", "ASK_GENDERS", "ASK_MOVEMENTS", "LK_METALS", "LK_STONES"]);
+  eq([c.ASK_TYPES, c.ASK_MATERIALS, c.ASK_STONES, c.ASK_GENDERS, c.ASK_MOVEMENTS], [c.enums.types, c.enums.materials, c.enums.stone_types, c.enums.genders, c.enums.movements], "the filter's words are filter-v2.ts's");
+  // how a fact's words become a stone or a metal: the same patterns as where the filter's rows are made
+  const sql = fs.readFileSync(path.join(__dirname, "../db/functions/cat_rebuild_facets_v2.sql"), "utf8");
+  const pairs = [...sql.matchAll(/\('(\w+)','([^'\n]+)'\)(?:,\n|\) d\(k,pattern\))/g)].map((m) => [m[1], m[2].replace(/\\[mM]/g, "\\b")]);
+  eq([Object.entries(c.LK_METALS), Object.entries(c.LK_STONES)], [pairs.slice(0, 13), pairs.slice(13)], "the patterns of metals and stones are the database's");
+  for (const words of ["match_not_confirmed", "ignored_conditions", "pieces_without_size", "price_asc", "the Catalogue shows none"]) check("the system text explains " + words, c.ASK_SYSTEM.includes(words));
   const src = fs.readFileSync(path.join(API, "../model.js"), "utf8"), ATTR = vm.runInNewContext("(" + src.match(/const ATTR = (\{[\s\S]*?\n\});/)[1] + ")");
   eq([...c.ASK_FACTS].sort(), Object.keys(ATTR).filter((k) => ATTR[k].l).sort(), "the facts are those the design page names");
   check("the system text is constant and long enough for the cache", c.ASK_SYSTEM.length > 4000 && !c.ASK_SYSTEM.includes("undefined") && !/ZZ|Delardi/i.test(c.ASK_SYSTEM));
@@ -503,7 +610,7 @@ function wordChecks() {
 
 (async () => {
   pureChecks();
-  for (const part of [wordChecks, doorChecks, requestChecks, leakChecks, searchChecks, answerChecks, faultChecks]) {
+  for (const part of [wordChecks, doorChecks, requestChecks, leakChecks, searchChecks, answerChecks, doubtChecks, faultChecks]) {
     try { await part(); } catch (e) { check(part.name + " runs", false, String(e && e.stack || e).split("\n").slice(0, 3).join(" | ")); }
   }
   console.log(`${pass} passed, ${fail} failed`);
