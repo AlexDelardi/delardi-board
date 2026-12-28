@@ -333,7 +333,7 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   const about = cards.some((id) => seen.opened.has(id)) ? cards : [...seen.opened];
   const onFile = (k: string) => about.some((id) => seen.states.get(id)?.has(k));
   return {
-    text: final.client_text && !sound ? final.answer + " " + ASK_WORDS.no_client_text[/[а-яё]/i.test(final.answer) ? "ru" : "en"] : final.answer,
+    text: final.client_text && !sound && status !== "declined" ? final.answer + " " + ASK_WORDS.no_client_text[/[а-яё]/i.test(final.answer) ? "ru" : "en"] : final.answer,
     client_text: sound ? final.client_text : null, cards,
     more: final.show_all && find && find.total > cards.length ? { filters: find.filters, total: find.total } : null,
     status, facts: status === "unconfirmed" && doubtful.length ? doubtful : status === "missing" || status === "unconfirmed" ? final.fact_keys.filter((k) => !onFile(k)) : final.fact_keys,

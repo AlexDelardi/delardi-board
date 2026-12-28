@@ -235,6 +235,43 @@ module.exports = async (browser) => {
     await ctx.close(); setFolds(false); setHeld(false);
   }
 
+  // ------------------------------------ while the cards of an earlier answer are asked again: no old price, no old stock word
+  {
+    setAsk(true);
+    const { ctx, page, errors } = await open(browser);
+    await signedIn(page); await toList(page); await page.waitForSelector("#ask-btn"); await show(page);
+    nextAsk({ cards: [sized.model_id, other.model_id] }); await send(page); await page.waitForSelector(".ask-card .stock"); await settle(page);
+    const look = () => page.evaluate(() => [...document.querySelector(".ask-item").querySelectorAll(".ask-card")].map((n) => ({ name: n.querySelector(".ask-nm").textContent, photo: n.querySelector(".ask-ph").innerHTML, words: n.querySelectorAll(".stock, .ask-price").length, wait: n.querySelectorAll(".skel").length, h: Math.round(n.getBoundingClientRect().height), text: n.textContent })));
+    const same = (a, b) => a.length === 2 && a.every((x, i) => x.name === b[i].name && x.photo === b[i].photo && x.h === b[i].h), quietly = (a) => a.every((x) => x.words === 0 && x.wait === 1 && !/In stock|Sold out|so'm/.test(x.text));
+    let free, gate; const hold = () => { gate = new Promise((r) => { free = r; }); };
+    const slow = async (r) => { if (JSON.parse(r.request().postData()).ids) await gate; return r.fallback(); };
+    await page.route(API, slow);
+    const before = await look();
+    // opened again; the piece was sold meanwhile
+    hold(); await page.keyboard.press("Escape"); await gone(page); await show(page); await settle(page);
+    let l = await look(); ok(same(l, before) && quietly(l), "opened again, the list on its way: the photo and the name stay, no old price or stock word", l);
+    const was = { in_stock: sized.in_stock, avail_rank: sized.avail_rank }; Object.assign(sized, { in_stock: false, avail_rank: 3 });
+    await page.focus(".ask-card"); await page.evaluate(() => { window.__card = document.activeElement; setLang("ru"); setLang("en"); }); l = await look();
+    ok(quietly(l), "another language meanwhile: still none", l);
+    await page.focus(".ask-card"); await page.evaluate(() => { window.__card = document.activeElement; });
+    free(); await page.waitForSelector(".ask-card .stock"); await settle(page); l = await look();
+    ok(l[0].text.endsWith("Sold out") && l[1].text === before[1].text && l.every((x) => !x.wait), "they come back with the answer, as they are now", l);
+    ok(await page.evaluate(() => document.activeElement === window.__card), "the card with the focus is the same one");
+    Object.assign(sized, was);
+    // a new answer asks for all the cards again
+    hold(); nextAsk({ cards: [ring.model_id] }); await send(page, "Zz two"); await answered(page, 2); await settle(page);
+    l = await look(); ok(same(l, before) && quietly(l), "a new answer: the cards of the earlier one wait too", l);
+    free(); await page.waitForFunction(() => document.querySelectorAll(".ask-card .stock").length === 3); l = await look();
+    ok(JSON.stringify(l) === JSON.stringify(before), "and are whole again with it", l);
+    // closed while they are on their way, and opened when they have come
+    hold(); await page.keyboard.press("Escape"); await gone(page); await show(page); await page.keyboard.press("Escape"); await gone(page); free(); await page.waitForTimeout(200);
+    await show(page); await page.waitForSelector(".ask-card .stock"); await settle(page); l = await look();
+    ok(l.every((x) => x.words && !x.wait), "closed meanwhile: nothing stays waiting", l);
+    await page.unroute(API, slow);
+    quiet(errors, "cards asked again");
+    await ctx.close();
+  }
+
   // ------------------------------------ an answer that comes too late
   {
     setAsk(true);

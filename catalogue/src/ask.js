@@ -262,24 +262,33 @@ async function askCards() {
   if (!ids.length) return;
   const by = new Map(), parts = [];
   for (let i = 0; i < ids.length; i += CARD_IDS_MAX) parts.push(ids.slice(i, i + CARD_IDS_MAX));
+  // until they have come, the cards from before keep their photo and name only: what they say of price and stock may be over
+  for (const it of its) if (it.rows && !it.failed) { it.wait = true; if (A.els) askRows(it); }
   let err = null;
   try { for (const d of await Promise.all(parts.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })))) for (const m of d.rows || []) by.set(m.model_id, m); }
   catch (e) { err = e; }
   if (S.ask !== A || A.cardSeq !== seq || S.locked || S.client) return;
   for (const it of its) {
+    it.wait = false;
     it.failed = err && it.ids.length ? err : null;   // then no card stays: its price and stock word may no longer be true
     if (!err) it.rows = it.ids.map((id) => by.get(id)).filter(Boolean);
     if (A.els) askRows(it);
   }
 }
-// The cards of one answer. The same cards again are left alone: the focus may be on one.
+// The cards of one answer. The same designs again keep their cards, and only the words in them change: the focus may be on one.
 function askRows(it) {
-  const now = JSON.stringify([it.rows, !!it.failed]);
+  const now = JSON.stringify([it.rows, !!it.failed, !!it.wait]);
   if (it.drawn === now) return;
+  const old = [...it.cards.children], next = it.rows && !it.failed ? it.rows.map((m) => askCard(m, it.wait)) : [];
+  if (next.length && next.length === old.length && next.every((n, i) => n.getAttribute("href") === old[i].getAttribute("href"))) {
+    it.drawn = now;
+    next.forEach((n, i) => { for (const part of [".ask-ph", ".ask-what", ".ask-side"]) { const a = $(part, old[i]), b = $(part, n); if (a.outerHTML !== b.outerHTML) a.replaceWith(b); } });
+    return;
+  }
   const on = it.cards.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
   it.drawn = now;
   it.cards.replaceChildren(...(it.failed ? [errorPanel(whyText(it.failed), null, () => askRetryCards(it))]
-    : it.rows ? it.rows.map(askCard) : it.ids.map(() => el("div", { class: "skel" }))));
+    : it.rows ? next : it.ids.map(() => el("div", { class: "skel" }))));
   if (on) ([...it.cards.querySelectorAll("a")].find((a) => a.getAttribute("href") === on) || S.ask.els.close).focus({ preventScroll: true });
 }
 // Try again on the cards. Its button goes, so the focus waits on Close and then takes the first card. The cards from before
@@ -292,7 +301,8 @@ async function askRetryCards(it) {
   if (E && first && document.activeElement === E.close) first.focus({ preventScroll: true });
 }
 // One design: this very reference, with its own price, also where a design has several versions.
-function askCard(m) {
+// wait: without what may have changed (price, stock word, sizes).
+function askCard(m, wait) {
   const url = photoUrl(m.image_key), hash = "#/model/" + encodeURIComponent(m.model_id), price = cardPrice({ ...m, matched: [m.model_id] });
   const open = (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;   // a new tab, as from any link
@@ -302,8 +312,8 @@ function askCard(m) {
   };
   return el("a", { class: "ask-card", href: hash, onclick: open }, [
     el("span", { class: "ask-ph" }, [url ? el("img", { src: url, alt: "", decoding: "async" }) : el("span", { text: tr("Photo coming soon") })]),
-    el("span", { class: "ask-what" }, [el("span", { class: "ask-nm", text: modelTitle(m) }), el("span", { class: "ask-meta", text: [m.brand, m.article, (m.size_keys || []).join(", ")].filter(Boolean).join(" · ") })]),
-    el("span", { class: "ask-side" }, [price ? el("span", { class: "ask-price", text: price }) : null, stockWord(availOf(m))]),
+    el("span", { class: "ask-what" }, [el("span", { class: "ask-nm", text: modelTitle(m) }), el("span", { class: "ask-meta", text: [m.brand, m.article, wait ? "" : (m.size_keys || []).join(", ")].filter(Boolean).join(" · ") })]),
+    el("span", { class: "ask-side" }, wait ? [el("span", { class: "skel" })] : [price ? el("span", { class: "ask-price", text: price }) : null, stockWord(availOf(m))]),
   ]);
 }
 

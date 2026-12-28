@@ -41,7 +41,7 @@ function pureChecks() {
   mask("Zz.Name+1@example.org.", "[hidden].");
   mask("dld-0012 и DLD 7", "[hidden] и [hidden]");
   for (const keep of ["31 500 000 so'm", "1 250 000 000 сум", "450000000", "48600000", "120 000 000 - 150 000 000", "30000000-50000000", "2026-12-28 14:05", "28.12.2026",
-    "sizes 52 54 56 58 60", "16-18 cm, 750, 18K, OR057", "AM-R-104200001", "48 600 000 (2024)", "weight 6.20 g", "$1,250,000.00", "ref 1042-2050"]) same(keep);
+    "sizes 52 54 56 58 60", "16-18 cm, 750, 18K, OR057", "AM-R-111222001", "48 600 000 (2024)", "weight 6.20 g", "$1,250,000.00", "ref 1042-2050"]) same(keep);
 
   // a phone beside other figures
   mask("номер 90 123 45 67 90 000 000", "номер [hidden] 90 000 000");
@@ -150,17 +150,17 @@ function pureChecks() {
 
   // --- a reference made of digits is not a price, unless money stands beside it
   const named = (text, names, want = [], q = []) => eq(c.foreignPrices(text, q, names), want, "names: " + text + " | " + names.join(" | "));
-  for (const ref of ["5267200", "341235-5001", "АМР104200"]) {
+  for (const ref of ["5555500", "333444-5555", "АМР111200"]) {
     named("Zz ring " + ref + ", size 52", [ref]);
     named("Zz ring **" + ref + "**.", ["Zz Solo", ref]);
     check("names: without it " + ref, c.foreignPrices("Zz ring " + ref, []).length === 1);
   }
-  named("5267200 сум", ["5267200"], ["5267200 сум"]);
-  named("USD 5267200", ["5267200"], ["USD 5267200"]);
-  named("5 267 200", ["5267200"], ["5 267 200"]);
-  named("15267200 / 5267200,50", ["5267200"], ["15267200", "5267200,50"]);
+  named("5555500 сум", ["5555500"], ["5555500 сум"]);
+  named("USD 5555500", ["5555500"], ["USD 5555500"]);
+  named("5 555 500", ["5555500"], ["5 555 500"]);
+  named("15555500 / 5555500,50", ["5555500"], ["15555500", "5555500,50"]);
   named("52 млн", ["52"], ["52 млн"]);
-  named("Costs 31 500 000", ["5267200"], ["31 500 000"]);
+  named("Costs 31 500 000", ["5555500"], ["31 500 000"]);
 
   // --- fractions, list numbers, short dates
   values("½ ct, 1½ ct, 1 1/2 ct, 1/4 ct, ¾, 24/7", [0.5, 1.5, 1.5, 0.25, 0.75, 24, 7]);
@@ -185,13 +185,13 @@ function pureChecks() {
   mask("+998 901234567 2 шт", "[hidden] 2 шт");
   mask("90 123 45 67\n52", "[hidden]\n52");
   for (const code of ["DLD–0012", "DLD - 0012", "DLD_0012", "DLD №0012"]) mask("Zz " + code + " ok", "Zz [hidden] ok");
-  for (const keep of ["341.235.5001", "REF 341 235 5001", "Ref. 100.200.3000", "326 934 0003", "sizes 52 54 750 1000", "sizes 52 55 750 1000", "148600500", "501234567 сум", "UZS 501234567", "5267200", "341235-5001",
-    "size 8 341235-5001", "size 50 3150000", "2050000.00", "4600000000017", "750 52 54 56", "AM-R-90-123-45-67", "18 750 52 54"]) same(keep);
+  for (const keep of ["333.444.5555", "REF 333 444 5555", "Ref. 111.222.3000", "444 555 6666", "sizes 52 54 750 1000", "sizes 52 55 750 1000", "148600500", "501234567 сум", "UZS 501234567", "5555500", "333444-5555",
+    "size 8 333444-5555", "size 50 3150000", "2050000.00", "4600000000017", "750 52 54 56", "AM-R-90-123-45-67", "18 750 52 54"]) same(keep);
 
   // --- no pattern is slow on a long text
   for (const part of ["1", "1 ", "1,", "111,", "111 ", "1/2 ", "a", "a.", "a@", "+", "+9", "(9", "90 ", "998 ", "*", "1*", "1**", "- ", " ", "\n", "м", "1m ", "$", "$1", "USD ", "water ", "water-", "to 1m ", "руб", "52,54,", "28.12.", "DLD ", "'", "1'"]) {
     const long = part.repeat(Math.ceil(16000 / part.length)).slice(0, 16000), t0 = Date.now();
-    c.maskPersonal(long); c.foreignFigures(long, [long]); c.foreignPrices(long, [long], ["5267200", "1"]);
+    c.maskPersonal(long); c.foreignFigures(long, [long]); c.foreignPrices(long, [long], ["5555500", "1"]);
     check("fast: " + JSON.stringify(part), Date.now() - t0 < 500, Date.now() - t0);
   }
 }
@@ -241,7 +241,7 @@ const final = (over) => says("end_turn", [{ type: "text", text: JSON.stringify({
 const open1 = () => use(["open_piece", { model_id: "ZZ-1" }]);
 
 function service(over = {}) {
-  const w = { reqs: [], sent: [], errors: [], timers: [], clients: [], T: tables(), session: { ok: true, name: "Zz Person", expires_at: "2099-01-01T00:00:00Z" }, begin: null, turns: [], script: [], total: 1, hits: ["ZZ-1"], rows: {}, broken: {},
+  const w = { reqs: [], sent: [], errors: [], timers: [], clients: [], T: tables(), session: { ok: true, name: "Zz Person", expires_at: "2099-01-01T00:00:00Z" }, begin: null, turns: [], script: [], total: 1, hits: ["ZZ-1"], rows: {}, broken: {}, most: 1000,
     env: { SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "service-key", ANTHROPIC_API_KEY: CLAUDE_KEY }, ...over };
   const res = (x, status = 200) => new Response(x === undefined ? null : JSON.stringify(x), { status });
   class Anthropic {
@@ -265,7 +265,7 @@ function service(over = {}) {
     if (name === "rpc/ast_begin") return res(w.begin || { ok: true, id: 7, left: 11, model: body.p_run_model || "claude-sonnet-5-6", turns: w.turns });
     if (name === "rpc/ast_finish") return res(undefined);
     if (name === "rpc/ast_feedback") return res(body.p_id === 7);
-    if (name === "rpc/cat_ru_for") return res(body.vals.filter((v) => v === "white gold").map((en) => ({ en, ru: "белое золото" })));
+    if (name === "rpc/cat_ru_for") return res(Object.entries({ "white gold": "белое золото", ...w.ru }).filter(([en]) => body.vals.includes(en)).map(([en, ru]) => ({ en, ru })));
     if (name === "rpc/cat_filter_v2") return res(body.p_request.action === "facets" ? { total: 9, facets: FACETS }
       : { total: w.total, normalised_filters: body.p_request.filters, rows: w.hits.map((id) => { const m = w.T.cat_models.find((x) => x.model_id === id); return { ...m, price_min_uzs: 40000001, price_max_uzs: 41000001, matched_models: [id], eligible_attributes: SECRET,
         matched_variant_ids: w.T.cat_variants.filter((v) => v.model_id === id).map((v) => v.variant_id), eligible_availability: { boutique: m.in_stock, transit: m.qty_transit > 0, order: m.to_order }, ...w.rows[id] }; }) });
@@ -276,7 +276,7 @@ function service(over = {}) {
       const m = v.match(/^(eq|in|is|gte?)\.(.*)$/), list = m[1] === "in" ? m[2].slice(1, -1).split(",").map((x) => x.replace(/"/g, "")) : null;
       rows = rows.filter((r) => (list ? list.includes(r[k]) : m[1] === "gt" ? r[k] > m[2] : m[1] === "gte" ? r[k] >= m[2] : String(r[k]) === m[2]));
     }
-    return res(rows);
+    return res(rows.slice(0, w.most));   // as PostgREST: more rows than its limit are cut off without a word
   };
   const said = (...a) => w.errors.push(a.map(String).join(" "));
   load(FILES, [], { Anthropic, fetch, Request, Response, Headers, URL, TextEncoder, AbortController, AbortSignal, crypto, structuredClone,
@@ -461,7 +461,30 @@ async function answerChecks() {
   for (const status of ["unconfirmed", "missing"]) { w = await run([open1(), final({ status, fact_keys: ["metal", "stones"], client_text: "Zz of white gold." })]); check("the answer itself says " + status + ": no client's text on a fact in doubt, and only that fact is named", w.r.d.status === "unconfirmed" && w.r.d.client_text === null && w.r.d.facts.join() === "stones" && w.finished()[0].answer === "Zz answer. " + GONE.en, w.r.d); }
   w = await run([open1(), final({ status: "missing", fact_keys: ["certificate"], client_text: "Zz of white gold." })]); check("a missing fact: no client's text either", w.r.d.status === "missing" && w.r.d.client_text === null && w.r.d.text === "Zz answer. " + GONE.en, w.r.d);
   w = await run([open1(), final({ status: "missing", fact_keys: ["metal", "certificate", "receipt_name"] })]); check("a missing fact is named; one that is on file and an unknown key are not", w.r.d.status === "missing" && w.r.d.facts.join() === "certificate", w.r.d);
-  w = await run([final({ status: "declined", client_text: "Zz", piece_ids: [] })]); check("a declined question has no text for the client", w.r.d.status === "declined" && w.r.d.client_text === null, w.r.d);
+  w = await run([final({ status: "declined", client_text: "Zz", piece_ids: [] })]); check("a declined question has no text for the client, and nothing is said of one", w.r.d.status === "declined" && w.r.d.client_text === null && w.r.d.text === "Zz answer." && w.finished()[0].answer === "Zz answer.", w.r.d);
+}
+
+// Last review: the number of a certificate is one stone's, and stays in the house; what is cut off by the row limit is missed by nobody.
+async function certificateChecks() {
+  const NUMBER = /12345|67890|1234[ -]567/;
+  for (const [value, want] of [["GIA 1234567890", "GIA"], ["GIA 1234 567 890, Zz Lab", "GIA Zz Lab"], ["GIA 1234-567-890", "GIA"], ["Zz Lab \u2116 1234567890", "Zz Lab"], ["GIA No. 1234567890", "GIA"], ["GIA (1234567890)", "GIA"], ["GIA 1234567890 / GIA 1234567891", "GIA / GIA"],
+    ["1234567890", "on file"], ["No. 12345", "on file"], ["GIA1234567890", "on file"], ["GIA 1234\u00a0567\u2011890", "GIA"], ["GIA 1234", "GIA 1234"], ["GIA", "GIA"], ["Zz Lab report, 2 stones", "Zz Lab report, 2 stones"]]) {
+    for (const flag of ["confirmed", "unconfirmed"]) {
+      const T = tables(); T.cat_attributes.push(factRow("ZZ-1-W", "certificate", value, flag));
+      const w = await run([open1(), use(["compare_pieces", { model_ids: ["ZZ-1", "ZZ-2"] }]), use(["find_pieces", { q: value.slice(0, 80) }]), final({ fact_keys: ["certificate"] })], "Zz certificate?", {}, { T, ru: { [value]: "\u0417\u0437 " + value } });
+      const told = [w.results()[0], w.results()[1].designs[0]].map((d) => d.colours[0].facts.find((f) => f.key === "certificate"));
+      check("certificate " + JSON.stringify(value) + ", " + flag, told.every((f) => f && f.value === want && f.state === flag) && w.r.d.status === (flag === "confirmed" ? "ok" : "unconfirmed"), [told, w.r.d]);
+      // the search's own words are Claude's, not the Catalogue's: here the script wrote them
+      const own = JSON.stringify([w.results(), w.r.d, w.errors, w.finished().map(({ lookups, ...x }) => x)]);
+      if (NUMBER.test(value)) check("LEAK: its number is in no result, answer or log: " + value + ", " + flag, !NUMBER.test(own), own.match(/.{40}(12345|67890|1234[ -]567).{10}/));
+    }
+  }
+  const T = tables(); T.cat_attributes.push(factRow("ZZ-1-W", "certificate", "GIA 1234567890"));
+  let w = await run([open1(), use(["compare_pieces", { model_ids: ["ZZ-1", "ZZ-2"] }]), use(["find_pieces", {}]), final({ answer: "Zz has a GIA certificate.", fact_keys: ["certificate"], client_text: "Zz with a GIA certificate." })], "Zz certificate?", { model_id: "ZZ-1", variant_id: "ZZ-1-W" }, { T });
+  check("LEAK: the number of a certificate is in no request to Claude, no log and no answer", w.r.st === 200 && w.r.d.status === "ok" && !NUMBER.test(JSON.stringify([w.sent, w.r, w.errors, w.finished()])), w.r);
+  // compared: as many facts as one read may bring, for each design
+  w = await run([use(["compare_pieces", { model_ids: ["ZZ-1", "ZZ-2"] }]), final()], "Zz?", {}, { most: 6 });
+  check("compared designs: the facts of one are not cut off by those of another", w.results()[0].designs[1].colours[0].facts.length === 1 && w.results()[0].designs[0].colours[0].facts.length === 5, w.results()[0]);
 }
 
 // Review round 2: a text for the client that is dropped is said to be, and a count is no source for a fact.
@@ -548,10 +571,10 @@ async function doubtChecks() {
   const watch = tables(); watch.cat_models[0].retail_category = "watch"; w = await run([open1(), final()], "Zz?", {}, { T: watch }); check("but not where there are no sizes", !JSON.stringify(w.results()).includes("pieces_without_size"));
 
   // ---- references made of digits
-  const digits = () => { const x = tables(); x.cat_models[0].article = "5267200"; return x; };
-  w = await run([open1(), final({ answer: "Zz 5267200 is of white gold." })], "Zz?", {}, { T: digits() }); check("a reference of digits is not a price", w.sent.length === 2 && w.r.d.status === "ok", w.r.d);
-  w = await run([final({ answer: "Zz 5267200 is meant." })], "Zz?", {}, { T: digits(), turns: [{ question: "Zz?", answer: "Zz 5267200.", found_ids: ["ZZ-1"] }] }); check("nor one of an earlier answer", w.sent.length === 1 && w.r.d.status === "ok", w.r.d);
-  w = await run([open1(), final({ answer: "Zz costs 5267200 soum." }), final({ answer: "Zz costs 5267200 soum." })], "Zz?", {}, { T: digits() }); check("with money beside it, it is one", w.r.d.status === "unchecked", w.r.d);
+  const digits = () => { const x = tables(); x.cat_models[0].article = "5555500"; return x; };
+  w = await run([open1(), final({ answer: "Zz 5555500 is of white gold." })], "Zz?", {}, { T: digits() }); check("a reference of digits is not a price", w.sent.length === 2 && w.r.d.status === "ok", w.r.d);
+  w = await run([final({ answer: "Zz 5555500 is meant." })], "Zz?", {}, { T: digits(), turns: [{ question: "Zz?", answer: "Zz 5555500.", found_ids: ["ZZ-1"] }] }); check("nor one of an earlier answer", w.sent.length === 1 && w.r.d.status === "ok", w.r.d);
+  w = await run([open1(), final({ answer: "Zz costs 5555500 soum." }), final({ answer: "Zz costs 5555500 soum." })], "Zz?", {}, { T: digits() }); check("with money beside it, it is one", w.r.d.status === "unchecked", w.r.d);
 
   // ---- order, gender, movement
   const list = (x) => x.of("rpc/cat_filter_v2").map((q) => q.body.p_request).find((q) => q.action === "list");
@@ -621,6 +644,7 @@ function wordChecks() {
   eq([Object.entries(c.LK_METALS), Object.entries(c.LK_STONES)], [pairs.slice(0, 13), pairs.slice(13)], "the patterns of metals and stones are the database's");
   for (const words of ["match_not_confirmed", "ignored_conditions", "pieces_without_size", "price_asc", "the Catalogue shows none"]) check("the system text explains " + words, c.ASK_SYSTEM.includes(words));
   check("the system text says when a client's text is not shown", /The text is not shown when [^\n]*fact_keys[^\n]*unconfirmed/.test(c.ASK_SYSTEM));
+  check("and that the number of a certificate is on the design page", /number of a certificate[^\n]*design page/.test(c.ASK_SYSTEM));
   check("and that a size of a search is one of the design or its versions", !c.ASK_SYSTEM.includes("where that size is") && /the design and its versions together/.test(c.ASK_SYSTEM));
   const src = fs.readFileSync(path.join(API, "../model.js"), "utf8"), ATTR = vm.runInNewContext("(" + src.match(/const ATTR = (\{[\s\S]*?\n\});/)[1] + ")");
   eq([...c.ASK_FACTS].sort(), Object.keys(ATTR).filter((k) => ATTR[k].l).sort(), "the facts are those the design page names");
@@ -633,7 +657,7 @@ function wordChecks() {
 
 (async () => {
   pureChecks();
-  for (const part of [wordChecks, doorChecks, requestChecks, leakChecks, searchChecks, answerChecks, droppedChecks, doubtChecks, faultChecks]) {
+  for (const part of [wordChecks, doorChecks, requestChecks, leakChecks, searchChecks, answerChecks, certificateChecks, droppedChecks, doubtChecks, faultChecks]) {
     try { await part(); } catch (e) { check(part.name + " runs", false, String(e && e.stack || e).split("\n").slice(0, 3).join(" | ")); }
   }
   console.log(`${pass} passed, ${fail} failed`);

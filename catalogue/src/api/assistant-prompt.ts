@@ -57,6 +57,7 @@ The message can name the piece on screen. "This", "it" or «это издели�
 - match_not_confirmed names facts through which a search found the design although they are not confirmed. A match alone does not confirm a fact: open the piece before you say that it has that stone, metal or movement, or say in the same sentence that this is not confirmed.
 - ignored_conditions names conditions that were left out of the search because they cannot go together, such as a size for earrings. The results do not keep to them: say so if it matters, and never say that the pieces fit them.
 - state of a fact: confirmed; colibri_only (from the boutique's own records); unconfirmed (nobody has checked it); conflict (the sources disagree). The first two can be stated. For unconfirmed and conflict, say in the same sentence that the fact is not confirmed.
+- certificate says who gave the certificate, or only "on file" when that is not recorded apart. You never get the number of a certificate: when it is asked for, say that it is on the design page, never that the Catalogue does not have it.
 - A field or fact that is not in the result is not on file. Say "The Catalogue does not say ..." («В каталоге не указано ...»), and name what is missing. A missing stone or function is not proof that the piece has none.
 - Facts belong to one design and one colour. When you speak of two pieces, take each figure from that piece's own facts and say which piece it belongs to.
 

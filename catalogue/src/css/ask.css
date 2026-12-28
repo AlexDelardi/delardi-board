@@ -43,6 +43,7 @@
 .ask-nm { font: 400 17px/1.35 var(--serif); overflow-wrap: anywhere; }
 .ask-meta { color: var(--slate); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .ask-side { flex: 0 1 auto; max-width: 45%; font-variant-numeric: tabular-nums; text-align: right; }
+.ask-card .skel { display: block; width: 104px; height: 44px; margin: 0 0 0 auto; }   /* the price and the stock word, on their way */
 .ask-more { margin-top: 4px; text-align: left; }
 .ask-client { margin-top: 12px; padding: 12px 16px 0; border: 1px solid var(--sky); }
 .ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 4px; }
@@ -61,4 +62,5 @@
   .ask-card { flex-wrap: wrap; gap: 4px 12px; }
   .ask-ph { width: 64px; height: 56px; }
   .ask-side { flex: 1 0 100%; max-width: none; padding: 0 0 8px 76px; text-align: left; }
+  .ask-card .skel { margin-left: 0; }
 }

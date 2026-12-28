@@ -91,15 +91,27 @@ export async function lkOnScreen(db: LkDb, seen: LkSeen, model: unknown, variant
   return piece;
 }
 
+// The number of a certificate is one stone's: it stays in the house, and Claude is told who gave the certificate. A word goes
+// with five digits or more in it, also when they are written in groups. What is left without a name says only that there is one.
+const LK_NUMBERED = /\S*\d(?:[\s\-./_\u2010-\u2015]*\d){4,}\S*/gu;
+function lkFactText(key: unknown, v: unknown): string | undefined {
+  const text = lkText(v);
+  if (key !== "certificate" || !text) return text;
+  const left = text.replace(LK_NUMBERED, " ").replace(/\s+/g, " ").replace(/(?:(?<!\p{L})(?:no|nr|number|номер)|[№#.,:;/()\s-])+$/iu, "").trim();
+  return left === text || /\p{L}/u.test(left) ? left : "on file";
+}
+
 async function lkOpen(db: LkDb, seen: LkSeen, ids: string[]): Promise<LkRow[]> {
   const models = await lkModels(db, ids.filter(lkIsId));
   const there = ids.filter((id) => models.has(id));
   const colours = there.length ? await db.select(`cat_variants?model_id=in.${lkIn(there)}&select=${LK_COLOUR}&order=sort_order,variant_id`) : [];
-  const vids = colours.map((v) => v.variant_id as string);
-  const [pieces, attrs] = vids.length ? await Promise.all([
-    db.select(`cat_live_pieces?variant_id=in.${lkIn(vids)}&select=variant_id,size&order=size.asc.nullslast`),
-    db.select(`cat_attributes?variant_id=in.${lkIn(vids)}&key=in.${lkIn([...ASK_FACTS, "description_en"])}&select=variant_id,key,value,flag&order=variant_id,key`),
-  ]) : [[], []];
+  // design by design, as in lkDoubts: one answer of the database holds only so many rows, and says nothing of those it leaves out
+  const each = async (read: (own: string) => string) => (await Promise.all(there.map((id) => colours.filter((v) => v.model_id === id).map((v) => v.variant_id as string))
+    .filter((own) => own.length).map((own) => db.select(read(lkIn(own)))))).flat();
+  const [pieces, attrs] = await Promise.all([
+    each((own) => `cat_live_pieces?variant_id=in.${own}&select=variant_id,size&order=size.asc.nullslast`),
+    each((own) => `cat_attributes?variant_id=in.${own}&key=in.${lkIn([...ASK_FACTS, "description_en"])}&select=variant_id,key,value,flag&order=variant_id,key`),
+  ]);
   const facts = attrs.filter((a) => ASK_FACTS.includes(a.key as string) && LK_STATES.includes(a.flag as string) && lkText(a.value));
   // the English description as the design page takes it: the attribute first, then the column
   const described = new Map(attrs.filter((a) => a.key === "description_en").map((a) => [a.variant_id, a.value]));
@@ -124,7 +136,7 @@ async function lkOpen(db: LkDb, seen: LkSeen, ids: string[]): Promise<LkRow[]> {
         description_en: lkText(described.get(v.variant_id)) ?? lkText(v.description_en), description_ru: lkText(v.description_ru),
         facts: facts.filter((a) => a.variant_id === v.variant_id).map((a) => {
           states.set(a.key as string, [...(states.get(a.key as string) ?? []), a.flag as string]);
-          const fact = { key: a.key, value: a.value, ru: lkText(ru.get(a.value)), state: a.flag };
+          const fact = { key: a.key, value: lkFactText(a.key, a.value), ru: lkFactText(a.key, ru.get(a.value)), state: a.flag };
           if (lkDoubt(a.flag)) seen.doubtful.push({ key: a.key as string, text: JSON.stringify([fact.value, fact.ru]) });
           return fact;
         }),

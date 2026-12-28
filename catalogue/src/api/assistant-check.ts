@@ -19,7 +19,7 @@ const CHK_CLIENT = /(?<![\p{L}\d])DLD[\s_№#\-\u2010-\u2015]{0,4}\d+/giu;
 // With a plus, or with Uzbekistan's 998, a number is a phone however it is spaced.
 const CHK_GAP = "(?:[^\\S\\n]|[-./_()\\u2010-\\u2015])";
 const CHK_INTL = new RegExp(`(?:\\(\\+?(?=998\\))|\\+[\\s(]{0,3}|(?<!\\d))998(?:[\\s\\-./_()\\u2010-\\u2015]{0,3}\\d){9}(?!\\d)|(?<!\\d)\\+${CHK_GAP}{0,3}\\d(?:${CHK_GAP}{0,3}\\d){8,14}(?!\\d)`, "gu");
-// Without them it is one only behind a known code and in a phone's groups: a reference (341.235.5001) is written much alike.
+// Without them it is one only behind a known code and in a phone's groups: a reference (333.444.5555) is written much alike.
 const CHK_UZ = "(?:20|33|50|55|7[178]|88|9[0134578]|99)", CHK_RU = "[3489]\\d\\d", CHK_G = `${CHK_GAP}{1,3}`;
 const CHK_LOCAL = new RegExp("(?:(?<![\\p{L}\\d]|\\p{L}-(?:\\d{1,6}-)?)|(?<=(?:тел|моб|номер|tel|mob|phone)-?))(?:" + [
   `(?:(?:[78]${CHK_GAP}{0,3})?\\(\\d{2,5}\\)|${CHK_UZ}|[67]\\d)${CHK_GAP}{0,3}\\d{3}${CHK_G}\\d\\d${CHK_G}\\d\\d`, // 90 123 45 67, 8 (495) 123-45-67
@@ -182,7 +182,7 @@ export function foreignFigures(text: string, allowed: string[]): string[] {
   return [...new Set(chkFigures(body).filter((f) => !sourced(f)).map((f) => body.slice(f.from, f.unit)))];
 }
 
-// Where the names with digits in them (references made of digits: 5267200, 341235-5001) stand in a text, exactly as written.
+// Where the names with digits in them (references made of digits: 5555500, 333444-5555) stand in a text, exactly as written.
 function chkNamed(body: string, names: string[]): [number, number][] {
   const at: [number, number][] = [], part = /[\p{L}\d]/u;
   for (const name of new Set(names.map((n) => chkPlain(n).trim()))) {
