@@ -43,6 +43,8 @@ begin
   assert (select image_key is null from cat_models where model_id = 'ZZ-SHP-A'), 'A has no photo now';
   assert (select count(*) from cat_photos where path_full = 'zz/s/1-1200.webp') = 2
      and jsonb_array_length(stk_piece_photos(v_b)->'photos') = 1 and (select image_key from cat_models where model_id = 'ZZ-SHP-B') = 'zz/s/1-400.webp', 'the sisters keep it';
+  assert exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted
+    and objid = (hashtext('cat_photo_remove')::bigint & 4294967295)::oid), 'removals wait for each other';
   -- the last but one, then the last: only the last names the files
   res := cat_photo_remove(v_b, pb, 'ZZ Shp Editor');
   assert res->'removed' = kept, res::text;

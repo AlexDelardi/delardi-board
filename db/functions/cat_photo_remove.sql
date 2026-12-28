@@ -13,6 +13,8 @@ begin
   select c.variant_id, c.path_full, c.path_thumb into r from cat_photos c where c.id = p_photo and c.model_id = g.o_model;
   if not found then raise exception 'That photo is not of this design.'; end if;
   select c.source_file into v_file from cat_photos c where c.id = p_photo;
+  -- One removal at a time: two designs giving up their shared file at once would each see the other's photo and name nothing.
+  perform pg_advisory_xact_lock(hashtext('cat_photo_remove'));
   delete from cat_photos where id = p_photo;
   if v_file is not null then
     insert into cat_photos_removed(model_id, source_file, removed_by) values (g.o_model, v_file, p_actor)
