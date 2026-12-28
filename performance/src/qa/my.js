@@ -258,18 +258,34 @@ module.exports = async (run, browser) => {
     const lines = (page) => page.$$eval("#my-big > *, #my-big .my-prog", (ns) => ns.filter((n) => !n.querySelector(".my-prog")).map((n) => [...(n.classList.contains("my-prog") ? n.children : [n])].map((c) => c.textContent.replace(/\s+/g, " ").trim()).join("|")));
     const RULE = "2% of the whole receipt for every receipt above $7 000 (84 000 000 so'm). On top of commission and outside the programme cap.";
     let { ctx, page, errors } = await at({ width: 390, height: 844 });
-    check("bonus: the title, the rule and the receipt with its net and its bonus", JSON.stringify(await lines(page)) === JSON.stringify(["Big ticket bonus", RULE, "Receipt PF-A2, 10 Oct 2031 130 000 000 so'm|2 600 000 so'm"]), JSON.stringify(await lines(page)));
+    check("bonus: the title, the rule and the receipt with its amount, named, and its bonus", JSON.stringify(await lines(page)) === JSON.stringify(["Big ticket bonus", RULE, "Receipt PF-A2, 10 Oct 2031 Receipt amount: 130 000 000 so'm|2 600 000 so'm"]), JSON.stringify(await lines(page)));
     check("bonus: it stands after the programmes, their total and their maximum, before the estimate line; the programmes' total is their own", (await myText(page, "#my-total")) === "Total220 000 so'm" && await page.evaluate(() => { const y = (s) => document.querySelector(s).getBoundingClientRect(); return !!document.querySelector("#my-screen .my-programmes #my-big") && y("#my-cap").bottom <= y("#my-big").top && y("#my-big").bottom <= y("#my-foot").top; }));
-    check("bonus: on a phone the receipt's day stands whole, its net on a line of its own", await page.evaluate(() => { const row = document.querySelector("#my-big .my-prog-l"), name = row.firstChild, text = name.firstChild, r = document.createRange(), at = text.data.indexOf("10"); r.setStart(text, at); r.setEnd(text, text.length);
+    check("bonus: on a phone the receipt's day stands whole, its amount on a line of its own", await page.evaluate(() => { const row = document.querySelector("#my-big .my-prog-l"), name = row.firstChild, text = name.firstChild, r = document.createRange(), at = text.data.indexOf("10"); r.setStart(text, at); r.setEnd(text, text.length);
       return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1 && row.querySelector(".my-prog-n").getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 1; }));
     check("bonus: nothing to press in it", (await page.$$("#my-big :is(a, button, input, select)")).length === 0);
     await chooseLang(page, "ru"); await myLoaded(page);
-    check("bonus RU", JSON.stringify(await lines(page)) === JSON.stringify(["Бонус за чек", "2% от всей суммы чека за каждый чек свыше $7 000 (84 000 000 сум). Сверх комиссии и вне лимита программ.", "Чек PF-A2, 10 окт 2031 130 000 000 сум|2 600 000 сум"]), JSON.stringify(await lines(page)));
+    check("bonus RU", JSON.stringify(await lines(page)) === JSON.stringify(["Бонус за чек", "2% от всей суммы чека за каждый чек свыше $7 000 (84 000 000 сум). Сверх комиссии и вне лимита программ.", "Чек PF-A2, 10 окт 2031 Сумма чека: 130 000 000 сум|2 600 000 сум"]), JSON.stringify(await lines(page)));
     check("bonus: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
     // several receipts: their sum
     ({ ctx, page, errors } = await at({ width: 390, height: 844 }, {}, { over_usd: 1000, rate: 0.015 }));
-    check("bonus: receipts in the order of their days, and the sum of the bonus", (await lines(page)).slice(1).join(" / ") === "1.5% of the whole receipt for every receipt above $1 000 (12 000 000 so'm). On top of commission and outside the programme cap. / Receipt PF-A2, 10 Oct 2031 130 000 000 so'm|1 950 000 so'm / Receipt PF-A3, 12 Oct 2031 24 000 000 so'm|360 000 so'm / Receipt PF-A6, 20 Oct 2031 16 000 000 so'm|240 000 so'm / Total|2 550 000 so'm", (await lines(page)).join(" / "));
+    check("bonus: receipts in the order of their days, and the sum of the bonus", (await lines(page)).slice(1).join(" / ") === "1.5% of the whole receipt for every receipt above $1 000 (12 000 000 so'm). On top of commission and outside the programme cap. / Receipt PF-A2, 10 Oct 2031 Receipt amount: 130 000 000 so'm|1 950 000 so'm / Receipt PF-A3, 12 Oct 2031 Receipt amount: 24 000 000 so'm|360 000 so'm / Receipt PF-A6, 20 Oct 2031 Receipt amount: 16 000 000 so'm|240 000 so'm / Total|2 550 000 so'm", (await lines(page)).join(" / "));
+    await ctx.close();
+    // the label and its figure: one line where there is room; on the narrowest phone they may part, the figure never
+    ({ ctx, page, errors } = await at({ width: 360, height: 740 }, {}, { over_usd: 1000, rate: 0.015 }));
+    const amounts = (label) => page.$$eval("#my-big .my-prog:not(.total)", (rows, label) => rows.map((row) => { const n = row.querySelector(".my-prog-n"), fig = n.querySelector(".nb"), words = n.firstChild;
+      const tops = (node, len) => { const r = document.createRange(); r.setStart(node, 0); r.setEnd(node, len); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; };
+      return { label: words.textContent.trim() === label && tops(words, label.length) === 1, figure: !!fig && tops(fig.firstChild, fig.firstChild.length) === 1 && /^[\d\s]+(so'm|сум)$/.test(fig.textContent),
+        clear: !!fig && fig.getBoundingClientRect().right <= row.querySelector(".my-prog-amt").getBoundingClientRect().left, one: n.getClientRects().length === 1 && n.getBoundingClientRect().height < 1.8 * parseFloat(getComputedStyle(n).lineHeight) }; }), label);
+    for (const [lang, label] of [["en", "Receipt amount:"], ["ru", "Сумма чека:"]]) {
+      if (lang === "ru") { await chooseLang(page, "ru"); await myLoaded(page); }
+      await page.setViewportSize({ width: 360, height: 740 });
+      let got = await amounts(label);
+      check("bonus " + lang + ", 360 px: the label whole, the figure whole and clear of the bonus, nothing slides sideways", got.length === 3 && got.every((x) => x.label && x.figure && x.clear) && (await noHScroll(page)), JSON.stringify(got));
+      await page.setViewportSize({ width: 768, height: 800 }); await page.waitForTimeout(30);
+      got = await amounts(label);
+      check("bonus " + lang + ", 768 px: the label and its figure on one line", got.length === 3 && got.every((x) => x.label && x.figure && x.one), JSON.stringify(got));
+    }
     await ctx.close();
     // none, in both languages
     ({ ctx, page, errors } = await at({ width: 390, height: 844 }, { pass: "bee" }));

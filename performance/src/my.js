@@ -158,7 +158,7 @@ function renderMy(main) {
       num(d.person_cap) !== null ? el("p", { class: "note", id: "my-cap" }, figures(tr("Maximum per person: {v}", { v: myMoney(d.person_cap) }))) : null]
       : [el("p", { class: "notice", id: "my-noelig", text: d.preview ? tr("{name} is not in the motivation programmes this month.", { name: d.name }) : tr("You are not in the motivation programmes this month.") })]),
     big ? el("div", { id: "my-big" }, bigTitle(), bigWords(big), big.tickets.length ? el("div", { class: "my-progs" },
-      big.tickets.map((t) => prog({ class: "my-prog" }, [el("span", { text: bigReceipt(t) }), " ", el("span", { class: "my-prog-n num nb", text: myMoney(t.net) })], t.amount)),
+      big.tickets.map((t) => prog({ class: "my-prog" }, [el("span", { text: bigReceipt(t) }), " ", el("span", { class: "my-prog-n num" }, figures(tr("Receipt amount: {v}", { v: myMoney(t.net) })))], t.amount)),
       big.tickets.length > 1 ? prog({ class: "my-prog total" }, tr("Total"), big.amount) : null) : bigNone(big)) : null,
     el("p", { class: "note my-foot", id: "my-foot", text: tr("An estimate from the tickets. Final figures after the month is checked.") })], "my-programmes");
   sec.append(pair(toGo, progs, true));
