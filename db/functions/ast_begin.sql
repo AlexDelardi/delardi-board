@@ -24,7 +24,8 @@ begin
   -- a question run does not ask the switch, the right or the daily limit; the month's money it does
   if p_run_model is null then
     if not s.enabled then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
-    if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_view_catalogue and u.can_manage_catalogue) then
+    -- the right of its own, "Ask the assistant", with "See the Catalogue"
+    if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_view_catalogue and u.can_ask_assistant) then
       return jsonb_build_object('ok', false, 'reason', 'right');
     end if;
   end if;

@@ -16,10 +16,10 @@ begin
   -- the log is kept 90 days: the page asks this when it opens, so no timer is needed
   delete from ast_log where at < now() - interval '90 days';
   select * into s from ast_settings;
-  -- "on" is whether the button is drawn: switched on, the right (for the trial: sees and manages the Catalogue) and
-  -- money left this month. A person with no questions left today keeps the button and reads why.
+  -- "on" is whether the button is drawn: switched on, the right of its own ("Ask the assistant", with "See the
+  -- Catalogue") and money left this month. A person with no questions left today keeps the button and reads why.
   v_on := coalesce(s.enabled, false)
-    and exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_view_catalogue and u.can_manage_catalogue)
+    and exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_view_catalogue and u.can_ask_assistant)
     and (select coalesce(sum(spent), 0) from ast_log where at >= v_month) < s.monthly_usd;
   return jsonb_build_object('on', v_on, 'left', case when v_on
     then greatest(s.daily_limit - (select count(*) from ast_log where actor = p_actor and at >= v_today), 0) else 0 end);
