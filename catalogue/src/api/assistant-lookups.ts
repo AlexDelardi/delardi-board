@@ -92,13 +92,14 @@ export async function lkOnScreen(db: LkDb, seen: LkSeen, model: unknown, variant
 }
 
 // The number of a certificate is one stone's: it stays in the house, and Claude is told who gave the certificate. A word goes
-// with five digits or more in it, also when they are written in groups. What is left without a name says only that there is one.
-const LK_NUMBERED = /\S*\d(?:[\s\-./_\u2010-\u2015]*\d){4,}\S*/gu;
+// with five digits or more in it, also with letters between them or when they are written in groups. What is left without a name
+// says only that there is one. A value with no such number stays as it is written.
+const LK_NUMBERED = /\S*\d(?:(?:[\p{L}\-./_\u2010-\u2015]*|[\s\-./_\u2010-\u2015]*)\d){4,}\S*/gu;
 function lkFactText(key: unknown, v: unknown): string | undefined {
   const text = lkText(v);
-  if (key !== "certificate" || !text) return text;
+  if (key !== "certificate" || !text || text.search(LK_NUMBERED) < 0) return text;
   const left = text.replace(LK_NUMBERED, " ").replace(/\s+/g, " ").replace(/(?:(?<!\p{L})(?:no|nr|number|номер)|[№#.,:;/()\s-])+$/iu, "").trim();
-  return left === text || /\p{L}/u.test(left) ? left : "on file";
+  return /\p{L}/u.test(left) ? left : "on file";
 }
 
 async function lkOpen(db: LkDb, seen: LkSeen, ids: string[]): Promise<LkRow[]> {

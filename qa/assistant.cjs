@@ -466,9 +466,10 @@ async function answerChecks() {
 
 // Last review: the number of a certificate is one stone's, and stays in the house; what is cut off by the row limit is missed by nobody.
 async function certificateChecks() {
-  const NUMBER = /12345|67890|1234[ -]567/;
+  const NUMBER = /12345|67890|1234[ -]567|5A55B55|12AB34CD56/;
   for (const [value, want] of [["GIA 1234567890", "GIA"], ["GIA 1234 567 890, Zz Lab", "GIA Zz Lab"], ["GIA 1234-567-890", "GIA"], ["Zz Lab \u2116 1234567890", "Zz Lab"], ["GIA No. 1234567890", "GIA"], ["GIA (1234567890)", "GIA"], ["GIA 1234567890 / GIA 1234567891", "GIA / GIA"],
-    ["1234567890", "on file"], ["No. 12345", "on file"], ["GIA1234567890", "on file"], ["GIA 1234\u00a0567\u2011890", "GIA"], ["GIA 1234", "GIA 1234"], ["GIA", "GIA"], ["Zz Lab report, 2 stones", "Zz Lab report, 2 stones"]]) {
+    ["1234567890", "on file"], ["No. 12345", "on file"], ["GIA1234567890", "on file"], ["GIA 1234\u00a0567\u2011890", "GIA"], ["GIA 1234", "GIA 1234"], ["GIA", "GIA"], ["Zz Lab report, 2 stones", "Zz Lab report, 2 stones"],
+    ["No", "No"], ["no", "no"], ["No.", "No."], ["-", "-"], ["\u041d\u0435\u0442", "\u041d\u0435\u0442"], ["GIA (pending)", "GIA (pending)"], ["IGI 5A55B55", "IGI"], ["HRD 12AB34CD56", "HRD"], ["GIA 2021", "GIA 2021"], ["GIA 1.52 ct", "GIA 1.52 ct"], ["GIA 2021, 1.52 ct", "GIA 2021, 1.52 ct"]]) {
     for (const flag of ["confirmed", "unconfirmed"]) {
       const T = tables(); T.cat_attributes.push(factRow("ZZ-1-W", "certificate", value, flag));
       const w = await run([open1(), use(["compare_pieces", { model_ids: ["ZZ-1", "ZZ-2"] }]), use(["find_pieces", { q: value.slice(0, 80) }]), final({ fact_keys: ["certificate"] })], "Zz certificate?", {}, { T, ru: { [value]: "\u0417\u0437 " + value } });
@@ -476,7 +477,7 @@ async function certificateChecks() {
       check("certificate " + JSON.stringify(value) + ", " + flag, told.every((f) => f && f.value === want && f.state === flag) && w.r.d.status === (flag === "confirmed" ? "ok" : "unconfirmed"), [told, w.r.d]);
       // the search's own words are Claude's, not the Catalogue's: here the script wrote them
       const own = JSON.stringify([w.results(), w.r.d, w.errors, w.finished().map(({ lookups, ...x }) => x)]);
-      if (NUMBER.test(value)) check("LEAK: its number is in no result, answer or log: " + value + ", " + flag, !NUMBER.test(own), own.match(/.{40}(12345|67890|1234[ -]567).{10}/));
+      if (NUMBER.test(value)) check("LEAK: its number is in no result, answer or log: " + value + ", " + flag, !NUMBER.test(own), own.match(new RegExp(".{40}(" + NUMBER.source + ").{10}")));
     }
   }
   const T = tables(); T.cat_attributes.push(factRow("ZZ-1-W", "certificate", "GIA 1234567890"));
