@@ -37,6 +37,7 @@ const SERVICES = [
   { name: "sales", file: "registry/src/api/index.ts", tool: "registry", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "void", ticket_id: "00000000-0000-4000-8000-000000000000", reason: "Zz" }, user: { can_void_sales: false }, error: /cannot void sales/, ok: "rpc/pos_void_ticket" }, { body: { action: "set_mode", mode: "training" }, user: { can_manage_till: false }, error: /cannot manage the till/, ok: "rpc/pos_set_mode" }] },
   { name: "stock", file: "inventory/src/api/index.ts", tool: "inventory", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "edit_state", piece_id: "00000000-0000-4000-8000-000000000000", state: "in_stock", note: "Zz" }, user: { can_edit_stock: false }, error: /cannot edit stock records/, ok: "rpc/ops_edit_state" }, { body: { action: "cost", piece_id: "00000000-0000-4000-8000-000000000000" }, user: { can_view_cost: false }, error: /cannot see cost/, ok: "rpc/stk_piece_cost" }] },
   { name: "catalogue", file: "catalogue/src/api/index.ts", tool: "catalogue", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "reports_list" }, user: { can_manage_catalogue: false }, error: /Only the catalogue owner/, ok: "cat_reports" }] },
+  { name: "assistant", file: "catalogue/src/api/assistant.ts", tool: "catalogue", probe: { action: "status" }, reaches: "rpc/ast_status", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_actor", noAccess: "This account does not have access to the assistant." },
   { name: "crm", file: "crm/src/api/index.ts", tool: "crm", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "add_note", id: "DLD-0001", note: "Zz" }, user: { can_edit_crm: false }, error: /can view client records but not change them/, ok: "rpc/crm_add_note" }, { body: { action: "export" }, user: { can_export_crm: false }, error: /cannot download client lists/, ok: "rpc/crm_export_record" }] },
 ];
 const HOME = { name: "home", file: "home/api/index.ts" };
@@ -51,10 +52,10 @@ const BEGIN = "// ===== BEGIN shared sign-in block";
 const END = "// ===== END shared sign-in block =====";
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
-// Imports are dropped; a sibling module the file imports by relative path (catalogue's filter-v2.ts) is put in front of it.
+// Imports are dropped; a sibling module the file imports by relative path (catalogue's filter-v2.ts, the assistant's three) is put in front of it.
 const compile = (f) => {
   let src = read(f), pre = "";
-  for (const m of src.matchAll(/^import [^\n]*from "(\.\/[^"]+)";$/gm)) pre += fs.readFileSync(path.join(ROOT, path.dirname(f), m[1]), "utf8").replace(/^export /gm, "") + "\n";
+  for (const m of src.matchAll(/^import [^\n]*from "(\.\/[^"]+)";$/gm)) pre += fs.readFileSync(path.join(ROOT, path.dirname(f), m[1]), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "") + "\n";
   return esbuild.transformSync(pre + src.replace(/^import .*$/gm, ""), { loader: "ts", format: "cjs" }).code;
 };
 function blockOf(f) {

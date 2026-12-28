@@ -53,6 +53,10 @@ class PublicCheck(unittest.TestCase):
         self.put('a.txt', 'me@corp.test.invalid and ok@example.com\nx.y@gmail.com\n')
         self.assertEqual(self.kinds(), [('a.txt', 2, 'email')])
 
+    def test_package_version_is_not_an_email(self):
+        self.put('a.ts', 'import X from "npm:@zz-org/sdk@1.25.0";\nzz@mail.zz1\nzz@8.8.8.8\n')
+        self.assertEqual(self.kinds(), [('a.ts', 2, 'email'), ('a.ts', 3, 'address')])
+
     def test_words_whole_word_case_insensitive(self):
         words = self.root.parent / (self.root.name + '-words.txt')
         words.write_text('zorbak\nquillon\n', encoding='utf-8')

@@ -21,3 +21,11 @@ Python 3 standard library only. No key is ever stored here.
 The service names do not change when a tool is renamed: `sales-api`, `stock-api` and `perf-api` keep their names and their addresses. Only their sources moved: `registry/src/api/index.ts`, `inventory/src/api/index.ts` and `performance/src/api/index.ts` (see `functions.json`).
 
 The registry and announcements change (December 2026) goes live in this order: (1) the database first (`db/README.md`, "Registry of tools": the two migrations, then the read-only check); (2) the merge (pages); (3) `py deploy/deploy.py hub-api`, straight after the merge, in the same sitting; (4) the first announcement. Between the merge and the `hub-api` deploy (a few minutes), opening the three renamed tools is not written to the sign-in log, because the old service does not know the new labels; sign-in and every tool work normally. `access-api` is not deployed for this change (its source is unchanged), and no other service needs a deploy for it; they pick up the new labels at their next ordinary deploy.
+
+## The Catalogue assistant (`assistant-api`)
+
+Five sources from `catalogue/src/api/`: `assistant.ts` (the entry), its three parts, and `filter-v2.ts`, which `catalogue-api` also has: a change to that file means both are deployed. It calls Claude through the official SDK, whose version stands in the import line.
+
+Order: (1) the database step `20270125_ast_01_assistant.sql`; (2) `py deploy/deploy.py assistant-api`; (3) the owner types the key for Claude into Supabase as the function secret `ANTHROPIC_API_KEY` (never into a file, a chat or a command). Until the key is there and `ast_settings.enabled` is true, `status` answers `on: false` and the page shows no button. `{"action":"health"}` says whether the key is there (`claude`), never what it is.
+
+Questions can be tried before it is switched on: `question_run` takes a key of 32 characters or more whose SHA-256 stands in `cat_import_tokens` with purpose `assistant_run` and an `expires_at` that has not passed. It costs real money and counts towards the month's budget.
