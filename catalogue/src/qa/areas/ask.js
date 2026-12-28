@@ -100,6 +100,7 @@ module.exports = async (browser) => {
     const four = await page.$$eval(".ask .ask-ex", (ns) => ns.map((n) => n.textContent));
     const names = [...new Set(MODELS.flatMap((m) => [m.brand, m.collection]))].filter(Boolean);
     ok(four.length === 4 && !names.some((x) => four.join().includes(x)), N("four examples, and none names a brand or a collection"), four);
+    ok(four[3] === "What do we have as a gift for a woman under 30 million?", N("the fourth is a gift within a budget"), four);
     ok((await page.textContent(".ask .scroll")).includes("Answers from the Catalogue. It can be wrong: check before you tell a client.") && (await page.textContent(".ask footer")).includes("Do not type client names or phone numbers."), N("it says what it is, and what not to type"));
     holdAsk(true); await page.click(".ask .ask-ex"); await page.waitForSelector(".ask-wait");
     ok(asks().at(-1).question === four[0] && await page.evaluate(() => !!document.activeElement.closest(".ask")) && !(await count(page, ".ask-ex")), N("a tap on an example asks it"));
@@ -319,6 +320,14 @@ module.exports = async (browser) => {
     askGo(); await answered(page); holdAsk(false);
     await page.fill("#ask-q", "   "); await page.keyboard.press("Enter"); await settle(page); ok(asks().length === 1, "an empty question is not sent");
     ok(await page.getAttribute("#ask-q", "maxlength") === "500", "a question has 500 characters at most");
+    // a client's message that is longer: the field keeps 500 characters of it, and says so until something is typed
+    const paste = async (text) => { await page.evaluate((t) => { const n = document.createElement("textarea"); n.id = "zz-src"; n.value = t; document.querySelector(".ask").append(n); n.select(); }, text);
+      await page.keyboard.press("Control+C"); await page.evaluate(() => document.querySelector("#zz-src").remove()); await page.fill("#ask-q", ""); await page.focus("#ask-q"); await page.keyboard.press("Control+V"); await settle(page); };
+    const CUT = "The question can be at most 500 characters. The rest was left out.";
+    await paste("Zz ".repeat(200)); ok((await page.inputValue("#ask-q")).length === 500 && await page.textContent(".ask-fail [role=alert]") === CUT, "a longer paste is cut, and it says so", await page.textContent(".ask-fail"));
+    await page.evaluate(() => setLang("ru")); ok(await page.textContent(".ask-fail") === "Вопрос: не больше 500 знаков. Остальное не вошло.", "in Russian too", await page.textContent(".ask-fail")); await page.evaluate(() => setLang("en"));
+    await page.focus("#ask-q"); await page.keyboard.press("Backspace"); ok(await page.textContent(".ask-fail") === "", "typing takes the words away");
+    await paste("z".repeat(500)); ok((await page.inputValue("#ask-q")).length === 500 && await page.textContent(".ask-fail") === "", "a paste of 500 characters is whole");
     const NO = "No answer came. Your question is still here. Try again.", LIMIT = "You have reached today's limit. The search and filters work as usual.";
     const fails = async (name, answer, text) => {
       nextAsk(answer); await send(page); await page.waitForSelector(".ask .err-panel");
@@ -420,6 +429,7 @@ module.exports = async (browser) => {
     await page.click(".mp-colour >> nth=1"); await show(page); await send(page); await answered(page, 2);
     ok(asks()[1].model_id === ring.model_id && asks()[1].variant_id === ring.colours[1].variant_id && asks()[1].conversation, "from a design page: the design and the colour on screen, in the same conversation", asks()[1]);
     await page.click(".ask header button:has-text('New question')");
+    ok(!plain.some((x) => /reserve/i.test(x)), "no example asks how to reserve", plain);
     const own = await page.$$eval(".ask-ex", (ns) => ns.map((n) => n.textContent));
     ok(own.length === 4 && !own.some((x) => plain.includes(x)) && /this piece/.test(own.join()), "its examples are about the piece on screen", own);
     ok(!ASKED.some((b) => /client|buyer|serial|price/i.test(Object.keys(b).join())), "nothing else goes with a question");

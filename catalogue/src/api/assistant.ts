@@ -21,8 +21,8 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
-import { foreignFigures, foreignPrices, maskPersonal } from "./assistant-check.ts";
-import { ASK_ANSWER, ASK_FACTS, ASK_MODELS, ASK_NO_MORE, ASK_STATUS, ASK_SYSTEM, ASK_WORDS, askAgain, askTools, askUsd } from "./assistant-prompt.ts";
+import { convertedSizes, foreignFigures, foreignPrices, maskPersonal } from "./assistant-check.ts";
+import { ASK_ANSWER, ASK_FACTS, ASK_MODELS, ASK_NO_MORE, ASK_RING_SIZES, ASK_STATUS, ASK_SYSTEM, ASK_WORDS, askAgain, askTools, askUsd } from "./assistant-prompt.ts";
 import { type LkDb, lkDoubt, lkEarlier, lkOnScreen, lkRun, lkSeen, lkStill } from "./assistant-lookups.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -227,6 +227,8 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   ]);
   ledger.found = [...seen.found];
   const questions = [...turns.map((t) => t.question), q.question];
+  // the figures a person gave, and beside a Russian ring size the European one of the table
+  const given = [...questions, ...questions.flatMap((x) => convertedSizes(x, ASK_RING_SIZES))];
 
   // ---- talking to Claude. Within a question the messages only grow, the system text and the tools stay: Claude checks it.
   const client = new Anthropic({ apiKey: key, maxRetries: 1, logLevel: "off" });
@@ -293,7 +295,7 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   // What has no source, in the words for the seller and in those for the client.
   const foreign = (f: Final) => {
     const said = [f.answer, f.client_text ?? ""].join("\n"), prices = foreignPrices(said, questions, seen.names);
-    const figures = foreignFigures(said, [...seen.allowed, ...questions, ...turns.map((t) => t.answer)]);
+    const figures = foreignFigures(said, [...seen.allowed, ...given, ...turns.map((t) => t.answer)]);
     return { prices, figures, any: prices.length + figures.length > 0 };
   };
   let final = await next();
@@ -328,7 +330,7 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   // A client's text stands on pieces opened in this question and shown as cards, and on nothing in doubt or missing, by the code or
   // by Claude's own word; an earlier answer is no source for it. One that is dropped is said to be, in the language of the answer.
   const sound = status === "ok" && cards.length > 0 && cards.every((id) => seen.opened.has(id))
-    && !foreignFigures(final.client_text ?? "", [...seen.allowed, ...questions]).length;
+    && !foreignFigures(final.client_text ?? "", [...seen.allowed, ...given]).length;
   // the page writes "not confirmed" or "no entry" beside each of the facts: with those two only the facts that are so
   const about = cards.some((id) => seen.opened.has(id)) ? cards : [...seen.opened];
   const onFile = (k: string) => about.some((id) => seen.states.get(id)?.has(k));

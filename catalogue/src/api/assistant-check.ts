@@ -182,6 +182,15 @@ export function foreignFigures(text: string, allowed: string[]): string[] {
   return [...new Set(chkFigures(body).filter((f) => !sourced(f)).map((f) => body.slice(f.from, f.unit)))];
 }
 
+// The sizes that a table gives for the ring sizes of a question ("18 размер" gives "57"), as texts for foreignFigures. A figure that
+// is something else is left out: gold (18K), a weight, a length, money, a time, a part of a reference.
+const CHK_NO_SIZE = new RegExp(`^(?:(?:${CHK_SP}|-){0,3}(?:[kкgгmм]|ct|carats?|karats?|кар(?:ат\\p{L}*)?|gr(?:ams?)?|гр(?:амм\\p{L}*)?|[cс][mм])(?!\\p{L})|:\\d)`, "iu");
+export function convertedSizes(question: string, table: Record<string, number>): string[] {
+  const text = chkPlain(question);
+  const isSize = (f: ChkFig) => f.mult === 1 && !f.money && Object.hasOwn(table, String(f.vals[0])) && !CHK_NO_SIZE.test(text.slice(f.to, f.to + CHK_NEAR)) && !/\p{L}-?$/u.test(text.slice(Math.max(0, f.from - 2), f.from));
+  return chkFigures(text).filter(isSize).map((f) => String(table[String(f.vals[0])]));
+}
+
 // Where the names with digits in them (references made of digits: 5555500, 333444-5555) stand in a text, exactly as written.
 function chkNamed(body: string, names: string[]): [number, number][] {
   const at: [number, number][] = [], part = /[\p{L}\d]/u;

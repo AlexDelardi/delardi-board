@@ -23,7 +23,7 @@ const load = (files, names, globals = {}) => {
 
 // ===== pure functions: assistant-check.ts =====
 function pureChecks() {
-  const c = load(["assistant-check.ts"], ["maskPersonal", "figuresIn", "foreignFigures", "foreignPrices"]);
+  const c = load(["assistant-check.ts"], ["maskPersonal", "figuresIn", "foreignFigures", "foreignPrices", "convertedSizes"]);
   // arrays come from another vm context: JSON compares them by content
   const mask = (s, want) => eq(c.maskPersonal(s), want, "mask: " + s);
   const same = (s) => mask(s, s);
@@ -147,6 +147,19 @@ function pureChecks() {
   figs("Размеры: 52,54,56.", SIZES);
   figs("Sizes 52,55 and 56", SIZES, ["52,55"]);
   figs("Weight 5,4 g", ['{"a":[5,4]}'], ["5,4"]);
+
+  // --- Russian ring sizes of a question: only the size that stands beside each one in the table
+  const TABLE = { "17": 53, "17.5": 55, "18": 57, "22": 69 }, sizes = (q, want) => eq(c.convertedSizes(q, TABLE), want, "converted: " + q);
+  for (const q of ["18 размер", "размер 18?", "кольцо 18", "size 18", "18 razmer uzuk bormi", "кольцо 18К, размер 18", "18мм"]) sizes(q, ["57"]);
+  sizes("17,5 или 18 размер", ["55", "57"]);
+  sizes("размер 17-17.5", ["53", "55"]);
+  for (const q of ["18K gold", "золото 18 карат", "18-каратное", "18 ct", "до 18 млн", "$18", "18 000", "цепь 18 см", "18 cm", "18 г", "AM-R-18", "18.3", "в 18:30", "size 52", "Zz?"]) sizes(q, []);
+
+  // --- a budget in dollars: the client's own amount may be repeated, a converted one may not
+  prices("Zz rings up to 3000$.", ["Кольцо, бюджет around 3000$"]);
+  prices("До 3 000 долларов есть Zz.", ["Кольцо, бюджет 3000$"]);
+  prices("Up to 36 000 000 there is Zz.", ["Zz ring around 3000$"], ["36 000 000"]);
+  prices("До 36 млн есть Zz.", ["Кольцо, бюджет 3000$"], ["36 млн"]);
 
   // --- a reference made of digits is not a price, unless money stands beside it
   const named = (text, names, want = [], q = []) => eq(c.foreignPrices(text, q, names), want, "names: " + text + " | " + names.join(" | "));
@@ -577,6 +590,14 @@ async function doubtChecks() {
   w = await run([final({ answer: "Zz 5555500 is meant." })], "Zz?", {}, { T: digits(), turns: [{ question: "Zz?", answer: "Zz 5555500.", found_ids: ["ZZ-1"] }] }); check("nor one of an earlier answer", w.sent.length === 1 && w.r.d.status === "ok", w.r.d);
   w = await run([open1(), final({ answer: "Zz costs 5555500 soum." }), final({ answer: "Zz costs 5555500 soum." })], "Zz?", {}, { T: digits() }); check("with money beside it, it is one", w.r.d.status === "unchecked", w.r.d);
 
+  // ---- a Russian ring size: the answer may name the European one that the table gives for it, and no other
+  const said = (answer, question, more = {}) => run([use(["find_pieces", { types: ["ring"], sizes: ["52"] }]), final({ answer, ...more }), final({ answer, ...more })], question);
+  w = await said("18 is about 57 here: Zz.", "Zz 18 размер"); check("18 is about 57: shown at once", w.r.d.status === "ok" && w.sent.length === 2, w.r.d);
+  w = await said("18 is about 59 here: Zz.", "Zz 18 размер"); check("18 is about 59: not shown", w.r.d.status === "unchecked", w.r.d);
+  w = await said("Zz in size 57.", "Zz ring?"); check("57 without a Russian size in the question: not shown", w.r.d.status === "unchecked", w.r.d);
+  w = await run([open1(), final({ answer: "18 is about 57 here.", client_text: "Zz 18 (57)." })], "Zz text, 18 размер"); check("in the client's text too", w.r.d.client_text === "Zz 18 (57).", w.r.d);
+  w = await run([final({ answer: "18 is about 57 here." })], "Zz in rose gold?", {}, { turns: [{ question: "Zz 18 размер", answer: "Zz.", found_ids: ["ZZ-1"] }] }); check("a size of an earlier question counts", w.r.d.status === "ok", w.r.d);
+
   // ---- order, gender, movement
   const list = (x) => x.of("rpc/cat_filter_v2").map((q) => q.body.p_request).find((q) => q.action === "list");
   w = await find({ sort: "price_asc", genders: ["women", "unisex"], movements: ["quartz"], types: ["watch"] }, F());
@@ -637,7 +658,7 @@ async function faultChecks() {
 
 // The words for Claude that stand in two places, and the ones the plan fixes.
 function wordChecks() {
-  const c = load(FILES.slice(0, 4), ["enums", "ASK_TYPES", "ASK_MATERIALS", "ASK_STONES", "ASK_FACTS", "ASK_SYSTEM", "askTools", "ASK_GENDERS", "ASK_MOVEMENTS", "LK_METALS", "LK_STONES"]);
+  const c = load(FILES.slice(0, 4), ["enums", "ASK_TYPES", "ASK_MATERIALS", "ASK_STONES", "ASK_FACTS", "ASK_SYSTEM", "askTools", "ASK_GENDERS", "ASK_MOVEMENTS", "LK_METALS", "LK_STONES", "ASK_RING_SIZES"]);
   eq([c.ASK_TYPES, c.ASK_MATERIALS, c.ASK_STONES, c.ASK_GENDERS, c.ASK_MOVEMENTS], [c.enums.types, c.enums.materials, c.enums.stone_types, c.enums.genders, c.enums.movements], "the filter's words are filter-v2.ts's");
   // how a fact's words become a stone or a metal: the same patterns as where the filter's rows are made
   const sql = fs.readFileSync(path.join(__dirname, "../db/functions/cat_rebuild_facets_v2.sql"), "utf8");
@@ -647,6 +668,10 @@ function wordChecks() {
   check("the system text says when a client's text is not shown", /The text is not shown when [^\n]*fact_keys[^\n]*unconfirmed/.test(c.ASK_SYSTEM));
   check("and that the number of a certificate is on the design page", /number of a certificate[^\n]*design page/.test(c.ASK_SYSTEM));
   check("and that a size of a search is one of the design or its versions", !c.ASK_SYSTEM.includes("where that size is") && /the design and its versions together/.test(c.ASK_SYSTEM));
+  // a Russian size is the inner diameter in mm, a European one the circumference
+  eq(Object.keys(c.ASK_RING_SIZES).map(Number).sort((a, b) => a - b), Array.from({ length: 14 }, (_, i) => 15.5 + i / 2), "ring sizes from 15.5 to 22");
+  for (const [mm, eu] of Object.entries(c.ASK_RING_SIZES)) check("ring size " + mm, eu === Math.round(Number(mm) * Math.PI) && c.ASK_SYSTEM.includes(`${mm} = ${eu}`), eu);
+  for (const words of ["cannot see photos", "answered in Russian", "12 000 UZS"]) check("the system text says: " + words, c.ASK_SYSTEM.includes(words));
   const src = fs.readFileSync(path.join(API, "../model.js"), "utf8"), ATTR = vm.runInNewContext("(" + src.match(/const ATTR = (\{[\s\S]*?\n\});/)[1] + ")");
   eq([...c.ASK_FACTS].sort(), Object.keys(ATTR).filter((k) => ATTR[k].l).sort(), "the facts are those the design page names");
   check("the system text is constant and long enough for the cache", c.ASK_SYSTEM.length > 4000 && !c.ASK_SYSTEM.includes("undefined") && !/ZZ|Delardi/i.test(c.ASK_SYSTEM));

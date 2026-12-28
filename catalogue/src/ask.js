@@ -19,6 +19,7 @@ Object.assign(RU, {
   "Answers from the Catalogue. It can be wrong: check before you tell a client.": "Отвечает по данным каталога. Может ошибаться: проверьте перед тем, как сказать клиенту.",
   "Ask about a piece": "Вопрос об изделии",
   "Do not type client names or phone numbers.": "Не пишите имена и телефоны клиентов.",
+  "The question can be at most 500 characters. The rest was left out.": "Вопрос: не больше 500 знаков. Остальное не вошло.",
   "Looking in the Catalogue…": "Ищу в каталоге…",
   "From the Catalogue, {time}": "Из каталога, {time}",
   "{fact}: not confirmed": "{fact}: не подтверждено",
@@ -38,13 +39,13 @@ Object.assign(RU, {
   "Which earrings are under 50 million?": "Какие серьги есть до 50 млн?",
   "Which rings are in stock in size 52?": "Какие кольца есть в наличии в размере 52?",
   "Which automatic watches are in stock?": "Какие часы с автоподзаводом есть в наличии?",
-  "How do I reserve a piece?": "Как зарезервировать изделие?",
+  "What do we have as a gift for a woman under 30 million?": "Что есть в подарок женщине до 30 млн?",
   "How do I describe this piece to a client?": "Как описать это изделие клиенту?",
   "What is this piece made of?": "Из чего сделано это изделие?",
   "Which sizes of this piece are in stock?": "Какие размеры этого изделия есть в наличии?",
   "What do we have that is like this piece?": "Что у нас есть похожее на это изделие?",
 });
-const ASK_EXAMPLES = ["Which earrings are under 50 million?", "Which rings are in stock in size 52?", "Which automatic watches are in stock?", "How do I reserve a piece?"];
+const ASK_EXAMPLES = ["Which earrings are under 50 million?", "Which rings are in stock in size 52?", "Which automatic watches are in stock?", "What do we have as a gift for a woman under 30 million?"];
 const ASK_EXAMPLES_PIECE = ["How do I describe this piece to a client?", "What is this piece made of?", "Which sizes of this piece are in stock?", "What do we have that is like this piece?"];
 // not in RU: the report form (floor.js) has the same English with other Russian words
 const askWrongWords = () => (LANG === "ru" ? "Что неверно?" : "What is wrong?");
@@ -55,7 +56,7 @@ const ASK_MAX = 500, ASK_CARDS = 5;
 // on: the service said that this person may ask (null: not known). The rest is one conversation; askDrop puts a new object in
 // its place, so an answer on its way finds that S.ask is no longer the one it was asked for, and is dropped.
 //   items: { q, id, d (the answer; null while it is on its way), rows (its cards; undefined until they came), … }
-const askEmpty = (on) => ({ on, conversation: null, items: [], draft: "", asking: null, failed: null, again: null, cardSeq: 0, els: null });
+const askEmpty = (on) => ({ on, conversation: null, items: [], draft: "", asking: null, failed: null, again: null, cut: false, cardSeq: 0, els: null });
 S.ask = askEmpty(null);
 function askDrop() {
   const A = S.ask;
@@ -130,7 +131,8 @@ function askDraw() {
   E.close.before(el("button", { class: "linkbtn", type: "button", onclick: () => { askDrop(); askFocusOn().focus(); }, text: tr("New question") }));
   E.list = el("div", { class: "ask-list" });
   E.scroll = el("div", { class: "scroll" }, [E.list]);
-  E.field = el("input", { id: "ask-q", type: "text", maxlength: String(ASK_MAX), autocomplete: "off", enterkeyhint: "send", placeholder: tr("Ask about a piece"), "aria-label": tr("Ask about a piece"), "aria-describedby": "ask-note", value: A.draft, oninput: (e) => { S.ask.draft = e.target.value; } });
+  E.field = el("input", { id: "ask-q", type: "text", maxlength: String(ASK_MAX), autocomplete: "off", enterkeyhint: "send", placeholder: tr("Ask about a piece"), "aria-label": tr("Ask about a piece"), "aria-describedby": "ask-note", value: A.draft, onpaste: askPaste,
+    oninput: (e) => { const A = S.ask; A.draft = e.target.value; if (A.cut && e.inputType !== "insertFromPaste") { A.cut = false; askSync(); } } });
   E.go = el("button", { class: "btn primary", type: "submit", text: tr("Ask") });
   E.fail = el("div", { class: "ask-fail" });
   // the one place that is read out: that it is looking, then the answer, once. It stays through a redraw, so nothing is read twice
@@ -160,7 +162,15 @@ function askSync() {
   E.field.readOnly = !!A.asking;
   if (E.field.value !== A.draft) E.field.value = A.draft;
   if (A.asking) E.go.setAttribute("aria-disabled", "true"); else E.go.removeAttribute("aria-disabled");
-  E.fail.replaceChildren(...(A.failed ? [errorPanel(tr(A.failed), A.again, A.again && (() => askSend(A.again, true)))] : []));
+  E.fail.replaceChildren(...(A.failed ? [errorPanel(tr(A.failed), A.again, A.again && (() => askSend(A.again, true)))] : []),
+    ...(A.cut ? [el("p", { class: "err", role: "alert", text: tr("The question can be at most 500 characters. The rest was left out.") })] : []));
+}
+// A client's message is often pasted, and the field keeps ASK_MAX characters of it without a word: then the panel says so, until
+// the person types or asks. (askSync runs before the browser puts the text in: it leaves the field as it is.)
+function askPaste(e) {
+  const A = S.ask, n = e.target, text = ((e.clipboardData && e.clipboardData.getData("text")) || "").replace(/\r\n/g, "\n").trim();
+  const cut = !A.asking && n.value.length - (n.selectionEnd - n.selectionStart) + text.length > ASK_MAX;
+  if (cut !== A.cut) { A.cut = cut; askSync(); }
 }
 const askToEnd = () => { const E = S.ask.els; if (E && S.ask.items.length) E.scroll.scrollTop = E.scroll.scrollHeight; };
 
@@ -171,7 +181,7 @@ async function askSend(text, example) {
   if (!q) { A.els.field.focus(); return; }
   const it = { q, d: null }, ctl = A.asking = new AbortController(), here = () => S.ask === A && S.session === sess && !S.locked && !S.client;
   const draft = example ? A.draft : "";   // an example leaves what was being typed where it is
-  A.draft = draft; A.failed = A.again = null;
+  A.draft = draft; A.failed = A.again = null; A.cut = false;
   if (!A.items.length) A.els.list.replaceChildren();
   A.items.push(it);
   askAdd(it); askSync(); askSay(tr("Looking in the Catalogue…")); askToEnd();

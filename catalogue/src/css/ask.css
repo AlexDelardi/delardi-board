@@ -13,6 +13,7 @@
 .sheet .ask-form .btn { flex: none; padding: 0 16px; }
 .ask-note { margin: 8px 0 0; color: var(--slate); font-size: 13px; line-height: 1.45; }
 .ask-fail .err-panel { margin: 0 0 12px; }
+.ask-fail .err { margin: 0 0 8px; }
 .ask-fail .err-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }   /* a kept question: two lines of it */
 /* before the first question */
 .ask-h { margin: 0 0 4px; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); }

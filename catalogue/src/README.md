@@ -130,6 +130,7 @@ What a client reads (client view, slice 6.3). The rule: nothing names the brand,
 - **The cards** are drawn from `catalogue-api` by the ids in the answer (five at most), and all of them are asked again with every answer and every opening. A design the list does not return has no card. A card is one reference, with its own price, also where a design has versions.
 - **"Show all N"** turns the service's filters into the list's address (`askMore`). Filters the address cannot carry whole would open another number: then there is no such button.
 - **Its call** is its own (`askCall`): 50 s, no band and no toast. A question that fails goes back into the field; an example that fails while something else is typed there leaves the typing alone and stays in the panel with Try again. Only a refused question or remark (401) locks the page; a refused status does not.
+- **A question** has 500 characters at most, here and in the service. The field cuts a longer paste; the panel then says so (`askPaste`) until the person types or asks.
 - **On a phone** the panel takes the part of the screen the keyboard leaves (`askFitNow`).
 - **Text from the service is text**: `textContent`, never markup.
 
