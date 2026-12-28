@@ -29,8 +29,34 @@ const CHK_LOCAL = new RegExp("(?:(?<![\\p{L}\\d]|\\p{L}-(?:\\d{1,6}-)?)|(?<=(?:�
   "\\d{3}-\\d\\d-\\d\\d", // a number without its code
 ].join("|") + ")(?!\\d)", "giu");
 
+// A messenger's names: a link to a person or a chat, a handle ("ring @18K" is none).
+const CHK_LINK = /(?<![\p{L}\d._-])(?:(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.(?:me|dog))\/|tg:\/\/)[^\s,;)\]<>"»]*[\p{L}\d_=/-]/giu;
+const CHK_HANDLE = /(?<![\p{L}\d._%+@-])@(?=[\w.]{4})[A-Za-z_]\w*(?:\.\w+)*/gu;
+// The header of a message copied from Telegram: "Name, [28.12.2026 14:05]". The field of the page has no lines, so it may stand
+// behind the text of the message before: then the name is what follows the end of a sentence, or the last words with a capital.
+const CHK_HEADER = /,[^\S\n]?\[\d{1,2}[./]\d{1,2}[./](?:\d{4}|\d\d),?\s\d{1,2}:\d\d(?::\d\d)?(?:\s?[AP]M)?\]/giu;
+const CHK_NAME = 80, CHK_NAME_WORDS = 4;
+function chkHeaders(s: string): string {
+  let out = "", at = 0;
+  for (const m of s.matchAll(CHK_HEADER)) {
+    const near = s.slice(Math.max(at, m.index - CHK_NAME), m.index);
+    const cut = [...near.matchAll(/[\n!?…;:,)]|(?<=[\p{L}\d]{3})\.(?=\s)|(?<!\[hidden)\]/gu)].at(-1);
+    const words = [...near.slice(cut ? cut.index + 1 : 0).matchAll(/\S+/gu)];
+    let name = words;
+    if (words.length > CHK_NAME_WORDS) {
+      const other = words.findLastIndex((w) => /^\p{Ll}|^\d/u.test(w[0]));
+      name = words.slice(Math.max(other + 1, words.length - CHK_NAME_WORDS));
+      if (!name.length) name = words.slice(-1);
+    }
+    const from = name.length ? m.index - near.length + (cut ? cut.index + 1 : 0) + name[0].index : m.index;
+    out += s.slice(at, from) + "[hidden]";
+    at = m.index + m[0].length;
+  }
+  return out + s.slice(at);
+}
+
 export function maskPersonal(s: string): string {
-  return s.replace(CHK_EMAIL, "[hidden]").replace(CHK_CLIENT, "[hidden]").replace(CHK_INTL, "[hidden]").replace(CHK_LOCAL, (run, at: number, all: string) => {
+  return chkHeaders(s.replace(CHK_EMAIL, "[hidden]").replace(CHK_LINK, "[hidden]").replace(CHK_HANDLE, "[hidden]")).replace(CHK_CLIENT, "[hidden]").replace(CHK_INTL, "[hidden]").replace(CHK_LOCAL, (run, at: number, all: string) => {
     // a long last group may be a price: it ends in 000, or money stands beside it
     const end = at + run.length, price = /\d{3}$/.test(run)
       && (run.endsWith("000") || CHK_AFTER.test(all.slice(end, end + CHK_NEAR)) || CHK_BEFORE.test(all.slice(Math.max(0, at - CHK_NEAR), at)));
@@ -173,22 +199,89 @@ function chkKnown(allowed: string[]): Set<number> {
   return known;
 }
 
-export function foreignFigures(text: string, allowed: string[]): string[] {
+// pairs: the ring sizes of the question with those of the table (convertedSizes): where an answer tells both, both are right
+export function foreignFigures(text: string, allowed: string[], pairs: ChkPair[] = []): string[] {
   const known = chkKnown(allowed);
-  const body = chkUnlisted(chkPlain(text));
+  const body = withoutSizes(chkUnlisted(chkPlain(text)), pairs);
   // "52,54" is right as one figure, or as two sizes when both are known
   const sourced = (f: ChkFig) => f.vals.some((v) => known.has(v)) || (/^\d{2,},\d{2,}$/.test(f.raw) && f.mult === 1 && !f.money && f.raw.split(",").every((x) => known.has(Number(x))));
   // a figure is given as written, with its "million" but without its money
   return [...new Set(chkFigures(body).filter((f) => !sourced(f)).map((f) => body.slice(f.from, f.unit)))];
 }
 
-// The sizes that a table gives for the ring sizes of a question ("18 размер" gives "57"), as texts for foreignFigures. A figure that
-// is something else is left out: gold (18K), a weight, a length, money, a time, a part of a reference.
-const CHK_NO_SIZE = new RegExp(`^(?:(?:${CHK_SP}|-){0,3}(?:[kкgгmм]|ct|carats?|karats?|кар(?:ат\\p{L}*)?|gr(?:ams?)?|гр(?:амм\\p{L}*)?|[cс][mм])(?!\\p{L})|:\\d)`, "iu");
-export function convertedSizes(question: string, table: Record<string, number>): string[] {
-  const text = chkPlain(question);
-  const isSize = (f: ChkFig) => f.mult === 1 && !f.money && Object.hasOwn(table, String(f.vals[0])) && !CHK_NO_SIZE.test(text.slice(f.to, f.to + CHK_NEAR)) && !/\p{L}-?$/u.test(text.slice(Math.max(0, f.from - 2), f.from));
-  return chkFigures(text).filter(isSize).map((f) => String(table[String(f.vals[0])]));
+// ---- ring sizes: a Russian one (18) and the European one that a table gives for it (57) ----
+export type ChkPair = [number, number];
+// "18 1/2" and "18 с половиной" become 18.5, with noughts for the rest of the length, so that positions hold
+const CHK_HALF = new RegExp(`(?<![\\d.,/])([12]\\d)(${CHK_SP}{1,2}(?:и${CHK_SP})?(?:1/2(?![\\d/])|½)|${CHK_SP}{1,2}(?:с половин\\p{L}*|and a half|yarim|ярим)(?!\\p{L}))`, "giu");
+const chkHalves = (s: string) => s.replace(CHK_HALF, (all, n, half, at: number) => (CHK_UNIT.test(s.slice(at + all.length, at + all.length + CHK_NEAR)) ? all : n + ".5".padEnd(half.length, "0")));
+
+const CHK_SIZE = "(?:(?:размер\\p{L}*|р-р\\p{L}*|size[sd]?|razmer\\p{L}*|o['ʻʼ‘’]?lcham\\p{L}*|[ўу]лчам\\p{L}*)(?!\\p{L})|разм(?!\\p{L})\\.?)";
+const CHK_SIZE_LED = `(?:(?<![\\p{L}\\d])${CHK_SIZE}|(?<![\\p{L}\\d]|[\\p{L}\\d]-)р\\.?)`; // р18: before the number, and no part of a reference
+const CHK_FILL = "(?:кольц\\p{L}*|пальц\\p{L}*|rings?|finger|uzuk\\p{L}*|узук\\p{L}*|у|меня|нас|мой|нужен|нужно|это|примерно|около|где-то|на|is|of|for|about|around|my)(?!\\p{L})";
+const CHK_LIST = "(?:или|и|до|or|and|to|yoki|ёки|va)(?!\\p{L})", CHK_SIZED = "\\d\\d(?:[.,]\\d+)?";
+const CHK_LED_DIRECT = new RegExp(`${CHK_SIZE_LED}(?:[\\s:№#=()-]|${CHK_FILL})*$`, "iu"); // "размер кольца: 18"
+const CHK_LED_LIST = new RegExp(`${CHK_SIZE_LED}(?:[\\s:№#=()/,-]|${CHK_FILL}|${CHK_LIST}|${CHK_SIZED})*$`, "iu"); // "размер 17 или 18"
+// "18 размер", "18-го размера", "17 или 18 размер"; the word in "18, размер 17" and in "18К размер 17" is the other number's
+const CHK_SIZE_AFTER = new RegExp(`^(?:[\\s-]|(?:й|ый|го|ого|м|ом|му)(?!\\p{L})|${CHK_LIST}|[,/](?=\\s?\\d)|${CHK_SIZED})*(?:${CHK_SIZE}|р(?!\\p{L})\\.?)(?![\\s:.№-]*(?:1[5-9]|2[0-2]|[4-6]\\d)(?!\\d))`, "iu");
+
+// What makes a number something else, by what follows it. A unit always does. A count and a single letter do not where a size
+// word leads the number: "размер 18 к пятнице", "size 57 rings".
+const CHK_THEN = `^(?:${CHK_SP}|-){0,3}`;
+const CHK_UNIT = new RegExp(`${CHK_THEN}(?:%|(?:процент\\p{L}*|percent|foiz\\p{L}*|фоиз\\p{L}*|[cс][mм]|сант\\p{L}*|centim\\p{L}*|santi\\p{L}*|inch\\p{L}*|дюйм\\p{L}*|ct|carats?|karat\\p{L}*|кар(?:ат\\p{L}*)?|qirot\\p{L}*|проб\\p{L}*|proba\\p{L}*`
+  + "|gr(?:am\\p{L}*)?|гр(?:амм\\p{L}*)?|лет(?:и\\p{L}*|н\\p{L}*)?|год(?:а|у|ов\\p{L}*|ик\\p{L}*)?|years?|yrs?|yo|yosh\\p{L}*|ёш\\p{L}*|yil\\p{L}*|йил\\p{L}*"
+  + "|час(?:а|ов|ам|у)?|ч|мин(?:ут\\p{L}*)?|hours?|hrs?|h|minutes?|am|pm|soat\\p{L}*|соат\\p{L}*|дн(?:я|ей|ям)|день|days?|kun\\p{L}*|кун\\p{L}*|недел\\p{L}*|weeks?|месяц\\p{L}*|months?|числ\\p{L}*|го|е|th"
+  + "|январ\\p{L}*|феврал\\p{L}*|марта?|апрел\\p{L}*|ма[йя]|июн\\p{L}*|июл\\p{L}*|август\\p{L}*|(?:сен|ок|но|дек)[тя]?[ая]?бр\\p{L}*|янв|фев|апр|авг|сент?|окт|нояб?|дек"
+  + "|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?! (?:be|fit|not|have|also))|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|yanvar\\p{L}*|fevral\\p{L}*|mart\\p{L}*|aprel\\p{L}*|iyu[nl]\\p{L}*|avgust\\p{L}*|(?:sent|okt|no|dek)[ay]?[ay]?br\\p{L}*)(?!\\p{L}))|^(?:\\+|[:.]\\d|/\\d{1,2}[./])", "iu");
+const CHK_FEW = `(?:(?:\\p{L}+[ыи]х|gold|such|other|different|more|small|round|white|yellow|rose|matching|similar)${CHK_SP}+){0,2}`; // "18 небольших бриллиантов"
+const CHK_COUNT = new RegExp(`${CHK_THEN}${CHK_FEW}(?:шт|штук\\p{L}*|pcs|pieces?|изделий|изделия|предмет\\p{L}*|бриллиант\\p{L}*|алмаз\\p{L}*|камн\\p{L}*|камей|камушк\\p{L}*|сапфир\\p{L}*|изумруд\\p{L}*|рубин\\p{L}*|жемчуж\\p{L}*|diamonds?|stones?|sapphires?|emeralds?|rub(?:y|ies)|pearls?`
+  + "|olmos\\p{L}*|brill?iant\\p{L}*|tosh\\p{L}*|тош\\p{L}*|designs?|models?|моделей|модели|дизайн\\p{L}*|вариант\\p{L}*|versions?|options?|results?|items?|вещ\\p{L}*|позици\\p{L}*|колец|кольца|rings|пар|пары|pairs?|dona|дона|ta|та|человек\\p{L}*|people|раза?|times)(?!\\p{L})", "iu");
+const CHK_LONE = new RegExp(`${CHK_THEN}[kкgгmм](?!\\p{L})|^/\\d`, "iu"), CHK_MM = new RegExp(`${CHK_THEN}(?:mm|мм|millim\\p{L}*|миллим\\p{L}*)(?!\\p{L})`, "iu");
+const CHK_PART = /\d[:.]$|\d{4}-(?:\d\d-)?$|\d\/\d{1,2}\/$/; // the end of a date or a time
+const CHK_AGE = new RegExp(`(?<!\\p{L})(?:ей|ему|возраст\\p{L}*|исполн\\p{L}*|aged?|turn\\p{L}*|soat|соат)[\\s:-]*$`, "iu");
+const CHK_TOLD = new RegExp(`(?<!\\p{L})(?:weigh\\p{L}*|вес\\p{L}*|total|found|всего|итого|найден\\p{L}*|наш[лё]\\p{L}*)[\\s:]*$`, "iu"); // "Вес 57"
+
+const chkAround = (text: string, f: ChkFig): [string, string] => [text.slice(Math.max(0, f.from - 2 * CHK_NEAR), f.from), text.slice(f.to, f.to + 2 * CHK_NEAR)];
+// The number may be a size: it is no money, no part of a date, and nothing after it makes it something else.
+function chkMayBeSize(text: string, f: ChkFig): boolean {
+  const [before, after] = chkAround(text, f);
+  if (f.mult !== 1 || f.money || CHK_UNIT.test(after) || CHK_PART.test(before)) return false;
+  return CHK_LED_DIRECT.test(before) || !(CHK_COUNT.test(after) || CHK_LONE.test(after) || /\p{L}-?$/u.test(before));
+}
+
+// A bracelet and a chain are measured in centimetres, so their 18 is never a ring's, also where it is called a size.
+const CHK_RING = "(?<!\\p{L})(?:кол(?:ьц|ец|еч)\\p{L}*|обручал\\p{L}*|перст(?:ен|н)\\p{L}*|uzuk\\p{L}*|узук\\p{L}*|rings?(?!\\p{L}))";
+const CHK_KINDS = new RegExp(`(${CHK_RING})|(?<!\\p{L})(?:браслет\\p{L}*|bracelets?|bila[gk]uzu[kg]\\p{L}*|била[гк]узу[кг]\\p{L}*|цеп(?:ь|и|оч)\\p{L}*|chains?|zanjir\\p{L}*|занжир\\p{L}*|колье|ожерел\\p{L}*|necklaces?|кулон\\p{L}*|подвес\\p{L}*|pendants?|сер(?:ьг|[её][гж])\\p{L}*|earrings?|sirg\\p{L}*|часы|watch(?:es)?|ремеш\\p{L}*|straps?)`, "giu");
+
+// The ring sizes of a question that the table has, each with its European size. A number is one when a size word stands beside it,
+// or when the question speaks of a ring and nothing says that the number is something else.
+export function convertedSizes(question: string, table: Record<string, number>): ChkPair[] {
+  const text = chkHalves(chkPlain(question)), kinds = [...text.matchAll(CHK_KINDS)].map((m) => ({ at: m.index, ring: !!m[1] }));
+  const isRingSize = (f: ChkFig) => {
+    const [before, after] = chkAround(text, f), last = kinds.findLast((k) => k.at < f.from);
+    if (f.mult !== 1 || f.money || CHK_PART.test(before)) return false;
+    const led = CHK_LED_LIST.test(before) && chkMayBeSize(text, f);
+    if (led || CHK_SIZE_AFTER.test(after)) {
+      // the kind is the one of the same part of the sentence, else a ring wherever it is named
+      const part = [...text.slice(0, f.from).matchAll(/[;!?\n]|[.,](?!\d)/g)].at(-1)?.index ?? -1, here = kinds.filter((k) => k.at > part && k.at < f.from);
+      return !(here.length ? here : kinds).length || (here.length ? here : kinds).some((k) => k.ring);
+    }
+    return !!(last ?? kinds[0])?.ring && chkMayBeSize(text, f) && !CHK_AGE.test(before);
+  };
+  return chkFigures(text).filter((f) => Object.hasOwn(table, String(f.vals[0])) && isRingSize(f)).map((f) => [f.vals[0], table[String(f.vals[0])]]);
+}
+
+// A text without its conversions of a ring size: where it holds both sizes of a pair, both are taken out (";" for each sign, so
+// positions hold). A 57 that is a weight, a count or a price stays, and so does one without its Russian size.
+export function withoutSizes(text: string, pairs: ChkPair[]): string {
+  let body = chkPlain(text);
+  if (!pairs.length) return body;
+  const read = chkHalves(body), may = chkFigures(read).filter((f) => chkMayBeSize(read, f));
+  const european = (f: ChkFig) => { const [before, after] = chkAround(read, f); return !CHK_LONE.test(after) && !CHK_MM.test(after) && !CHK_TOLD.test(before); };
+  for (const [ru, eu] of pairs) {
+    const own = may.filter((f) => f.vals[0] === ru), its = may.filter((f) => f.vals[0] === eu && european(f));
+    if (own.length && its.length) for (const f of [...own, ...its]) body = body.slice(0, f.from) + ";".repeat(f.to - f.from) + body.slice(f.to);
+  }
+  return body;
 }
 
 // Where the names with digits in them (references made of digits: 5555500, 333444-5555) stand in a text, exactly as written.

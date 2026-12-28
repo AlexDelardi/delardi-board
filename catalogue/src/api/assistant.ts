@@ -21,7 +21,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
-import { convertedSizes, foreignFigures, foreignPrices, maskPersonal } from "./assistant-check.ts";
+import { convertedSizes, foreignFigures, foreignPrices, maskPersonal, withoutSizes } from "./assistant-check.ts";
 import { ASK_ANSWER, ASK_FACTS, ASK_MODELS, ASK_NO_MORE, ASK_RING_SIZES, ASK_STATUS, ASK_SYSTEM, ASK_WORDS, askAgain, askTools, askUsd } from "./assistant-prompt.ts";
 import { type LkDb, lkDoubt, lkEarlier, lkOnScreen, lkRun, lkSeen, lkStill } from "./assistant-lookups.ts";
 
@@ -142,7 +142,7 @@ async function sessionOf(token: unknown, tool: string): Promise<{ name: string; 
 }
 // ===== END shared sign-in block =====
 
-// What a person typed, fit to be kept and sent: no control characters, and no phone number, e-mail or client reference.
+// What a person typed, fit to be kept and sent: no control characters, and no phone number, e-mail, client reference or messenger name.
 // deno-lint-ignore no-control-regex
 const typed = (s: string) => maskPersonal(s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim());
 function questionOf(v: unknown): string {
@@ -227,8 +227,8 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   ]);
   ledger.found = [...seen.found];
   const questions = [...turns.map((t) => t.question), q.question];
-  // the figures a person gave, and beside a Russian ring size the European one of the table
-  const given = [...questions, ...questions.flatMap((x) => convertedSizes(x, ASK_RING_SIZES))];
+  // the Russian ring sizes a person gave, with the European ones of the table: known only together, also from an earlier answer
+  const pairs = questions.flatMap((x) => convertedSizes(x, ASK_RING_SIZES));
 
   // ---- talking to Claude. Within a question the messages only grow, the system text and the tools stay: Claude checks it.
   const client = new Anthropic({ apiKey: key, maxRetries: 1, logLevel: "off" });
@@ -295,7 +295,7 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   // What has no source, in the words for the seller and in those for the client.
   const foreign = (f: Final) => {
     const said = [f.answer, f.client_text ?? ""].join("\n"), prices = foreignPrices(said, questions, seen.names);
-    const figures = foreignFigures(said, [...seen.allowed, ...given, ...turns.map((t) => t.answer)]);
+    const figures = foreignFigures(said, [...seen.allowed, ...questions, ...turns.map((t) => withoutSizes(t.answer, pairs))], pairs);
     return { prices, figures, any: prices.length + figures.length > 0 };
   };
   let final = await next();
@@ -322,15 +322,18 @@ async function converse(q: Asked, begun: Begun, key: string, signal: AbortSignal
   // has that figure, and those through which a search found a piece it shows. One in doubt, in any piece or colour looked at,
   // marks the answer, whatever status Claude gave it.
   const said = [final.answer, final.client_text ?? ""].join("\n");
-  const unsure = foreignFigures(said, seen.sure).filter((x) => !foreignPrices(x, []).length);
-  const told = seen.doubtful.filter((d) => { const other = foreignFigures(said, [d.text]); return unsure.some((x) => !other.includes(x)); }).map((d) => d.key);
+  // The sizes of a conversion are no figures of a fact, except of a ring's size.
+  const told = seen.doubtful.filter((d) => {
+    const sizes = d.key === "ring_size" ? [] : pairs, other = foreignFigures(said, [d.text], sizes);
+    return foreignFigures(said, seen.sure, sizes).some((x) => !foreignPrices(x, []).length && !other.includes(x));
+  }).map((d) => d.key);
   const rests = [...new Set([...final.fact_keys, ...told, ...seen.finds.flatMap((f) => cards.flatMap((id) => f.doubts[id] ?? []))])];
   const doubtful = rests.filter((k) => [...seen.states.values()].some((s) => s.get(k)?.some(lkDoubt)));
   const status = doubtful.length && final.status !== "declined" ? "unconfirmed" : final.status;
   // A client's text stands on pieces opened in this question and shown as cards, and on nothing in doubt or missing, by the code or
   // by Claude's own word; an earlier answer is no source for it. One that is dropped is said to be, in the language of the answer.
   const sound = status === "ok" && cards.length > 0 && cards.every((id) => seen.opened.has(id))
-    && !foreignFigures(final.client_text ?? "", [...seen.allowed, ...given]).length;
+    && !foreignFigures(final.client_text ?? "", [...seen.allowed, ...questions], pairs).length;
   // the page writes "not confirmed" or "no entry" beside each of the facts: with those two only the facts that are so
   const about = cards.some((id) => seen.opened.has(id)) ? cards : [...seen.opened];
   const onFile = (k: string) => about.some((id) => seen.states.get(id)?.has(k));

@@ -5710,7 +5710,7 @@ Object.assign(RU, {
   "What would you like to know?": "О чём спросить?",
   "Answers from the Catalogue. It can be wrong: check before you tell a client.": "Отвечает по данным каталога. Может ошибаться: проверьте перед тем, как сказать клиенту.",
   "Ask about a piece": "Вопрос об изделии",
-  "Do not type client names or phone numbers.": "Не пишите имена и телефоны клиентов.",
+  "Do not type or paste client names or phone numbers.": "Не пишите и не вставляйте имена и телефоны клиентов.",
   "The question can be at most 500 characters. The rest was left out.": "Вопрос: не больше 500 знаков. Остальное не вошло.",
   "Looking in the Catalogue…": "Ищу в каталоге…",
   "From the Catalogue, {time}": "Из каталога, {time}",
@@ -5814,7 +5814,7 @@ function askDraw() {
   E.box.setAttribute("aria-label", tr("Ask the Catalogue"));
   E.box.replaceChildren(head, E.scroll, el("footer", {}, [E.fail,
     el("form", { class: "ask-form", novalidate: "novalidate", onsubmit: (e) => { e.preventDefault(); askSend(S.ask.draft); } }, [E.field, E.go]),
-    el("p", { class: "ask-note", id: "ask-note", text: tr("Do not type client names or phone numbers.") })]), E.said);
+    el("p", { class: "ask-note", id: "ask-note", text: tr("Do not type or paste client names or phone numbers.") })]), E.said);
   if (!A.items.length) { askSay(""); askStart(); }
   for (const it of A.items) askAdd(it);
   askSync();
@@ -5837,7 +5837,7 @@ function askSync() {
     ...(A.cut ? [el("p", { class: "err", role: "alert", text: tr("The question can be at most 500 characters. The rest was left out.") })] : []));
 }
 function askPaste(e) {
-  const A = S.ask, n = e.target, text = ((e.clipboardData && e.clipboardData.getData("text")) || "").replace(/\r\n/g, "\n").trim();
+  const A = S.ask, n = e.target, text = ((e.clipboardData && e.clipboardData.getData("text")) || "").replace(/\r\n/g, "\n");
   const cut = !A.asking && n.value.length - (n.selectionEnd - n.selectionStart) + text.length > ASK_MAX;
   if (cut !== A.cut) { A.cut = cut; askSync(); }
 }

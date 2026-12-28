@@ -57,7 +57,7 @@ function lkDesign(m: LkRow, price: { min: unknown; max: unknown }, availability 
 }
 // The same result as the text the answer's figures are checked against: without prices (an answer has none), ids, and what
 // Claude itself had asked for.
-const lkCheckable = (x: unknown) => JSON.stringify(x, (k, v) => (["price_min_uzs", "price_max_uzs", "model_id", "asked"].includes(k) ? undefined : v));
+const lkCheckable = (x: unknown) => JSON.stringify(x, (k, v) => (["price_min_uzs", "price_max_uzs", "model_id", "asked", "sizes_not_on_file"].includes(k) ? undefined : v));
 // And without what is not confirmed. Left out too, as they cannot confirm a fact: a description, and the counts of designs and pieces.
 const lkSure = (x: unknown) => JSON.stringify(JSON.parse(lkCheckable(x)), (k, v) => (k.startsWith("description_") || k === "total" || k === "pieces_without_size" || lkDoubt(v?.state) ? undefined : v));
 const lkNamed = (seen: LkSeen, m: LkRow) => { for (const x of [m.article, m.model_name]) if (lkText(x)) seen.names.push(x as string); };
@@ -83,7 +83,7 @@ export async function lkOnScreen(db: LkDb, seen: LkSeen, model: unknown, variant
   const m = (await lkModels(db, [model])).get(model);
   if (!m) return null;
   const v = lkIsId(variant) ? (await db.select(`cat_variants?variant_id=eq.${encodeURIComponent(variant)}&model_id=eq.${encodeURIComponent(model)}&select=${LK_COLOUR}`))[0] : undefined;
-  const piece = { model_id: model, article: lkText(m.article), brand: lkText(m.brand), colour_en: lkText(v?.colour_name_en), colour_ru: lkText(v?.colour_name_ru) };
+  const piece = { model_id: model, article: lkText(m.article), brand: lkText(m.brand), retail_category: lkText(m.retail_category), colour_en: lkText(v?.colour_name_en), colour_ru: lkText(v?.colour_name_ru) };
   seen.found.add(model);
   lkNamed(seen, m);
   seen.allowed.push(lkCheckable(piece));
@@ -156,6 +156,11 @@ async function lkOptions(db: LkDb): Promise<(key: string) => LkOption[]> {
 }
 const lkSizeLabel = (m: LkRow) => `${m.value}${m.unit ? " " + m.unit : ""}`;
 const lkSizeKey = (s: string) => s.toLowerCase().replace(",", ".").replace(/size|размер|cm|см|\s/g, "").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+// A ring recorded as a range (52-54) is found by every size in it.
+function lkInRange(range: string, x: string): boolean {
+  const ends = range.match(/^\s*(\d+(?:[.,]\d+)?)\s*[-\u2010-\u2015]\s*(\d+(?:[.,]\d+)?)\s*$/)?.slice(1).map((n) => Number(n.replace(",", "."))), size = lkSizeKey(x);
+  return !!ends && /^\d+(\.\d+)?$/.test(size) && ends[0] <= Number(size) && Number(size) <= ends[1];
+}
 
 // The filter takes a fact's value whatever its state. So for each design found: the keys of the facts that are not confirmed and
 // that a condition rests on. A condition is safe when a sure fact fits it as well. Where no fact fits, a metal is known from
@@ -204,7 +209,7 @@ async function lkFindPieces(db: LkDb, seen: LkSeen, input: LkRow): Promise<LkRow
   const list = (k: string) => (Array.isArray(input[k]) ? lkUnique((input[k] as unknown[]).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim())) : []);
   const askedBrands = list("brands"), askedSizes = list("sizes"), types = list("types");
   const sized = types.length ? LK_SIZED.filter((t) => types.includes(t)) : LK_SIZED;
-  let brands: string[] = [], sizes: string[] = [];
+  let brands: string[] = [], sizes: string[] = [], odd: string[] = [];
   if (askedBrands.length || (askedSizes.length && sized.length)) {
     const options = await lkOptions(db);
     const names = options("brands").map((o) => o.value).filter((x): x is string => typeof x === "string");
@@ -218,9 +223,10 @@ async function lkFindPieces(db: LkDb, seen: LkSeen, input: LkRow): Promise<LkRow
     if (askedSizes.length && sized.length) {
       const known = options("sizes").filter((o) => o.metadata && sized.includes(o.metadata.product_type as string));
       // "18 cm" is a length, never a ring
-      const keysOf = (x: string) => known.filter((o) => { const m = o.metadata as LkRow; return lkSizeKey(String(m.value)) === lkSizeKey(x) && (!/cm|см/i.test(x) || m.unit === "cm"); }).map((o) => o.value as string);
-      const odd = askedSizes.filter((x) => !keysOf(x).length);
-      if (odd.length) return { error: "The Catalogue has no such size.", asked: odd, sizes: lkUnique(known.map((o) => lkSizeLabel(o.metadata as LkRow))).sort((a, b) => parseFloat(a) - parseFloat(b) || (a < b ? -1 : 1)) };
+      const fits = (m: LkRow, x: string) => (lkSizeKey(String(m.value)) === lkSizeKey(x) || (m.product_type === "ring" && lkInRange(String(m.value), x))) && (!/cm|см/i.test(x) || m.unit === "cm");
+      const keysOf = (x: string) => known.filter((o) => fits(o.metadata as LkRow, x)).map((o) => o.value as string);
+      odd = askedSizes.filter((x) => !keysOf(x).length);
+      if (odd.length === askedSizes.length) return { error: "The Catalogue has no such size.", asked: odd, sizes: lkUnique(known.map((o) => lkSizeLabel(o.metadata as LkRow))).sort((a, b) => parseFloat(a) - parseFloat(b) || (a < b ? -1 : 1)) };
       sizes = lkUnique(askedSizes.flatMap(keysOf));
     }
   }
@@ -252,7 +258,7 @@ async function lkFindPieces(db: LkDb, seen: LkSeen, input: LkRow): Promise<LkRow
   for (const [id, keys] of Object.entries(doubts)) if (!seen.opened.has(id)) seen.states.set(id, new Map([...(seen.states.get(id) ?? []), ...keys.map((k): [string, string[]] => [k, ["unconfirmed"]])]));
   if (total > 0) seen.finds.push({ filters: request.filters, total, ids, doubts });
   const ignored = lkUnique([...request.adjustments.map((a) => a.field), ...(askedSizes.length && !sized.length ? ["sizes"] : [])]);
-  return { total, designs, ...(ignored.length ? { ignored_conditions: ignored } : {}) };
+  return { total, designs, ...(ignored.length ? { ignored_conditions: ignored } : {}), ...(odd.length ? { sizes_not_on_file: odd } : {}) };
 }
 
 // ---- one search ----

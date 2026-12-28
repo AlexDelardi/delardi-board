@@ -101,7 +101,7 @@ module.exports = async (browser) => {
     const names = [...new Set(MODELS.flatMap((m) => [m.brand, m.collection]))].filter(Boolean);
     ok(four.length === 4 && !names.some((x) => four.join().includes(x)), N("four examples, and none names a brand or a collection"), four);
     ok(four[3] === "What do we have as a gift for a woman under 30 million?", N("the fourth is a gift within a budget"), four);
-    ok((await page.textContent(".ask .scroll")).includes("Answers from the Catalogue. It can be wrong: check before you tell a client.") && (await page.textContent(".ask footer")).includes("Do not type client names or phone numbers."), N("it says what it is, and what not to type"));
+    ok((await page.textContent(".ask .scroll")).includes("Answers from the Catalogue. It can be wrong: check before you tell a client.") && (await page.textContent(".ask footer")).includes("Do not type or paste client names or phone numbers."), N("it says what it is, and what not to type"));
     holdAsk(true); await page.click(".ask .ask-ex"); await page.waitForSelector(".ask-wait");
     ok(asks().at(-1).question === four[0] && await page.evaluate(() => !!document.activeElement.closest(".ask")) && !(await count(page, ".ask-ex")), N("a tap on an example asks it"));
     holdAsk(false); await answered(page);
@@ -328,6 +328,7 @@ module.exports = async (browser) => {
     await page.evaluate(() => setLang("ru")); ok(await page.textContent(".ask-fail") === "Вопрос: не больше 500 знаков. Остальное не вошло.", "in Russian too", await page.textContent(".ask-fail")); await page.evaluate(() => setLang("en"));
     await page.focus("#ask-q"); await page.keyboard.press("Backspace"); ok(await page.textContent(".ask-fail") === "", "typing takes the words away");
     await paste("z".repeat(500)); ok((await page.inputValue("#ask-q")).length === 500 && await page.textContent(".ask-fail") === "", "a paste of 500 characters is whole");
+    await paste("   " + "z".repeat(500)); ok((await page.inputValue("#ask-q")).length === 500 && await page.textContent(".ask-fail") === CUT, "spaces before it count too: its end was left out", await page.textContent(".ask-fail"));
     const NO = "No answer came. Your question is still here. Try again.", LIMIT = "You have reached today's limit. The search and filters work as usual.";
     const fails = async (name, answer, text) => {
       nextAsk(answer); await send(page); await page.waitForSelector(".ask .err-panel");
