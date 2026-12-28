@@ -1,10 +1,11 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. `20270124_perf_big_01_ticket.sql` (the last section)
-waits for its go-live. The sections before it describe migrations that are live. A live migration stays in this folder,
-named in `qa/applied-migrations.txt`, until the baseline is refreshed, and only then moves to `archive/`:
-`20270122_cat_reserve_01_client.sql` and `20270123_cat_photo_01_shared_file.sql` are such ones today, the others are in `archive/`.
+and the ones gone live since the baseline was last refreshed. None waits for its go-live today: every section describes
+a migration that is live. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
+refreshed, and only then moves to `archive/`: `20270122_cat_reserve_01_client.sql`, `20270123_cat_photo_01_shared_file.sql`
+and `20270124_perf_big_01_ticket.sql` (the last section, live since 28 Dec 2026; its scheme's rule is a data row put in
+after the merge) are such ones today, the others are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
