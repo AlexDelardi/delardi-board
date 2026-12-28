@@ -40,7 +40,7 @@ Object.assign(RU, {
   "{names} are not in this month's target split: {v} of programmes is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ {v} входит в итог, но отметить её как выплаченную здесь нельзя.",
   "before the cap {v}": "до ограничения {v}",
   "Nobody has a sale or a target this month yet.": "В этом месяце пока ни у кого нет продаж и плана.",
-  "Big ticket bonus": "Бонус за чек", "Receipt": "Чек", "Receipt {no}, {date}": "Чек {no}, {date}",
+  "Big ticket bonus": "Бонус за чек", "Receipt": "Чек", "Receipt {no}, {date}": "Чек {no}, {date}", "Receipt amount: {v}": "Сумма чека: {v}",
   "{rate} of the whole receipt for every receipt above {usd} ({uzs}). On top of commission and outside the programme cap.": "{rate} от всей суммы чека за каждый чек свыше {usd} ({uzs}). Сверх комиссии и вне лимита программ.",
   "No receipt above {usd} this month.": "В этом месяце нет чеков свыше {usd}.",
   "{names} is not in this month's target split: {v} of programmes and big ticket bonus is in the total and cannot be marked as paid here.": "{names}: нет в распределении плана за этот месяц. Сумма программ и бонуса за чек {v} входит в итог, но отметить её как выплаченную здесь нельзя.",

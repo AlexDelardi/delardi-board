@@ -25,7 +25,7 @@
 .my-prog-l { min-width: 0; overflow-wrap: anywhere; }
 .my-prog-n { color: var(--slate); }
 .my-prog.total { border-bottom: 0; border-top: 2px solid var(--navy); margin-top: -1px; font-weight: 700; }
-/* the big ticket bonus: under the programmes, its rule over its receipts; a receipt's net stands under its name */
+/* the big ticket bonus: under the programmes, its rule over its receipts; a receipt's amount, named, stands under its number */
 #my-big > .in-sub { margin: 24px 0 0; }
 #my-big > .my-progs { margin-top: 12px; }
 #my-big .my-prog-n { display: block; }
