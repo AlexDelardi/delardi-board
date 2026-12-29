@@ -448,6 +448,8 @@ body:has(#pick-bar) .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px
 .ask-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .ask-name { font: 700 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
 .ask-who .small:empty { display: none; }
+.ask-gone { color: var(--alert); font: 700 13px/1.45 var(--sans); }
+.ask-line:has(input:disabled) { cursor: not-allowed; }
 @page { size: A4; margin: 12mm; }
 @page tag-58x31 { size: 58mm 31mm; margin: 0; }
 @page dumbbell-56x13 { size: 56mm 13mm; margin: 0; }
@@ -2620,16 +2622,20 @@ const RU = {
   "No price on file.": "Цена не указана.",
   "Too long for the tag, cut short: \"{t}\".": "Не помещается на бирке, сокращено: «{t}».",
   "Not a valid tag code, left out.": "Код бирки неверный, бирка пропущена.",
+  "No longer in store, left out.": "Изделия больше нет в магазине, бирка пропущена.",
+  "Could not read the pieces. Try again.": "Не удалось прочитать данные изделий. Попробуйте ещё раз.",
   "Did the tags print?": "Бирки напечатались?", "Only what you confirm is recorded.": "Записывается только то, что вы подтвердите.",
   "Yes, all {n}": "Да, все {n}", "Yes": "Да", "Not all": "Не все", "No": "Нет",
   "Which tags printed?": "Какие бирки напечатались?", "Untick the tags that did not print.": "Снимите отметку с бирок, которые не напечатались.",
   "Record the ticked ones": "Записать отмеченные", "Recording…": "Записываем…", "{n} recorded.": "Записано: {n}.",
-  "Could not record the tags.": "Не удалось записать бирки.", "Try again. The same print is never recorded twice.": "Попробуйте ещё раз. Одна печать не записывается дважды.",
-  "Cancel": "Отмена",
-  "Go back to the list, then preview and print these tags again.": "Вернитесь к списку, затем откройте просмотр и напечатайте эти бирки заново.",
-  "Back to the list": "Вернуться к списку",
+  "The record is not confirmed": "Запись не подтверждена", "Try again. The same print is never recorded twice.": "Попробуйте ещё раз. Одна печать не записывается дважды.",
+  "Leave unrecorded": "Оставить без записи", "These tags may not be recorded. Check the list.": "Возможно, эти бирки не записаны. Проверьте список.",
+  "Some tags cannot be recorded": "Некоторые бирки нельзя записать", "These tags cannot be recorded": "Эти бирки нельзя записать",
+  "No longer on file with this code.": "В базе больше нет с этим кодом.",
+  "The ticked tags can still be recorded, there is no need to print them again.": "Отмеченные бирки можно записать, печатать их заново не нужно.",
   "That is not a tag layout.": "Такого макета бирки нет.",
   "A batch takes 1 to 500 tags.": "За один раз записывается от 1 до 500 бирок.",
+  "A read takes 1 to 500 pieces.": "За один раз читается до 500 изделий.",
   "A tag code is 12 digits.": "Код бирки состоит из 12 цифр.",
   "A piece in this batch is not on file with that code. Load the list again.": "Одного из изделий нет в базе с таким кодом. Загрузите список заново.",
   "That is not a valid batch reference.": "Страница отправила неверный запрос: номер печати.",
@@ -2806,9 +2812,20 @@ async function loadList() {
   drawList();
 }
 
+async function readPieces(ids) {
+  const d = await api("list", { filter: { pieces: ids } });
+  return new Map(d.pieces.map((p) => [p.piece_id, p]));
+}
+
 const asc = (a, b) => (a === b ? 0 : blank(a) ? 1 : blank(b) ? -1 : a < b ? -1 : 1);
 const newest = (a, b) => (a === b ? 0 : blank(a) ? 1 : blank(b) ? -1 : a < b ? 1 : -1);
 const inOrder = (a, b) => asc(a.brand, b.brand) || newest(a.arrived, b.arrived) || asc(a.article, b.article) || asc(a.serial, b.serial) || asc(a.tag_code, b.tag_code);
+function chosenNow(ids, now) {
+  for (const id of ids) {
+    if (!S.chosen.has(id)) continue;
+    if (now.has(id)) S.chosen.set(id, now.get(id)); else S.chosen.delete(id);
+  }
+}
 function chosenList() { return [...S.chosen.values()].sort(inOrder); }
 function setLayout(id) {
   if (!LAYOUTS.some((l) => l.id === id)) return;
@@ -2920,7 +2937,7 @@ function renderScreen(main) {
   main.after(el("div", { id: "pick-bar", role: "group", "aria-label": tr("Chosen") },
     el("p", { id: "chosen-count", "aria-live": "polite" }),
     el("button", { type: "button", class: "btn", id: "chosen-clear", onclick: clearChosen, text: tr("Clear") }),
-    el("button", { type: "button", class: "btn primary", id: "to-print", "aria-label": tr("Preview and print"), onclick: openPreview }, el("span", { class: "full", text: tr("Preview and print") }), el("span", { class: "short", text: tr("Preview") }))));
+    el("button", { type: "button", class: "btn primary", id: "to-print", onclick: openPreview }, el("span", { class: "full" }), el("span", { class: "short" }))));
   drawLayout();
   drawBrands();
   drawArrivals();
@@ -3001,15 +3018,20 @@ function drawChosen() {
   for (const row of document.querySelectorAll("#pieces tbody tr[data-id]")) {
     const box = row.querySelector(".c-pick input");
     box.checked = S.chosen.has(row.getAttribute("data-id"));
-    box.disabled = S.loading;
+    box.disabled = S.loading || pvReading;
   }
   const here = shown().filter((p) => S.chosen.has(p.piece_id)).length, rows = S.listErr ? 0 : shown().length;
-  all.disabled = !rows || S.loading;
+  all.disabled = !rows || S.loading || pvReading;
   all.checked = rows > 0 && here === rows;
   all.indeterminate = here > 0 && here < rows;
   $("#chosen-count").textContent = n ? tr("{n} chosen", { n }) : tr("Nothing chosen");
   $("#chosen-clear").hidden = !n;
-  $("#to-print").disabled = !n;
+  const go = $("#to-print"), name = tr("Preview and print"), wait = tr("Loading…");
+  go.disabled = !n;
+  for (const a of ["aria-busy", "aria-disabled"]) if (pvReading) go.setAttribute(a, "true"); else go.removeAttribute(a);
+  go.setAttribute("aria-label", pvReading ? name + ". " + wait : name);
+  go.querySelector(".full").textContent = pvReading ? wait : name;
+  go.querySelector(".short").textContent = pvReading ? wait : tr("Preview");
 }
 
 const PRINT_MOST = 500;
@@ -3028,20 +3050,30 @@ function tagPaper(node, l) {
     el("span", { class: "pv-outline", "aria-hidden": "true", html: '<svg viewBox="0 0 ' + l.w + " " + l.h + '"><path d="' + tagOutline(l) + '"/></svg>' }), node);
 }
 
+function sayWhy(id, title, text) {
+  const d = pvSaid = kitDialog({ title, lang: LANG, onClose: () => { if (pvSaid === d) pvSaid = null; }, body: el("p", { class: "kit-calm", id, text }) });
+}
 function tooMany() {
   const n = S.chosen.size;
   if (n <= PRINT_MOST) return false;
-  const d = pvSaid = kitDialog({ title: tr("Too many tags"), lang: LANG, onClose: () => { if (pvSaid === d) pvSaid = null; },
-    body: el("p", { class: "kit-calm", id: "print-many", text: tr("A print takes up to 500 tags. {n} are chosen.", { n }) }) });
+  sayWhy("print-many", tr("Too many tags"), tr("A print takes up to 500 tags. {n} are chosen.", { n }));
   return true;
 }
 async function openPreview() {
   if (pvReading || PV || S.locked || !S.chosen.size || tooMany()) return;
+  const ids = [...S.chosen.keys()];
+  let now = null;
   pvReading = true;
-  try { await loadStart(); if (!S.locked) await loadList(); } finally { pvReading = false; }
-  if (S.locked || S.loading || S.listErr || !S.list || !S.chosen.size || tooMany()) return;
-  const l = LAYOUTS.find((x) => x.id === S.layout), tags = [], notes = [];
-  for (const p of chosenList()) {
+  drawChosen();
+  try { [now] = await Promise.all([readPieces(ids).catch(() => null), loadStart(), loadList()]); } finally { pvReading = false; }
+  drawChosen();
+  if (S.locked || !S.chosen.size) return;
+  if (!now) { sayWhy("print-unread", tr("Preview and print"), tr("Could not read the pieces. Try again.")); return; }
+  const l = LAYOUTS.find((x) => x.id === S.layout), tags = [], notes = [], before = chosenList();
+  chosenNow(ids, now);
+  drawChosen();
+  for (const p of before.filter((x) => !now.has(x.piece_id)).concat(chosenList()).sort(inOrder)) {
+    if (!now.has(p.piece_id)) { notes.push([p, tr("No longer in store, left out.")]); continue; }
     if (!tagCodeOk(p.tag_code)) { notes.push([p, tr("Not a valid tag code, left out.")]); continue; }
     const t = tagNode(p, l.id);
     tags.push({ piece: p, node: t.node });
@@ -3063,6 +3095,7 @@ async function openPreview() {
   document.body.append(view, sheet);
   document.body.classList.add("printing-tags");
   pv.layer = kitLayer(view, { focus: tags.length ? "#print-go" : "#print-back", opener: $("#to-print"), fallback: () => $("#pick-all:enabled") || $("#q"),
+    canClose: () => { if (!pv.batch) return true; askPrinted(pv.batch); return false; },
     onClose: () => {
       sheet.remove(); document.body.classList.remove("printing-tags");
       if (PV !== pv) return;
@@ -3080,6 +3113,7 @@ function dropPreview() {
 
 function printNow() {
   if (!PV || PV.ask || !PV.tags.length) return;
+  if (PV.batch) { askPrinted(PV.batch); return; }
   PV.batch = crypto.randomUUID();
   window.print();
 }
@@ -3088,15 +3122,17 @@ window.addEventListener("afterprint", () => { if (PV && !PV.ask && PV.tags.lengt
 function askPrinted(batch) {
   if (!PV || PV.ask || !PV.tags.length) return;
   PV.batch = batch;
-  PV.ask = { batch, view: "ask", ticked: new Set(PV.tags.map((t) => t.piece.piece_id)), sent: null, sending: false, err: null, refused: false, cur: null };
+  PV.ask = { batch, view: "ask", ticked: new Set(PV.tags.map((t) => t.piece.piece_id)), sent: null, sending: false, err: null, gone: new Set(), cur: null };
   askShow("ask");
 }
-function askOver(pv, a) {
-  if (pv.ask !== a) return;
+function askNo(pv) { pv.ask = null; pv.batch = null; }
+function askLeave(pv) {
   pv.ask = null; pv.batch = null;
-  if (!a.refused) return;
   if (pvSaid) pvSaid.close(false);
   pv.layer.close();
+  toast(tr("These tags may not be recorded. Check the list."));
+  loadStart();
+  loadList();
 }
 function askTicks() {
   const a = PV && PV.ask, b = pvSaid && pvSaid.el.querySelector(".kit-dlg-actions .btn.primary");
@@ -3112,40 +3148,58 @@ function askShow(view) {
   const pv = PV, a = pv.ask, all = pv.tags.map((t) => t.piece), n = all.length, me = a.cur = {}, opened = performance.now();
   a.view = view;
   const idle = (fn) => () => (a.sending ? false : fn());
-  const record = (pieces) => idle(() => { if (performance.now() - opened >= 300) recordPrinted(a.batch, pieces()); return false; });
+  const late = (fn) => idle(() => { if (performance.now() - opened >= 300) fn(); return false; });
+  const record = (pieces) => late(() => recordPrinted(a.batch, pieces()));
   const to = (step) => idle(() => { askShow(step); return false; });
-  const over = idle(() => { askOver(pv, a); });
-  let title = tr("Did the tags print?"), body, actions;
+  const leave = { label: tr("Leave unrecorded"), cancel: true, onClick: late(() => askLeave(pv)) };
+  const refused = view === "some" && a.gone.size > 0, none = refused && a.gone.size === n;
+  let title, body, actions;
   if (view === "some") {
-    title = tr("Which tags printed?");
-    body = el("div", { id: "ask-some" }, el("p", { class: "kit-calm", text: tr("Untick the tags that did not print.") }),
+    title = none ? tr("These tags cannot be recorded") : refused ? tr("Some tags cannot be recorded") : tr("Which tags printed?");
+    body = el("div", { id: "ask-some" }, refused ? el("div", { class: "err-box", id: "ask-refused", role: "alert" }, el("p", { text: a.err.say() })) : null,
+      refused && !none ? el("p", { class: "kit-calm", text: tr("The ticked tags can still be recorded, there is no need to print them again.") }) : null,
+      none ? null : el("p", { class: "kit-calm", text: tr("Untick the tags that did not print.") }),
       el("ul", {}, all.map((p) => {
-        const box = el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) a.ticked.add(p.piece_id); else a.ticked.delete(p.piece_id); askTicks(); } });
+        const gone = a.gone.has(p.piece_id);
+        const box = el("input", { type: "checkbox", disabled: gone, onchange: (e) => { if (e.target.checked) a.ticked.add(p.piece_id); else a.ticked.delete(p.piece_id); askTicks(); } });
         box.checked = a.ticked.has(p.piece_id);
         return el("li", {}, el("label", { class: "ask-line" }, box, el("span", { class: "ask-who" }, el("span", { class: "ask-name", text: pieceSaid(p) }), " ",
-          el("span", { class: "small", text: [p.brand, p.article].filter((v) => !blank(v) && String(v) !== pieceSaid(p)).join(" · ") }))));
+          el("span", { class: "small", text: [p.brand, p.article].filter((v) => !blank(v) && String(v) !== pieceSaid(p)).join(" · ") }),
+          gone ? [" ", el("span", { class: "ask-gone", text: tr("No longer on file with this code.") })] : null)));
       })));
-    actions = [{ label: tr("Back"), cancel: true, onClick: to("ask") }, { label: tr("Record the ticked ones"), primary: true, onClick: record(() => all.filter((p) => a.ticked.has(p.piece_id))) }];
+    actions = [refused ? leave : { label: tr("Back"), cancel: true, onClick: to("ask") }, { label: tr("Record the ticked ones"), primary: true, onClick: record(() => all.filter((p) => a.ticked.has(p.piece_id))) }];
   } else if (view === "failed") {
-    body = el("div", { class: "err-box", id: "record-err", role: "alert" }, el("p", { text: tr("Could not record the tags.") }), el("p", { text: a.err.say() }),
-      el("p", { text: a.refused ? tr("Go back to the list, then preview and print these tags again.") : tr("Try again. The same print is never recorded twice.") }));
-    actions = a.refused ? [{ label: tr("Back to the list"), primary: true, onClick: over }]
-      : [{ label: tr("Cancel"), cancel: true, onClick: over }, { label: tr("Try again"), primary: true, onClick: record(() => a.sent) }];
+    title = tr("The record is not confirmed");
+    body = el("div", { class: "err-box", id: "record-err", role: "alert" }, el("p", { text: a.err.say() }), el("p", { text: tr("Try again. The same print is never recorded twice.") }));
+    actions = [leave, { label: tr("Try again"), primary: true, onClick: record(() => a.sent) }];
   } else {
+    title = tr("Did the tags print?");
     body = el("p", { class: "kit-calm", id: "ask-printed", text: tr("Only what you confirm is recorded.") });
-    actions = [{ label: tr("No"), cancel: true, onClick: over }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
+    actions = [{ label: tr("No"), cancel: true, onClick: idle(() => askNo(pv)) }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
       [{ label: n > 1 ? tr("Yes, all {n}", { n }) : tr("Yes"), primary: true, onClick: record(() => all) }]);
   }
-  const d = pvSaid = kitDialog({ title, lang: LANG, actions, body: el("div", {}, body, el("p", { class: "small", id: "ask-status", role: "status" })), onClose: () => {
+  const d = pvSaid = kitDialog({ title, lang: LANG, actions, focus: none ? "cancel" : undefined, body: el("div", {}, body, el("p", { class: "small", id: "ask-status", role: "status" })), onClose: () => {
     if (pvSaid === d) pvSaid = null;
     if (PV !== pv || pv.ask !== a || a.cur !== me) return;
-    if (a.sending) askShow(a.view); else askOver(pv, a);
+    const go = $("#print-go");
+    if (go) go.focus();
+    askShow(a.view);
   } });
   d.el.querySelector(".kit-dlg").classList.add("kit-confirm");
   askTicks();
   if (a.sending) askBusy();
 }
 
+async function refusedRead(pv) {
+  const ids = pv.tags.map((t) => t.piece.piece_id);
+  loadStart(); loadList();
+  let now;
+  try { now = await readPieces(ids); } catch (e) { return null; }
+  if (PV !== pv) return null;
+  chosenNow(ids, now);
+  drawChosen();
+  return now;
+}
 async function recordPrinted(batch, pieces) {
   const pv = PV, a = pv && pv.ask;
   if (!a || a.sending || !pieces || !pieces.length) return;
@@ -3155,10 +3209,15 @@ async function recordPrinted(batch, pieces) {
     await api("record", { batch, layout: pv.layout, pieces: pieces.map((p) => ({ piece_id: p.piece_id, tag_code: p.tag_code, price_uzs: blank(p.price_uzs) ? null : p.price_uzs })) });
   } catch (e) {
     if (PV !== pv || pv.ask !== a) return;
-    a.sending = false; a.err = e;
-    a.refused = e.status === 400 || e.status === 409;
-    askShow("failed");
-    if (e.status === 409) { loadStart(); loadList(); }
+    a.err = e;
+    const now = e.status === 409 ? await refusedRead(pv) : null;
+    if (PV !== pv || pv.ask !== a) return;
+    a.sending = false;
+    if (now) a.gone = new Set(pv.tags.map((t) => t.piece).filter((p) => !now.has(p.piece_id) || now.get(p.piece_id).tag_code !== p.tag_code).map((p) => p.piece_id));
+    if (now && pieces.some((p) => a.gone.has(p.piece_id))) {
+      a.ticked = new Set(pieces.map((p) => p.piece_id).filter((id) => !a.gone.has(id)));
+      askShow("some");
+    } else askShow("failed");
     return;
   }
   if (PV !== pv || pv.ask !== a) return;
@@ -3171,7 +3230,7 @@ async function recordPrinted(batch, pieces) {
   loadStart();
   loadList();
 }
-kitUnsaved(() => !!(PV && PV.ask));
+kitUnsaved(() => !!(PV && (PV.ask || PV.batch)));
 
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });

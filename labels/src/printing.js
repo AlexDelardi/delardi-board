@@ -1,20 +1,22 @@
 /* Delardi Labels — printing.js
    The preview of the chosen tags, the print, the question after it and the record of what was printed.
-   openPreview()                → "Preview and print": reads the start and the list again, then opens #print-view over the
-                                  page with a tag for each chosen piece, drawn as it prints and enlarged, and puts the same
+   openPreview()                → "Preview and print": reads the chosen pieces again, then opens #print-view over the page
+                                  with a tag for each of them that is still in store, drawn as it prints and enlarged, and puts the same
                                   tags at their true size into #print-sheet, a child of body that only paper shows
                                   (css/print.css: while body has the class printing-tags, nothing else is on paper).
    printNow()                   → Print: a batch reference of its own for this print, then the browser's print window.
-   askPrinted(batch)            → once that window has closed: "Did the tags print?" Yes, all · Not all · No.
+   askPrinted(batch)            → once that window has closed, or on the way out of the preview when the browser never said
+                                  that it did: "Did the tags print?" Yes, all · Not all · No.
    recordPrinted(batch, pieces) → the record of the pieces the person confirmed, each as it was drawn.
    Only what the person confirms is recorded. A batch keeps its reference through every try to record it, so the database
-   holds one row for a piece and a batch however often it is sent. A record that the service refuses is not tried again:
-   the page reads the list again and the person goes back to it. A lock leaves nothing of all this (dropPreview, called
-   by forget() in data.js). Whatever comes from the data is set as text. */
+   holds one row for a piece and a batch however often it is sent. From the press of Print the batch is kept until the
+   person has answered: Escape, a tap beside the question and Back do not end it. When the database refuses a record because
+   a piece is no longer on file as it was drawn, the page finds the piece and the rest can be recorded, without a reprint.
+   A lock leaves nothing of all this (dropPreview, called by forget() in data.js). Whatever comes from the data is set as text. */
 const PRINT_MOST = 500;              // the pieces a record takes (lbl_record), and so the tags of one print
 let PV = null;                       // the open preview: { layout, tags: [{ piece }] as drawn, batch, ask: the open question, layer }
-let pvReading = false;               // the list is being read again for a preview: a second press does nothing
-let pvSaid = null;                   // the kit's dialog this file has open: the question, or the word that a print takes 500
+let pvReading = false;               // the chosen pieces are being read for a preview: the button says so (list.js drawChosen), a second press does nothing
+let pvSaid = null;                   // the kit's dialog this file has open: the question, or a word on why no preview opens
 
 // How a piece is named beside a note and in the list of a batch: by its serial; one without by its article, else its code.
 const pieceSaid = (p) => String([p.serial, p.article, p.tag_code].find((v) => !blank(v)) || "—");
@@ -33,26 +35,36 @@ function tagPaper(node, l) {
 }
 
 /* ------------------------------------------------------------------ preview */
+// Why no preview opens, in the kit's dialog.
+function sayWhy(id, title, text) {
+  const d = pvSaid = kitDialog({ title, lang: LANG, onClose: () => { if (pvSaid === d) pvSaid = null; }, body: el("p", { class: "kit-calm", id, text }) });
+}
 // A print takes as many tags as a record takes pieces. More are told at once: a refusal would come after they are on paper.
 function tooMany() {
   const n = S.chosen.size;
   if (n <= PRINT_MOST) return false;
-  const d = pvSaid = kitDialog({ title: tr("Too many tags"), lang: LANG, onClose: () => { if (pvSaid === d) pvSaid = null; },
-    body: el("p", { class: "kit-calm", id: "print-many", text: tr("A print takes up to 500 tags. {n} are chosen.", { n }) }) });
+  sayWhy("print-many", tr("Too many tags"), tr("A print takes up to 500 tags. {n} are chosen.", { n }));
   return true;
 }
 async function openPreview() {
   if (pvReading || PV || S.locked || !S.chosen.size || tooMany()) return;
-  // The list may have gone stale since a piece was ticked (another price, a tag printed by somebody else): the page reads
-  // again first, and every chosen piece that the list holds is then as it stands today (data.js loadList). One that the
-  // list no longer holds is drawn from what the page holds; the database judges it when it is recorded.
+  // What the page holds of a chosen piece may be old (another price, sold since), and the filter may show other pieces by
+  // now: the chosen ones are read by their ids before they are drawn, and with them, in one wait, the counts and the list.
+  const ids = [...S.chosen.keys()];
+  let now = null;                    // the pieces as they stand; null: they could not be read
   pvReading = true;
-  try { await loadStart(); if (!S.locked) await loadList(); } finally { pvReading = false; }
-  // No preview when the page was locked meanwhile, when the list did not come (its own error says so; counts that did not
-  // come stop nothing), when another list has been asked for since, or when nothing is chosen any more.
-  if (S.locked || S.loading || S.listErr || !S.list || !S.chosen.size || tooMany()) return;
-  const l = LAYOUTS.find((x) => x.id === S.layout), tags = [], notes = [];
-  for (const p of chosenList()) {
+  drawChosen();
+  try { [now] = await Promise.all([readPieces(ids).catch(() => null), loadStart(), loadList()]); } finally { pvReading = false; }
+  drawChosen();
+  // locked meanwhile, or "Clear" was pressed. Counts or a list that did not come stop nothing: the tags are not drawn from them.
+  if (S.locked || !S.chosen.size) return;
+  if (!now) { sayWhy("print-unread", tr("Preview and print"), tr("Could not read the pieces. Try again.")); return; }
+  const l = LAYOUTS.find((x) => x.id === S.layout), tags = [], notes = [], before = chosenList();
+  chosenNow(ids, now);
+  drawChosen();
+  // the list's order, with each piece that is gone in the place it had
+  for (const p of before.filter((x) => !now.has(x.piece_id)).concat(chosenList()).sort(inOrder)) {
+    if (!now.has(p.piece_id)) { notes.push([p, tr("No longer in store, left out.")]); continue; }
     // a code that fails its check is never drawn: its piece is left out of the preview, of the paper and of the record
     if (!tagCodeOk(p.tag_code)) { notes.push([p, tr("Not a valid tag code, left out.")]); continue; }
     const t = tagNode(p, l.id);
@@ -75,8 +87,10 @@ async function openPreview() {
   const pv = PV = { layout: l.id, tags: tags.map((t) => ({ piece: t.piece })), batch: null, ask: null, layer: null };
   document.body.append(view, sheet);
   document.body.classList.add("printing-tags");
-  // Escape and Back close it; the ticks are the list's and stay. The kit takes the layer out of the page (ui/layer.js).
+  // Escape and Back close it; the ticks are the list's and stay. Once Print was pressed they ask what printed instead, until
+  // that is answered (a browser may never say that its print window has closed). The kit takes the layer out of the page (ui/layer.js).
   pv.layer = kitLayer(view, { focus: tags.length ? "#print-go" : "#print-back", opener: $("#to-print"), fallback: () => $("#pick-all:enabled") || $("#q"),
+    canClose: () => { if (!pv.batch) return true; askPrinted(pv.batch); return false; },
     onClose: () => {
       sheet.remove(); document.body.classList.remove("printing-tags");
       if (PV !== pv) return;
@@ -96,9 +110,10 @@ function dropPreview() {
 }
 
 /* -------------------------------------------------------------------- print */
-// Each press of Print is a print of its own, with a reference of its own for its record.
+// Each press of Print is a print of its own, with a reference of its own for its record. The one before it is answered first.
 function printNow() {
   if (!PV || PV.ask || !PV.tags.length) return;
+  if (PV.batch) { askPrinted(PV.batch); return; }
   PV.batch = crypto.randomUUID();
   window.print();
 }
@@ -110,20 +125,22 @@ window.addEventListener("afterprint", () => { if (PV && !PV.ask && PV.tags.lengt
 function askPrinted(batch) {
   if (!PV || PV.ask || !PV.tags.length) return;
   PV.batch = batch;
-  // ticked: what printed, for "Not all" (all of it at first); sent: the pieces of the last try; cur: the dialog that stands for it now
-  // refused: the service refused the record as it was sent (a piece is not on file with that code), so no second try
-  PV.ask = { batch, view: "ask", ticked: new Set(PV.tags.map((t) => t.piece.piece_id)), sent: null, sending: false, err: null, refused: false, cur: null };
+  // view: the step; ticked: what printed, for "Not all" (all of it at first); sent: the pieces of the last try; err: why it did
+  // not go through; gone: the pieces the page found no longer on file as they were drawn; cur: the dialog that stands for it now
+  PV.ask = { batch, view: "ask", ticked: new Set(PV.tags.map((t) => t.piece.piece_id)), sent: null, sending: false, err: null, gone: new Set(), cur: null };
   askShow("ask");
 }
-// The question is over with nothing more to record: "No", Cancel after a failure, Escape, a tap beside it. The preview
-// stays, unless the record was refused: its tags are then not what is on file, so it closes too, back to the list, where
-// the pieces are still ticked and the next preview draws them as they stand.
-function askOver(pv, a) {
-  if (pv.ask !== a) return;
+// "No": nothing printed, nothing is recorded. The preview stays, to print again.
+function askNo(pv) { pv.ask = null; pv.batch = null; }
+// "Leave unrecorded": a try may have reached the database and its answer not the page, so the page says that it does not
+// know, and reads the counts and the list again: they show what is on file. The ticks stay.
+function askLeave(pv) {
   pv.ask = null; pv.batch = null;
-  if (!a.refused) return;
   if (pvSaid) pvSaid.close(false);
   pv.layer.close();
+  toast(tr("These tags may not be recorded. Check the list."));
+  loadStart();
+  loadList();
 }
 // "Record the ticked ones" is there for a tick.
 function askTicks() {
@@ -137,46 +154,53 @@ function askBusy() {
   for (const b of pvSaid.el.querySelectorAll("#ask-some input")) b.disabled = true;
   pvSaid.el.querySelector("#ask-status").textContent = tr("Recording…");
 }
-// The question in the kit's dialog, in one of its three steps: "ask" (did they print), "some" (the batch, to untick what did
-// not) and "failed" (a record that did not go through: to try again, or after a refusal to go back to the list). A step
-// replaces the one before it.
+// The question in the kit's dialog, in one of its steps: "ask" (did they print), "some" (the batch, to untick what did not;
+// after a refusal with the pieces that are gone marked in it) and "failed" (a record that did not go through, to try again).
+// A step replaces the one before it.
 function askShow(view) {
   const pv = PV, a = pv.ask, all = pv.tags.map((t) => t.piece), n = all.length, me = a.cur = {}, opened = performance.now();
   a.view = view;
-  // While a record is on its way no button answers. A button that records takes no press in the first 300 ms either: that
-  // is the second tap of a double tap on whatever opened this step.
+  // While a record is on its way no button answers. A button that records, or gives the record up, takes no press in the
+  // first 300 ms either: that is the second tap of a double tap on whatever opened this step.
   const idle = (fn) => () => (a.sending ? false : fn());
-  const record = (pieces) => idle(() => { if (performance.now() - opened >= 300) recordPrinted(a.batch, pieces()); return false; });
+  const late = (fn) => idle(() => { if (performance.now() - opened >= 300) fn(); return false; });
+  const record = (pieces) => late(() => recordPrinted(a.batch, pieces()));
   const to = (step) => idle(() => { askShow(step); return false; });
-  const over = idle(() => { askOver(pv, a); });
-  let title = tr("Did the tags print?"), body, actions;
+  const leave = { label: tr("Leave unrecorded"), cancel: true, onClick: late(() => askLeave(pv)) };
+  const refused = view === "some" && a.gone.size > 0, none = refused && a.gone.size === n;
+  let title, body, actions;
   if (view === "some") {
-    title = tr("Which tags printed?");
-    body = el("div", { id: "ask-some" }, el("p", { class: "kit-calm", text: tr("Untick the tags that did not print.") }),
+    title = none ? tr("These tags cannot be recorded") : refused ? tr("Some tags cannot be recorded") : tr("Which tags printed?");
+    body = el("div", { id: "ask-some" }, refused ? el("div", { class: "err-box", id: "ask-refused", role: "alert" }, el("p", { text: a.err.say() })) : null,
+      refused && !none ? el("p", { class: "kit-calm", text: tr("The ticked tags can still be recorded, there is no need to print them again.") }) : null,
+      none ? null : el("p", { class: "kit-calm", text: tr("Untick the tags that did not print.") }),
       el("ul", {}, all.map((p) => {
-        const box = el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) a.ticked.add(p.piece_id); else a.ticked.delete(p.piece_id); askTicks(); } });
+        const gone = a.gone.has(p.piece_id);
+        const box = el("input", { type: "checkbox", disabled: gone, onchange: (e) => { if (e.target.checked) a.ticked.add(p.piece_id); else a.ticked.delete(p.piece_id); askTicks(); } });
         box.checked = a.ticked.has(p.piece_id);
         return el("li", {}, el("label", { class: "ask-line" }, box, el("span", { class: "ask-who" }, el("span", { class: "ask-name", text: pieceSaid(p) }), " ",
-          el("span", { class: "small", text: [p.brand, p.article].filter((v) => !blank(v) && String(v) !== pieceSaid(p)).join(" · ") }))));
+          el("span", { class: "small", text: [p.brand, p.article].filter((v) => !blank(v) && String(v) !== pieceSaid(p)).join(" · ") }),
+          gone ? [" ", el("span", { class: "ask-gone", text: tr("No longer on file with this code.") })] : null)));
       })));
-    actions = [{ label: tr("Back"), cancel: true, onClick: to("ask") }, { label: tr("Record the ticked ones"), primary: true, onClick: record(() => all.filter((p) => a.ticked.has(p.piece_id))) }];
+    actions = [refused ? leave : { label: tr("Back"), cancel: true, onClick: to("ask") }, { label: tr("Record the ticked ones"), primary: true, onClick: record(() => all.filter((p) => a.ticked.has(p.piece_id))) }];
   } else if (view === "failed") {
-    // the kit's error panel: what did not happen, what the service said of it, what to do. A record that did not get through
-    // can be sent again; one that was refused would be refused again, and the only way is back to the list.
-    body = el("div", { class: "err-box", id: "record-err", role: "alert" }, el("p", { text: tr("Could not record the tags.") }), el("p", { text: a.err.say() }),
-      el("p", { text: a.refused ? tr("Go back to the list, then preview and print these tags again.") : tr("Try again. The same print is never recorded twice.") }));
-    actions = a.refused ? [{ label: tr("Back to the list"), primary: true, onClick: over }]
-      : [{ label: tr("Cancel"), cancel: true, onClick: over }, { label: tr("Try again"), primary: true, onClick: record(() => a.sent) }];
+    // the kit's error panel: what went wrong, in the service's words or the page's, and what to do
+    title = tr("The record is not confirmed");
+    body = el("div", { class: "err-box", id: "record-err", role: "alert" }, el("p", { text: a.err.say() }), el("p", { text: tr("Try again. The same print is never recorded twice.") }));
+    actions = [leave, { label: tr("Try again"), primary: true, onClick: record(() => a.sent) }];
   } else {
+    title = tr("Did the tags print?");
     body = el("p", { class: "kit-calm", id: "ask-printed", text: tr("Only what you confirm is recorded.") });
-    actions = [{ label: tr("No"), cancel: true, onClick: over }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
+    actions = [{ label: tr("No"), cancel: true, onClick: idle(() => askNo(pv)) }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
       [{ label: n > 1 ? tr("Yes, all {n}", { n }) : tr("Yes"), primary: true, onClick: record(() => all) }]);
   }
-  const d = pvSaid = kitDialog({ title, lang: LANG, actions, body: el("div", {}, body, el("p", { class: "small", id: "ask-status", role: "status" })), onClose: () => {
+  const d = pvSaid = kitDialog({ title, lang: LANG, actions, focus: none ? "cancel" : undefined, body: el("div", {}, body, el("p", { class: "small", id: "ask-status", role: "status" })), onClose: () => {
     if (pvSaid === d) pvSaid = null;
     if (PV !== pv || pv.ask !== a || a.cur !== me) return;      // a button has answered, the next step stands in its place, or the page is locked
-    // Escape, or a tap beside it: as "No". While a record is on its way the question stays until the answer is there.
-    if (a.sending) askShow(a.view); else askOver(pv, a);
+    // Escape, or a tap beside it, is no answer: the tags may be on paper. The step stands again, over the Print it came from.
+    const go = $("#print-go");
+    if (go) go.focus();
+    askShow(a.view);
   } });
   d.el.querySelector(".kit-dlg").classList.add("kit-confirm");      // the kit's look of a question: in the sheet from the bottom its buttons stand one over the other
   askTicks();
@@ -184,6 +208,18 @@ function askShow(view) {
 }
 
 /* ------------------------------------------------------------------- record */
+// The pieces of a refused batch as they stand now, or null when they could not be read. What is chosen of them follows: a
+// piece no longer in store loses its tick, one with another code keeps it, and its next tag is drawn with that code.
+async function refusedRead(pv) {
+  const ids = pv.tags.map((t) => t.piece.piece_id);
+  loadStart(); loadList();
+  let now;
+  try { now = await readPieces(ids); } catch (e) { return null; }
+  if (PV !== pv) return null;
+  chosenNow(ids, now);
+  drawChosen();
+  return now;
+}
 // Sends the record of these pieces of the open print: each with the code and the price that were drawn (price_uzs is null
 // for a piece without a price; the service wants the key). One try at a time.
 async function recordPrinted(batch, pieces) {
@@ -195,13 +231,18 @@ async function recordPrinted(batch, pieces) {
     await api("record", { batch, layout: pv.layout, pieces: pieces.map((p) => ({ piece_id: p.piece_id, tag_code: p.tag_code, price_uzs: blank(p.price_uzs) ? null : p.price_uzs })) });
   } catch (e) {
     if (PV !== pv || pv.ask !== a) return;                         // locked meanwhile: a 401 and a 403 lock the page from inside api()
-    a.sending = false; a.err = e;
-    // 400 and 409 are the service's own refusals of what was sent (api/README.md). Anything else is a failure on the way:
-    // no answer, an error of the server, an answer that is not the service's.
-    a.refused = e.status === 400 || e.status === 409;
-    askShow("failed");
-    // the database refused the batch: what the page holds of a piece is no longer what is on file, so it reads again
-    if (e.status === 409) { loadStart(); loadList(); }
+    a.err = e;
+    // 409: the database refused the whole batch, because what was drawn of a piece is no longer what is on file. Which piece
+    // it does not say, so the page reads the batch by its ids; the counts and the list with it.
+    const now = e.status === 409 ? await refusedRead(pv) : null;
+    if (PV !== pv || pv.ask !== a) return;
+    a.sending = false;
+    if (now) a.gone = new Set(pv.tags.map((t) => t.piece).filter((p) => !now.has(p.piece_id) || now.get(p.piece_id).tag_code !== p.tag_code).map((p) => p.piece_id));
+    // One of those that were sent is gone: the batch, without it, to be recorded at once. Otherwise the same pieces can be sent again.
+    if (now && pieces.some((p) => a.gone.has(p.piece_id))) {
+      a.ticked = new Set(pieces.map((p) => p.piece_id).filter((id) => !a.gone.has(id)));
+      askShow("some");
+    } else askShow("failed");
     return;
   }
   if (PV !== pv || pv.ask !== a) return;
@@ -217,6 +258,6 @@ async function recordPrinted(batch, pieces) {
   loadStart();
   loadList();
 }
-// From the moment the print window has closed until the answer is on record or given up, leaving the page asks first
-// (ui/unsaved.js: the browser's own warning; the bar and the menu are shut behind the question).
-kitUnsaved(() => !!(PV && PV.ask));
+// From the press of Print until the answer is on record or given up, leaving the page asks first (ui/unsaved.js: the
+// browser's own warning; the bar and the menu are shut behind the preview).
+kitUnsaved(() => !!(PV && (PV.ask || PV.batch)));

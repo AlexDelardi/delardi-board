@@ -73,6 +73,37 @@ const SHAPE = "action,batch,layout,pieces,token / piece_id,price_uzs,tag_code";
 const sent = (c) => c.pieces.map((x) => mock.pieces.find((p) => p.piece_id === x.piece_id).serial + ":" + x.tag_code + ":" + x.price_uzs).join();
 const onFile = (serials) => serials.map((s) => { const p = mock.pieces.find((x) => x.serial === s); return s + ":" + p.tag_code + ":" + p.price_uzs; }).join();
 
+// The lists the page asked for: the screen's own, and the chosen pieces read by their ids.
+const screens = () => callsOf("list").filter((c) => !c.filter.pieces);
+const byId = () => callsOf("list").filter((c) => c.filter.pieces);
+const readsPosted = () => postedOf("list").filter((c) => c.filter.pieces).length;      // whether or not they reached the service
+// A record was refused and the page is reading the batch's pieces.
+async function rereading(page) { const n = readsPosted(); await answer(page, "Yes, all 3"); for (let i = 0; i < 100 && readsPosted() === n; i++) await page.waitForTimeout(20); }
+const NOT_READ = "Could not read the pieces. Try again.", GONE = "No longer on file with this code.", LEFT = "These tags may not be recorded. Check the list.";
+const brand = async (page, b) => { await page.selectOption("#brand", b); await still(page); };
+const piece = (serial) => mock.pieces.find((p) => p.serial === serial);
+const away = [];
+const offFile = (serial) => { const p = piece(serial); mock.pieces.splice(mock.pieces.indexOf(p), 1); away.push(p); };      // the piece is no longer on file at all
+// The batch in the question, a line a tag: the piece, its tick, whether it takes one, what is said of it.
+const batchList = (page) => page.$$eval("#ask-some li", (ls) => ls.map((l) => { const i = l.querySelector("input"), g = l.querySelector(".ask-gone"); return l.querySelector(".ask-name").textContent + ":" + i.checked + (i.disabled ? ":off" : "") + (g ? ":" + g.textContent : ""); }));
+const said = (page, sel) => page.$$eval(sel + " p", (ps) => ps.map((p) => p.textContent.trim()).join(" ")).catch(() => null);
+const press = (page, sel) => page.evaluate((s) => document.querySelector(s).click(), sel);      // also what lies shut under a dialog
+// Escape, a tap beside the dialog and "Back" of the preview under it, one after the other: what of the question is still
+// there after each (its title), whether anything was posted, and the batch reference the page holds.
+async function pushAway(page) {
+  const seen = () => page.evaluate(() => { const t = document.querySelector(".kit-dlg-title"); return { title: t && t.textContent, batch: PV && PV.batch, dlgs: document.querySelectorAll(".kit-dlg").length }; });
+  const was = await seen(), n = mock.posted.length, out = [];
+  for (const [how, go] of [["Escape", () => page.keyboard.press("Escape")], ["a tap beside it", () => page.mouse.click(5, 5)], ["Back", () => press(page, "#print-back")]]) {
+    await go().catch((e) => out.push(how + ": " + e.message.split("\n")[0]));
+    await page.waitForTimeout(60);
+    const now = await seen();
+    if (!was.title || !was.batch || JSON.stringify(now) !== JSON.stringify(was)) out.push(how + ": " + JSON.stringify([was, now]));
+  }
+  if (mock.posted.length !== n) out.push("posted: " + mock.posted.slice(n).map((c) => c.action));
+  if (!(await warned(page))) out.push("leaving the page asks nothing");
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------------------------- paper
 // The sheets of a PDF as Chromium writes it, in their order: of each its size in points and the text on it. The size is the
 // sheet's /MediaBox (its own, or the one it has from the list of sheets above it); streams are inflated. A font's letters
@@ -199,7 +230,7 @@ const latin = (page, root, data) => page.evaluate(([root, data]) => {
   for (const n of [box, ...box.querySelectorAll("*")]) for (const a of ["aria-label", "title", "placeholder", "alt"]) if (n.hasAttribute(a)) take(n.getAttribute(a), a);
   return out;
 }, [root, data]);
-const DATA = () => [...new Set(mock.pieces.flatMap((p) => [p.brand, p.article, p.serial, p.name_ru, p.size, p.barcode]).concat(["Godex tags 58x31", "Godex dumbbell 56x13", "bronze"]).filter(Boolean))].sort((a, b) => b.length - a.length);
+const DATA = () => [...new Set(mock.pieces.concat(away).flatMap((p) => [p.brand, p.article, p.serial, p.name_ru, p.size, p.barcode]).concat(["Godex tags 58x31", "Godex dumbbell 56x13", "bronze", "Wi-Fi"]).filter(Boolean))].sort((a, b) => b.length - a.length);
 
 module.exports = async (run, browser) => {
   // "Preview and print" opens the chosen tags over the page, drawn as they print and enlarged; Escape and Back close it.
@@ -321,10 +352,11 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors, net } = await setup(browser, wide);
     await tick(page, 2);
     mock.pieces[0].price_uzs = 99000000;                               // re-priced since it was ticked
-    const before = [callsOf("start").length, callsOf("list").length];
+    const before = [callsOf("start").length, screens().length];
     await preview(page);
     const tags = await tagsIn(page, "#print-view");
-    check("stale: the page reads the start and the list again before it draws", callsOf("start").length === before[0] + 1 && callsOf("list").length === before[1] + 1, [before, callsOf("start").length, callsOf("list").length]);
+    check("stale: the page reads the start and the list again before it draws", callsOf("start").length === before[0] + 1 && screens().length === before[1] + 1, [before, callsOf("start").length, screens().length]);
+    check("stale: and the chosen pieces by their ids, those and no others", byId().length === 1 && JSON.stringify(byId()[0].filter) === JSON.stringify({ pieces: ["ZZ.LBL.0001", "ZZ.LBL.0002"].map(idOf) }), byId().map((c) => c.filter));
     check("stale: a piece re-priced since it was ticked is drawn with today's price", tags.map((t) => t.price).join() === "99 000 000,20 500 000", tags.map((t) => t.price));
     await print(page);
     await answer(page, "Yes, all 2");
@@ -332,46 +364,142 @@ module.exports = async (run, browser) => {
     check("stale: and that price is the one recorded", records().length === 1 && sent(records()[0]) === "ZZ.LBL.0001:" + mock.tagCode(9000000001) + ":99000000,ZZ.LBL.0002:" + mock.tagCode(9000000002) + ":20500000", records().map(sent));
     await still(page);
 
-    // the reading fails: no preview, and the list says why
+    // the screen's list fails and the chosen pieces come: they are what is drawn
     await tick(page, 2);
     net.list = ["refused"];
-    await page.click("#to-print");
-    await page.waitForSelector("#list-err");
-    check("stale: when the list cannot be read again the preview does not open, and the list's own error shows", nothing(await leftOf(page)) && (await words(page, "#list-err p")) === "Could not load the list.", [await leftOf(page), await words(page, "#list-err")]);
-    check("stale: what was ticked stays chosen", (await words(page, "#chosen-count")) === "2 chosen" && (await page.evaluate(() => S.chosen.size)) === 2, await words(page, "#chosen-count"));
+    await preview(page);
+    check("stale: a list that did not come does not stop a preview whose pieces did", (await serialsIn(page, "#print-view")).length === 2);
+    await page.keyboard.press("Escape"); await closed(page);
+    check("stale: the list then says why it is not there, and what was ticked stays chosen", (await words(page, "#list-err p")) === "Could not load the list." && (await words(page, "#chosen-count")) === "2 chosen", [await words(page, "#list-err"), await words(page, "#chosen-count")]);
     await page.click("#list-err .btn"); await still(page);
     // the counts fail and the list comes: the tags are drawn from the list
     net.start = ["refused"];
     await preview(page);
-    check("stale: counts that did not come do not stop a preview whose list did", (await serialsIn(page, "#print-view")).length === 2, await leftOf(page));
+    check("stale: counts that did not come do not stop a preview either", (await serialsIn(page, "#print-view")).length === 2, await leftOf(page));
     await page.keyboard.press("Escape"); await closed(page);
 
-    // a second press while the list is being read
-    net.list = [500];
-    const asked = [callsOf("start").length, callsOf("list").length];
-    await page.click("#to-print");
-    await page.click("#to-print");
-    await page.evaluate(() => { document.querySelector("#to-print").click(); openPreview(); });
-    await page.waitForSelector("#print-view");
-    check("stale: a second press while the list is being read asks nothing more and opens one preview", callsOf("start").length === asked[0] + 1 && callsOf("list").length === asked[1] + 1
-      && (await page.evaluate(() => document.querySelectorAll("#print-view").length + "/" + document.querySelectorAll("#print-sheet").length)) === "1/1", [asked, callsOf("start").length, callsOf("list").length]);
-    await page.evaluate(() => openPreview());
-    await page.waitForTimeout(150);
-    check("stale: and with the preview open another is not opened", callsOf("list").length === asked[1] + 1 && (await page.evaluate(() => document.querySelectorAll("#print-view").length)) === 1);
-    await page.keyboard.press("Escape"); await closed(page);
-
-    // a chosen piece that the list no longer holds is drawn from what the page holds
+    // a chosen piece that the filter no longer shows and that is still in store
     mock.print(mock.pieces.find((p) => p.serial === "ZZ.LBL.0003"), { printed_at: new Date().toISOString() });      // somebody else printed its tag
     await preview(page);
     check("stale: a chosen piece that the list no longer shows is drawn all the same", (await serialsIn(page, "#print-view")).join() === "ZZ.LBL.0003,ZZ.LBL.0005" && !(await picked(page)).includes("ZZ.LBL.0003"), [await serialsIn(page, "#print-view"), await picked(page)]);
     await page.keyboard.press("Escape"); await closed(page);
 
-    // the session ends while the list is read again
+    // the session ends while the pieces are read again
     mock.expire();
     await page.click("#to-print");
     await handedOver(page);
     check("stale: a session that ended locks the page instead of a preview", (await gates(page)).join() === "labels" && nothing(await leftOf(page)) && (await page.evaluate(() => S.chosen.size === 0 && document.querySelector("#app").children.length === 0)), await leftOf(page));
     check("stale: no script errors", errors.every((e) => /500|401/.test(e)), errors);
+    await ctx.close();
+    mock.reset();
+  });
+
+  // The chosen pieces are read by their ids, so a tag is right whatever the filter shows.
+  await run("other filter", async () => {
+    for (const lang of ["en", "ru"]) {
+      const { ctx, page, errors } = await setup(browser, wide, { lang });
+      await tick(page, ["ZZ.LBL.0001", "ZZ.LBL.0002"]);
+      await brand(page, "Zz Other");
+      piece("ZZ.LBL.0001").price_uzs = 99000000;                         // re-priced on file while another brand is shown
+      await preview(page);
+      check(`other filter: ${lang}: a piece re-priced on file is drawn with today's price`, (await tagsIn(page, "#print-view")).map((t) => t.price).join() === "99 000 000,20 500 000" && (await tagsIn(page, "#print-sheet")).map((t) => t.price).join() === "99 000 000,20 500 000", (await tagsIn(page, "#print-view")).map((t) => t.price));
+      check(`other filter: ${lang}: the old price is nowhere, on screen or in the page's memory`, await page.evaluate(() => !/115\s?171\s?875/.test(document.querySelector("#print-view").textContent + document.querySelector("#print-sheet").textContent + JSON.stringify([...S.chosen.values()]) + JSON.stringify(PV.tags))));
+      await print(page);
+      await answer(page, lang === "ru" ? "Да, все 2" : "Yes, all 2");
+      await closed(page);
+      check(`other filter: ${lang}: and today's price is the one recorded`, records().length === 1 && records()[0].pieces.map((p) => p.price_uzs).join() === "99000000,20500000" && mock.prints.filter((r) => r.batch_id === records()[0].batch).map((r) => r.price_uzs).join() === "99000000,20500000", records().map(sent));
+      await still(page);
+      check(`other filter: ${lang}: nothing stays chosen, no script errors`, (await page.evaluate(() => S.chosen.size)) === 0 && errors.length === 0, errors);
+
+      // pieces that left the store before the preview: one outside the filter, one inside it
+      await tick(page, ["ZZ.LBL.0028"]);
+      await brand(page, "");
+      await tick(page, ["ZZ.LBL.0003", "ZZ.LBL.0005"]);
+      await brand(page, "Zz Other");
+      piece("ZZ.LBL.0003").state = "sold"; piece("ZZ.LBL.0028").state = "sold";
+      await preview(page);
+      const NOTE = lang === "ru" ? "Изделия больше нет в магазине, бирка пропущена." : "No longer in store, left out.";
+      check(`left the store: ${lang}: a note above the tags names each by its serial`, (await notes(page)).slice(0, 1).join() === "ZZ.LBL.0003 " + NOTE && (await notes(page)).includes("ZZ.LBL.0028 " + NOTE), await notes(page));
+      check(`left the store: ${lang}: it is left out of the preview and of the paper, and the count is of the tags drawn`, (await serialsIn(page, "#print-view")).join() === "ZZ.LBL.0005" && (await serialsIn(page, "#print-sheet")).join() === "ZZ.LBL.0005" && /^1 (tag|бирка) /.test(await words(page, "#print-count")), [await serialsIn(page, "#print-view"), await words(page, "#print-count")]);
+      check(`left the store: ${lang}: its tick is gone`, (await chosen(page)).join() === "ZZ.LBL.0005" && (await words(page, "#chosen-count")) === (lang === "ru" ? "Выбрано: 1" : "1 chosen"), [await chosen(page), await words(page, "#chosen-count")]);
+      check(`left the store: ${lang}: the counts are read again`, (await words(page, "#which")).endsWith(" 29"), await words(page, "#which"));
+      await print(page);
+      await answer(page, lang === "ru" ? "Да" : "Yes");
+      await closed(page);
+      check(`left the store: ${lang}: and it is not in the record`, records().length === 2 && sent(records()[1]) === "ZZ.LBL.0005:" + piece("ZZ.LBL.0005").tag_code + ":null", records().map(sent));
+      await still(page);
+
+      // all of them gone
+      await brand(page, "");
+      await tick(page, ["ZZ.LBL.0006", "ZZ.LBL.0007"]);
+      piece("ZZ.LBL.0006").state = "sold"; piece("ZZ.LBL.0007").state = "sold";
+      await preview(page);
+      check(`left the store: ${lang}: with all of them gone the preview shows the notes, no tag, and no Print`, (await notes(page)).join() === ["ZZ.LBL.0006 ", "ZZ.LBL.0007 "].map((x) => x + NOTE).join() && (await page.evaluate(() => document.querySelectorAll(".lbl-tag").length === 0 && document.querySelector("#print-go").disabled && document.activeElement.id === "print-back" && S.chosen.size === 0)), await notes(page));
+      if (lang === "ru") check("left the store: ru: nothing is left in English", (await latin(page, "#print-view", DATA())).length === 0, await latin(page, "#print-view", DATA()));
+      await page.click("#print-back"); await closed(page);
+      check(`left the store: ${lang}: closed, nothing is chosen and the keyboard is on the list`, (await page.evaluate(() => S.chosen.size === 0 && ["pick-all", "q"].includes(document.activeElement.id))) && errors.length === 0, [await page.evaluate(() => document.activeElement.id), errors]);
+      await ctx.close();
+      mock.reset();
+    }
+  });
+
+  // While the page reads, its button says so; a reading that fails opens nothing and is told.
+  await run("reading", async () => {
+    for (const lang of ["en", "ru"]) for (const w of [1280, 360]) {
+      const { ctx, page, errors, net } = await setup(browser, { width: w, height: 800 }, { lang });
+      const button = () => page.evaluate(() => { const b = document.querySelector("#to-print"); return { said: b.innerText.trim(), busy: b.getAttribute("aria-busy"), off: b.getAttribute("aria-disabled"), dead: b.disabled, name: b.getAttribute("aria-label"), held: document.activeElement === b }; });
+      const LOADING = lang === "ru" ? "Загружаем…" : "Loading…", NAME = lang === "ru" ? "Просмотр и печать" : "Preview and print", REST = w === 360 ? (lang === "ru" ? "Просмотр" : "Preview") : NAME;
+      await tick(page, 2);
+      net.pieces = [900]; net.list = [300]; net.start = [300];
+      const asked = [callsOf("start").length, screens().length, byId().length];
+      await page.click("#to-print");
+      await page.waitForTimeout(100);
+      const b1 = await button();
+      check(`reading: ${lang} ${w} px: the button shows that the page is busy, in words and for a screen reader, and keeps the keyboard`, b1.said === LOADING && b1.busy === "true" && b1.off === "true" && !b1.dead && b1.held && b1.name.startsWith(NAME) && b1.name.includes(LOADING), b1);
+      const bar = await page.evaluate(() => { const k = [...document.querySelectorAll("#chosen-count, #chosen-clear, #to-print")].map((n) => n.getBoundingClientRect()); return { row: k.every((r) => r.top < Math.min(...k.map((x) => x.bottom))), in: k.every((r) => r.left >= 0 && r.right <= window.innerWidth + 0.5), wide: document.documentElement.scrollWidth <= window.innerWidth + 1 }; });
+      check(`reading: ${lang} ${w} px: the line at the bottom stays one row inside the window`, bar.row && bar.in && bar.wide, bar);
+      await shot(page, `p-${lang}-${w}-reading`);
+      await page.waitForTimeout(450);                                  // the counts and the list have come by now, the pieces have not
+      const b2 = await button();
+      const free = await page.$$eval("#pieces .pick input", (is) => is.filter((i) => !i.disabled).length);
+      check(`reading: ${lang} ${w} px: it is busy until the pieces themselves are there, and no other piece can be ticked meanwhile`, b2.said === LOADING && b2.busy === "true" && free === 0 && !(await page.$("#print-view")), [b2, free]);
+      await page.evaluate(() => { document.querySelector("#to-print").click(); openPreview(); });
+      await page.waitForSelector("#print-view");
+      check(`reading: ${lang} ${w} px: a second press while it reads asks nothing more and opens one preview`, callsOf("start").length === asked[0] + 1 && screens().length === asked[1] + 1 && byId().length === asked[2] + 1
+        && (await page.evaluate(() => document.querySelectorAll("#print-view").length + "/" + document.querySelectorAll("#print-sheet").length)) === "1/1", [asked, callsOf("start").length, screens().length, byId().length]);
+      await page.evaluate(() => openPreview());
+      await page.waitForTimeout(100);
+      check(`reading: ${lang} ${w} px: and with the preview open another is not opened`, byId().length === asked[2] + 1 && (await page.evaluate(() => document.querySelectorAll("#print-view").length)) === 1);
+      await page.keyboard.press("Escape"); await closed(page);
+      const b3 = await button();
+      check(`reading: ${lang} ${w} px: afterwards the button is as before`, b3.said === REST && b3.busy === null && b3.off === null && b3.name === NAME && b3.held, b3);
+
+      // the reading fails: an error of the server, no connection, an answer that is not the service's
+      for (const [name, how] of [["an error of the server", "refused"], ["no connection", "abort"], ["a foreign answer", { foreign: "<html>Wi-Fi</html>" }]]) {
+        net.pieces = [how];
+        await page.click("#to-print");
+        await page.waitForSelector(".kit-dlg");
+        const d = await dlg(page);
+        check(`reading: ${lang} ${w} px: ${name}: no preview opens and the page says so`, d.body === (lang === "ru" ? "Не удалось прочитать данные изделий. Попробуйте ещё раз." : NOT_READ) && !(await page.$("#print-view")) && !(await page.$("#print-sheet")), d);
+        if (how === "refused") { const bad = await sizes(page, ".kit-dlg"); check(`reading: ${lang} ${w} px: the word of it: sizes`, bad.length === 0, bad); await shot(page, `p-${lang}-${w}-not-read`); }
+        if (lang === "ru") check(`reading: ru ${w} px: ${name}: nothing is left in English`, (await latin(page, ".kit-dlg", DATA())).length === 0, await latin(page, ".kit-dlg", DATA()));
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".kit-dlg", { state: "detached" });
+        check(`reading: ${lang} ${w} px: ${name}: the ticks are kept and the button is free again`, (await page.evaluate(() => S.chosen.size)) === 2 && (await picked(page)).length === 2 && (await button()).busy === null && (await button()).held, await button());
+      }
+      net.pieces = [];
+      await preview(page);
+      check(`reading: ${lang} ${w} px: pressed again it opens, no script errors`, (await serialsIn(page, "#print-view")).length === 2 && errors.every((e) => /500/.test(e)), errors);
+      await ctx.close();
+      mock.reset();
+    }
+    // a lock while it reads
+    const { ctx, page, net } = await setup(browser, wide);
+    await tick(page, 2);
+    net.pieces = ["401"];
+    await page.click("#to-print");
+    await handedOver(page);
+    check("reading: a session that ends at the reading by ids locks the page, with nothing left", nothing(await leftOf(page)) && (await page.evaluate(() => S.chosen.size === 0 && !pvReading)), await leftOf(page));
     await ctx.close();
     mock.reset();
   });
@@ -430,7 +558,7 @@ module.exports = async (run, browser) => {
     await page.waitForSelector(".kit-dlg");
     const d = await dlg(page);
     check("over 500: with 505 chosen the kit's dialog says that a print takes up to 500", d.body === "A print takes up to 500 tags. 505 are chosen." && d.buttons.join() === "Close", d);
-    check("over 500: no preview opens and nothing is read", !(await page.$("#print-view")) && !(await page.$("#print-sheet")) && callsOf("start").length === before[0] && callsOf("list").length === before[1], await leftOf(page));
+    check("over 500: no preview opens and nothing is read", byId().length === 0 && !(await page.$("#print-view")) && !(await page.$("#print-sheet")) && callsOf("start").length === before[0] && callsOf("list").length === before[1], await leftOf(page));
     const ru = await page.evaluate(() => { const was = LANG; LANG = "ru"; const s = tr("A print takes up to 500 tags. {n} are chosen.", { n: 505 }); LANG = was; return s; });
     check("over 500: the sentence in Russian", ru === "За один раз печатается до 500 бирок. Выбрано: 505.", ru);
     await answer(page, "Close", true);
@@ -511,7 +639,7 @@ module.exports = async (run, browser) => {
     await standIn(page, true);
     await page.click("#print-go");
     check("asking: Print opens the browser's print window, once", (await page.evaluate(() => window.__prints)) === 1 && !(await page.$(".kit-dlg")), await page.evaluate(() => window.__prints));
-    check("asking: while it is open nothing is asked and nothing is recorded", records().length === 0 && !(await warned(page)));
+    check("asking: while it is open nothing is asked and nothing is recorded, and leaving the page asks first", records().length === 0 && !(await page.$(".kit-dlg")) && (await warned(page)));
     await page.evaluate(() => window.__closePrint());
     await page.waitForSelector(".kit-dlg");
     let d = await dlg(page);
@@ -548,12 +676,6 @@ module.exports = async (run, browser) => {
     await page.waitForSelector(".kit-dlg", { state: "detached" });
     check("asking: \"No\" sends nothing, keeps the ticks and leaves the preview open", records().length === 1 && open(await leftOf(page)) && !(await leftOf(page)).asked && (await page.evaluate(() => S.chosen.size)) === 3, await leftOf(page));
     check("asking: the keyboard is back on Print, and leaving asks nothing", (await page.evaluate(() => document.activeElement.id)) === "print-go" && !(await warned(page)));
-    // Escape is "No"
-    await print(page);
-    await page.keyboard.press("Escape");
-    await page.waitForSelector(".kit-dlg", { state: "detached" });
-    check("asking: Escape on the question is \"No\"", records().length === 1 && open(await leftOf(page)) && !(await warned(page)) && (await page.evaluate(() => S.chosen.size)) === 3);
-
     // "Not all": the batch with every piece ticked; only the ticked ones are recorded
     await print(page);
     await answer(page, "Not all");
@@ -593,9 +715,11 @@ module.exports = async (run, browser) => {
     check("asking: with no piece ticked \"Record the ticked ones\" is not available and sends nothing", off === true && records().length === 2 && !!(await page.$("#ask-some")));
     await page.click("#ask-some li:nth-child(2) label");
     check("asking: and is available again with one ticked", (await page.evaluate(() => document.querySelector(".kit-dlg-actions .btn.primary").disabled)) === false);
-    await page.keyboard.press("Escape");
+    await answer(page, "Back", true);
+    await page.waitForSelector("#ask-printed");
+    await answer(page, "No", true);
     await page.waitForSelector(".kit-dlg", { state: "detached" });
-    check("asking: Escape there records nothing and leaves the preview open", records().length === 2 && open(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 2);
+    check("asking: \"Back\" and \"No\" from there record nothing and leave the preview open", records().length === 2 && open(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 2);
 
     // a print started from the browser's own menu, with the preview open
     await page.evaluate(() => window.__closePrint());
@@ -656,14 +780,14 @@ module.exports = async (run, browser) => {
     await answer(page, "Yes, all 3");
     await page.waitForSelector("#record-err");
     let d = await dlg(page);
-    check("failing: a record that fails keeps the question open, with what went wrong", d.title === "Did the tags print?" && (await failure(page)) === "Could not record the tags. Something went wrong on the server. Try again. The same print is never recorded twice."
+    check("failing: a record that fails keeps the question open, with what went wrong", d.title === "The record is not confirmed" && (await failure(page)) === "Something went wrong on the server. Try again. The same print is never recorded twice."
       && (await page.getAttribute("#record-err", "role")) === "alert", [d, await failure(page)]);
-    check("failing: with \"Cancel\" and \"Try again\"", d.buttons.join("|") === "Cancel|Try again" && (await page.evaluate(() => document.activeElement.textContent)) === "Try again", d.buttons);
+    check("failing: with \"Leave unrecorded\" and \"Try again\"", d.buttons.join("|") === "Leave unrecorded|Try again" && (await page.evaluate(() => document.activeElement.textContent)) === "Try again", d.buttons);
     check("failing: nothing is recorded, the ticks and the preview stay, and leaving the page still asks first", mock.prints.every((r) => r.batch_id !== records()[0].batch) && open(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 3 && (await warned(page)));
     net.record = ["abort"];
     await answer(page, "Try again");
     await settled(page);
-    check("failing: tried again without a connection, it says so", (await failure(page)) === "Could not record the tags. No connection. Check the Wi-Fi and try again. Try again. The same print is never recorded twice.", await failure(page));
+    check("failing: tried again without a connection, it says so", (await failure(page)) === "No connection. Check the Wi-Fi and try again. Try again. The same print is never recorded twice.", await failure(page));
     // the service records it and its answer is lost
     net.record = ["lost"];
     await answer(page, "Try again");
@@ -714,60 +838,232 @@ module.exports = async (run, browser) => {
     await still(page);
     check("failing: and the one not ticked stays chosen", (await page.evaluate(() => S.chosen.size)) === 1);
 
-    // "Cancel" after a failure; an answer that is not the service's (a 404 from somewhere on the way) is a failure, not a refusal
+    // an answer that is not the service's (a 404 from somewhere on the way) is a failure like the others
     await preview(page);
     await print(page);
     net.record = [{ foreign: "<html>Not here</html>", status: 404 }];
     const n2 = records().length;
     await answer(page, "Yes");
     await page.waitForSelector("#record-err");
-    check("failing: an answer that is not the service's can be tried again", (await dlg(page)).buttons.join("|") === "Cancel|Try again" && (await failure(page)) === "Could not record the tags. Request failed (404) Try again. The same print is never recorded twice.", [await dlg(page), await failure(page)]);
-    await answer(page, "Cancel", true);
-    await page.waitForSelector(".kit-dlg", { state: "detached" });
-    check("failing: \"Cancel\" after a failure sends nothing more and leaves the preview and the tick", records().length === n2 + 1 && open(await leftOf(page)) && !(await leftOf(page)).asked && (await page.evaluate(() => S.chosen.size)) === 1 && !(await warned(page)));
-    await page.click("#print-back"); await closed(page);
-
-    // refused by the database: the piece is not on file with that code
-    await preview(page);
-    const p = mock.pieces.find((x) => x.piece_id === records()[n2].pieces[0].piece_id), was = p.tag_code;
-    p.tag_code = mock.tagCode(9000000888);                              // its code is another by now
-    await print(page);
-    const asked = [callsOf("start").length, callsOf("list").length], n3 = records().length;
-    net.record = [];
-    await answer(page, "Yes");
-    await page.waitForSelector("#record-err");
-    check("failing: a record refused with 409 shows the database's sentence", (await failure(page)).includes(NOT_ON_FILE) && records().length === n3 + 1 && records()[n3].pieces[0].tag_code === was, await failure(page));
-    await page.waitForFunction(() => !S.loading);
+    check("failing: an answer that is not the service's can be tried again", (await dlg(page)).buttons.join("|") === "Leave unrecorded|Try again" && (await failure(page)) === "Request failed (404) Try again. The same print is never recorded twice.", [await dlg(page), await failure(page)]);
+    await answer(page, "Leave unrecorded", true);
     await page.waitForTimeout(100);
-    check("failing: and the list is read again, with its counts", callsOf("start").length === asked[0] + 1 && callsOf("list").length === asked[1] + 1, [asked, callsOf("start").length, callsOf("list").length]);
-    check("failing: nothing is recorded, and the question stands over the page, which stays shut", mock.prints.every((r) => r.batch_id !== records()[n3].batch) && !!(await page.$(".kit-dlg")) && open(await leftOf(page)) && (await page.evaluate(() => document.querySelector("#app").inert)));
-    // the same pieces would be refused again: no second try, only the way back to the list
-    d = await dlg(page);
-    check("failing: a refusal offers no second try: it says to print the tags again, with \"Back to the list\" alone", d.buttons.join("|") === "Back to the list" && (await failure(page)) === "Could not record the tags. " + NOT_ON_FILE + " Go back to the list, then preview and print these tags again.", [d.buttons, await failure(page)]);
-    await answer(page, "Back to the list", true);
+    check("failing: a press on the way out in the step's first 300 ms is a double tap too", !!(await page.$("#record-err")));
+    await answer(page, "Try again");
     await closed(page);
-    await still(page);
-    check("failing: \"Back to the list\" closes the question and the preview, sends nothing more and keeps the tick", nothing(await leftOf(page)) && records().length === n3 + 1 && (await page.evaluate(() => S.chosen.size)) === 1 && !(await warned(page))
-      && (await page.evaluate(() => document.activeElement.id === "to-print" && !document.querySelector("#app").inert)), [await leftOf(page), await page.evaluate(() => document.activeElement.id)]);
-    // the next preview draws the piece as it is on file by now, and that is recorded
-    await preview(page);
-    check("failing: the next preview draws the piece with the code that is on file now", (await tagsIn(page, "#print-view")).map((t) => t.code).join() === p.tag_code && p.tag_code !== was, (await tagsIn(page, "#print-view")).map((t) => t.code));
-    p.tag_code = mock.tagCode(9000000889);                              // and it changes once more under the open preview
-    await print(page);
-    await answer(page, "Yes");
-    await page.waitForSelector("#record-err");
-    await page.keyboard.press("Escape");
-    await closed(page);
-    await still(page);
-    check("failing: Escape on a refusal goes back to the list too", nothing(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 1 && !mock.prints.some((r) => r.piece_id === p.piece_id) && (await page.evaluate(() => document.activeElement.id)) === "to-print", [await leftOf(page), await page.evaluate(() => document.activeElement.id)]);
-    await preview(page);
-    await print(page);
-    await answer(page, "Yes");
-    await closed(page);
-    check("failing: printed again from the list as it stands, the tag is recorded", mock.prints.some((r) => r.piece_id === p.piece_id && r.tag_code === p.tag_code) && (await toastText(page)) === "1 tag recorded.", await toastText(page));
-    check("failing: no script errors but the refusals", errors.every((e) => /500|409|404/.test(e)), errors);
+    check("failing: tried again it is recorded", records().length === n2 + 2 && records()[n2].batch === records()[n2 + 1].batch && (await toastText(page)) === "1 tag recorded.");
+    check("failing: no script errors but the refusals", errors.every((e) => /500|404/.test(e)), errors);
     await ctx.close();
     mock.reset();
+  });
+
+  // A record the database refuses (409): what is still on file can be recorded at once, on the same batch, without a reprint.
+  await run("refused", async () => {
+    const T = { en: { some: "Some tags cannot be recorded", none: "These tags cannot be recorded", err: NOT_ON_FILE, still: "The ticked tags can still be recorded, there is no need to print them again.", untick: "Untick the tags that did not print.", gone: GONE, buttons: "Leave unrecorded|Record the ticked ones", yes: "Yes, all 3", one: "Yes", left: LEFT, done: "2 tags recorded.", failed: "The record is not confirmed", again: "Leave unrecorded|Try again" },
+      ru: { some: "Некоторые бирки нельзя записать", none: "Эти бирки нельзя записать", err: "Одного из изделий нет в базе с таким кодом. Загрузите список заново.", still: "Отмеченные бирки можно записать, печатать их заново не нужно.", untick: "Снимите отметку с бирок, которые не напечатались.", gone: "В базе больше нет с этим кодом.", buttons: "Оставить без записи|Записать отмеченные", yes: "Да, все 3", one: "Да", left: "Возможно, эти бирки не записаны. Проверьте список.", done: "Записано: 2 бирки.", failed: "Запись не подтверждена", again: "Оставить без записи|Повторить" } };
+    for (const lang of ["en", "ru"]) for (const where of ["inside", "outside"]) {
+      const t = T[lang], { ctx, page, errors } = await setup(browser, wide, { lang }), n = `refused: ${lang}, ${where} the filter`;
+      await which(page, "all");
+      await tick(page, 3);
+      if (where === "outside") await brand(page, "Zz Other");
+      await preview(page);
+      offFile("ZZ.LBL.0002");                                            // gone after the preview was drawn
+      await print(page);
+      const asked = [callsOf("start").length, screens().length, byId().length];
+      await answer(page, t.yes);
+      await page.waitForSelector("#ask-refused");
+      await still(page);
+      check(`${n}: the batch's pieces are read by their ids, and the counts and the list again`, byId().length === asked[2] + 1 && byId()[asked[2]].filter.pieces.length === 3 && callsOf("start").length === asked[0] + 1 && screens().length === asked[1] + 1, [asked, byId().length]);
+      let d = await dlg(page);
+      check(`${n}: the batch opens with the piece that is gone unticked, marked and not to be ticked`, (await batchList(page)).join() === `ZZ.LBL.0001:true,ZZ.LBL.0002:false:off:${t.gone},ZZ.LBL.0003:true`, await batchList(page));
+      check(`${n}: the title, the service's sentence above the list, what can be done, and the buttons`, d.title === t.some && (await said(page, "#ask-refused")) === t.err && (await said(page, "#ask-some")) === [t.err, t.still, t.untick].join(" ") && d.buttons.join("|") === t.buttons
+        && (await page.evaluate(() => document.querySelector("#ask-refused").getBoundingClientRect().bottom <= document.querySelector("#ask-some ul").getBoundingClientRect().top)), d);
+      check(`${n}: nobody is told to print these tags again`, !/print these|preview and print|напечатайте|заново откройте/i.test(d.body), d.body);
+      check(`${n}: the piece lost its tick in the list, the others keep theirs, and nothing is recorded`, (await chosen(page)).join() === "ZZ.LBL.0001,ZZ.LBL.0003" && !mock.prints.some((r) => r.batch_id === records()[0].batch), await chosen(page));
+      if (lang === "ru") check(`${n}: nothing is left in English`, (await latin(page, ".kit-dlg", DATA())).length === 0, await latin(page, ".kit-dlg", DATA()));
+      await page.evaluate(() => { const i = document.querySelectorAll("#ask-some input")[1]; i.click(); });
+      const pushed = await pushAway(page);
+      check(`${n}: Escape, a tap beside it and Back leave it as it is`, pushed.length === 0 && (await batchList(page)).join() === `ZZ.LBL.0001:true,ZZ.LBL.0002:false:off:${t.gone},ZZ.LBL.0003:true`, [pushed, await batchList(page)]);
+      await answer(page, d.buttons[1]);
+      await closed(page);
+      await still(page);
+      const all = records();
+      check(`${n}: the ticked ones are recorded on the same batch reference, in one more round and from one print`, all.length === 2 && all[0].batch === all[1].batch && sent(all[1]) === onFile(["ZZ.LBL.0001", "ZZ.LBL.0003"]) && mock.prints.filter((r) => r.batch_id === all[0].batch).length === 2 && (await page.evaluate(() => window.__prints)) === 1, all.map((c) => c.pieces.length));
+      check(`${n}: it says so, nothing stays chosen and nothing is open`, (await toastText(page)) === t.done && nothing(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 0 && !(await warned(page)), await toastText(page));
+      await brand(page, "");
+      const rows = (await rowsOf(page)).filter((r) => /ZZ\.LBL\.000[123]$/.test(r.serial)).map((r) => r.serial + " " + r.tag.split(" ")[0]);
+      check(`${n}: their rows read "Printed"`, rows.join() === ["ZZ.LBL.0001", "ZZ.LBL.0003"].map((x) => x + (lang === "ru" ? " Напечатана" : " Printed")).join(), rows);
+      check(`${n}: no script errors but the refusal`, errors.every((e) => /409/.test(e)), errors);
+      await ctx.close();
+      mock.reset();
+    }
+
+    // another code on file, outside the filter; what was unticked before the refusal stays unticked; the way out
+    {
+      const { ctx, page, net } = await setup(browser, wide);
+      await tick(page, ["ZZ.LBL.0001", "ZZ.LBL.0002", "ZZ.LBL.0003", "ZZ.LBL.0005"]);
+      await brand(page, "Zz Other");
+      await preview(page);
+      const p = piece("ZZ.LBL.0001");
+      p.tag_code = mock.tagCode(9000000888);
+      await print(page);
+      await answer(page, "Not all");
+      await page.waitForSelector("#ask-some");
+      await page.click("#ask-some li:nth-child(3) label");
+      await answer(page, "Record the ticked ones");
+      await page.waitForSelector("#ask-refused");
+      check("refused: a piece that has another code on file is marked, and one unticked before stays unticked and can be ticked", (await batchList(page)).join() === `ZZ.LBL.0001:false:off:${GONE},ZZ.LBL.0002:true,ZZ.LBL.0003:false,ZZ.LBL.0005:true`, await batchList(page));
+      check("refused: it is still in store, so it stays chosen, with the code that is on file now", (await page.evaluate(() => S.chosen.size)) === 4 && (await page.evaluate((id) => S.chosen.get(id).tag_code, p.piece_id)) === p.tag_code);
+      // the second try is lost on its way: the step to try again, then the same pieces again
+      net.record = ["abort"];
+      await answer(page, "Record the ticked ones");
+      await page.waitForSelector("#record-err");
+      await answer(page, "Try again");
+      await closed(page); await still(page);
+      check("refused: a second try that fails is tried again with the same pieces and the same batch", records().length === 3 && new Set(records().map((c) => c.batch)).size === 1 && sent(records()[2]) === onFile(["ZZ.LBL.0002", "ZZ.LBL.0005"]), records().map(sent));
+      await preview(page);
+      check("refused: the next preview draws the piece with the code that is on file now", (await tagsIn(page, "#print-view")).map((x) => x.code).join() === [p.tag_code, piece("ZZ.LBL.0003").tag_code].join(), (await tagsIn(page, "#print-view")).map((x) => x.code));
+      await ctx.close();
+      mock.reset();
+    }
+
+    // none of the batch is left: nothing to record, and one way out
+    for (const lang of ["en", "ru"]) {
+      const t = T[lang], { ctx, page } = await setup(browser, wide, { lang });
+      await tick(page, 1);
+      await preview(page);
+      offFile("ZZ.LBL.0001");
+      await print(page);
+      await answer(page, t.one);
+      await page.waitForSelector("#ask-refused");
+      const d = await dlg(page);
+      check(`refused: ${lang}: with no tag left to record it says so, and only the way out can be pressed`, d.title === t.none && d.buttons.join("|") === t.buttons && !d.body.includes(t.still) && !d.body.includes(t.untick)
+        && (await page.evaluate(() => { const [a, b] = document.querySelectorAll(".kit-dlg-actions .btn"); return !a.disabled && b.disabled && document.activeElement === a; })), d);
+      if (lang === "ru") check("refused: ru: nothing of it is left in English", (await latin(page, ".kit-dlg", DATA())).length === 0, await latin(page, ".kit-dlg", DATA()));
+      await answer(page, d.buttons[0]);
+      await closed(page); await still(page);
+      check(`refused: ${lang}: left, it says to check the list, and nothing is open`, (await toastText(page)) === t.left && nothing(await leftOf(page)) && !(await warned(page)) && records().length === 1, await toastText(page));
+      await ctx.close();
+      mock.reset();
+    }
+
+    // nothing found gone, the reading fails, or a wrong shape (400): the same batch can be sent again
+    for (const lang of ["en", "ru"]) for (const [name, how, pieces] of [["a 409 with nothing found gone", [409, NOT_ON_FILE]], ["a 409 whose reading fails", [409, NOT_ON_FILE], "refused"], ["a 400", [400, "A tag code is 12 digits."]]]) {
+      const t = T[lang], { ctx, page, net } = await setup(browser, wide, { lang });
+      await tick(page, 3);
+      await preview(page);
+      if (pieces) offFile("ZZ.LBL.0002");
+      await print(page);
+      net.record = [{ say: how }]; if (pieces) net.pieces = [pieces];
+      const reads = readsPosted();
+      await answer(page, t.yes);
+      await page.waitForSelector("#record-err");
+      const d = await dlg(page), sentence = lang === "en" ? how[1] : how[0] === 409 ? t.err : "Код бирки состоит из 12 цифр.";
+      check(`refused: ${lang}: ${name}: the question stays with the sentence and "Try again"`, d.title === t.failed && d.buttons.join("|") === t.again && (await failure(page)).startsWith(sentence) && !/preview|просмотр/i.test(await failure(page)), [d, await failure(page)]);
+      check(`refused: ${lang}: ${name}: the ticks stay, and ${how[0] === 409 ? "the pieces were read" : "no piece is read"}`, (await page.evaluate(() => S.chosen.size)) === 3 && readsPosted() === reads + (how[0] === 409 ? 1 : 0));
+      await answer(page, d.buttons[1]);
+      if (pieces) { await page.waitForSelector("#ask-refused"); check(`refused: ${lang}: ${name}: the next try finds the piece that is gone`, (await batchList(page))[1] === `ZZ.LBL.0002:false:off:${t.gone}`, await batchList(page)); }
+      else await closed(page);
+      check(`refused: ${lang}: ${name}: "Try again" sent the same batch and the same pieces`, records().length === 2 && records()[0].batch === records()[1].batch && JSON.stringify(records()[0].pieces) === JSON.stringify(records()[1].pieces));
+      await ctx.close();
+      mock.reset();
+    }
+  });
+
+  // Once Print was pressed only an answer ends the question: not Escape, not a tap beside it, not Back.
+  await run("only an answer", async () => {
+    const STEPS = [
+      ["the question", "Did the tags print?", async (page) => { await print(page); }],
+      ["the list of the batch", "Which tags printed?", async (page) => { await print(page); await answer(page, "Not all"); await page.waitForSelector("#ask-some"); await page.click("#ask-some li:nth-child(2) label"); }],
+      ["a record that failed", "The record is not confirmed", async (page, net) => { await print(page); net.record = ["refused"]; await answer(page, "Yes, all 3"); await page.waitForSelector("#record-err"); }],
+      ["a record on its way", "Did the tags print?", async (page, net) => { await print(page); net.record = [1500]; await answer(page, "Yes, all 3"); await page.waitForFunction(() => /Recording/.test(document.querySelector(".kit-dlg").textContent)); }],
+      ["the pieces read after a refusal", "Did the tags print?", async (page, net) => { await print(page); net.record = [{ say: [409, NOT_ON_FILE] }]; net.pieces = [1500]; await rereading(page); await still(page); }],
+    ];
+    for (const [name, title, go] of STEPS) {
+      const { ctx, page, net } = await setup(browser, wide);
+      await tick(page, 3);
+      await preview(page);
+      await go(page, net);
+      const bad = await pushAway(page);
+      check(`only an answer: ${name}: Escape, a tap beside it and Back leave it open, post nothing and keep the batch`, bad.length === 0 && (await dlg(page)).title === title && open(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 3, [bad, await dlg(page)]);
+      if (name === "the question") {
+        await answer(page, "No");
+        await page.waitForSelector(".kit-dlg", { state: "detached" });
+        check("only an answer: \"No\" ends it: nothing sent, the preview and the ticks stay, the keyboard is on Print", records().length === 0 && open(await leftOf(page)) && !(await warned(page)) && (await page.evaluate(() => S.chosen.size === 3 && document.activeElement.id === "print-go" && PV.batch === null)));
+        await page.keyboard.press("Escape"); await closed(page);
+        check("only an answer: and Escape then closes the preview", nothing(await leftOf(page)));
+      }
+      if (name === "the list of the batch") check("only an answer: the list of the batch keeps what was unticked", (await batchList(page)).join() === "ZZ.LBL.0001:true,ZZ.LBL.0002:false,ZZ.LBL.0003:true", await batchList(page));
+      if (/on its way|read after/.test(name)) {
+        const off = await page.evaluate(() => [...document.querySelectorAll(".kit-dlg-actions .btn")].every((b) => b.getAttribute("aria-disabled") === "true"));
+        await (/read after/.test(name) ? page.waitForSelector("#record-err") : closed(page));
+        check(`only an answer: ${name}: the buttons take nothing until the answer is there, and it is not lost`, off && records().length === 1);
+      }
+      await ctx.close();
+      mock.reset();
+    }
+  });
+
+  // The browser never says that its print window has closed (no afterprint): the way out of the preview asks.
+  await run("no afterprint", async () => {
+    for (const [name, out] of [["Back", (page) => page.click("#print-back")], ["Escape", (page) => page.keyboard.press("Escape")], ["Print again", (page) => page.click("#print-go")]]) {
+      const { ctx, page, errors } = await setup(browser, wide);
+      await tick(page, 3);
+      await preview(page);
+      await standIn(page, true);
+      await page.click("#print-go");
+      const batch = await page.evaluate(() => PV.batch);
+      check(`no afterprint: ${name}: once Print was pressed, leaving the page asks first`, !(await page.$(".kit-dlg")) && (await warned(page)));
+      await out(page);
+      await page.waitForSelector("#ask-printed");
+      check(`no afterprint: ${name} on the preview raises the question instead, for the same print`, open(await leftOf(page)) && (await dlg(page)).buttons.join("|") === "No|Not all|Yes, all 3" && UUID.test(batch) && (await page.evaluate(() => PV.batch + PV.ask.batch)) === batch + batch && (await page.evaluate(() => window.__prints)) === 1, await dlg(page));
+      if (name === "Back") {
+        await answer(page, "Yes, all 3"); await closed(page);
+        check("no afterprint: and \"Yes\" records that print", records().length === 1 && records()[0].batch === batch && (await toastText(page)) === "3 tags recorded.");
+      } else {
+        await answer(page, "No"); await page.waitForSelector(".kit-dlg", { state: "detached" });
+        await page.click("#print-go");
+        const next = await page.evaluate(() => PV.batch);
+        check(`no afterprint: ${name}: after "No" a new press of Print is a new batch`, UUID.test(next) && next !== batch && (await page.evaluate(() => window.__prints)) === 2, [batch, next]);
+      }
+      check(`no afterprint: ${name}: no script errors`, errors.length === 0, errors);
+      await ctx.close();
+      mock.reset();
+    }
+  });
+
+  // The record is on file and its answer was lost: tried again there is one row; left on purpose the page says so and reads.
+  await run("lost answer", async () => {
+    for (const lang of ["en", "ru"]) {
+      const ru = lang === "ru", { ctx, page, net } = await setup(browser, wide, { lang });
+      await which(page, "all");
+      await tick(page, 1);
+      await preview(page);
+      await print(page);
+      net.record = ["lost"];
+      await answer(page, ru ? "Да" : "Yes");
+      await page.waitForSelector("#record-err");
+      const d = await dlg(page), batch = records()[0].batch, mine = () => mock.prints.filter((r) => r.piece_id === idOf("ZZ.LBL.0001"));
+      check(`lost answer: ${lang}: the step says that the record is not confirmed, with its two buttons`, d.title === (ru ? "Запись не подтверждена" : "The record is not confirmed") && d.buttons.join("|") === (ru ? "Оставить без записи|Повторить" : "Leave unrecorded|Try again"), d);
+      if (ru) check("lost answer: ru: nothing of it is left in English", (await latin(page, ".kit-dlg", DATA())).length === 0, await latin(page, ".kit-dlg", DATA()));
+      const pushed = await pushAway(page);
+      check(`lost answer: ${lang}: Escape, a tap beside it and Back do not throw it away`, pushed.length === 0, pushed);
+      const asked = [callsOf("start").length, screens().length];
+      if (!ru) {
+        await answer(page, "Try again"); await closed(page);
+        check("lost answer: tried again there is one row on file", mine().length === 1 && records().length === 2 && records()[1].batch === batch && (await toastText(page)) === "1 tag recorded.", mine());
+        await ctx.close(); mock.reset();
+        continue;
+      }
+      await answer(page, "Оставить без записи"); await closed(page); await still(page);
+      check("lost answer: left on purpose, the page says that the tags may not be recorded", (await toastText(page)) === "Возможно, эти бирки не записаны. Проверьте список." && (await page.evaluate((x) => { const was = LANG; LANG = "en"; const s = tr(x) === x && x in RU; LANG = was; return s; }, LEFT)), await toastText(page));
+      check("lost answer: nothing is open, leaving asks nothing, the tick stays", nothing(await leftOf(page)) && !(await warned(page)) && (await chosen(page)).join() === "ZZ.LBL.0001");
+      check("lost answer: the counts and the list are read again, and the row shows what is on file", callsOf("start").length === asked[0] + 1 && screens().length === asked[1] + 1 && /^Напечатана /.test((await rowsOf(page))[0].tag), (await rowsOf(page))[0]);
+      await preview(page); await print(page);
+      await answer(page, "Да"); await closed(page);
+      check("lost answer: printed once more it is a true reprint, a batch of its own", mine().length === 2 && mine().map((r) => r.reprint).join() === "false,true" && new Set(mine().map((r) => r.batch_id)).size === 2, mine());
+      await ctx.close(); mock.reset();
+    }
   });
 
   // A lock leaves nothing of a tag: not on screen, not for the paper, not in memory, and no open question.
@@ -798,6 +1094,9 @@ module.exports = async (run, browser) => {
       ["the list of the batch", async (page) => { await print(page); await answer(page, "Not all"); await page.waitForSelector("#ask-some"); }],
       ["a record on its way", async (page, net) => { await print(page); net.record = [600]; await answer(page, "Yes, all 3"); await page.waitForFunction(() => /Recording/.test(document.querySelector(".kit-dlg").textContent)); }],
       ["a record that failed", async (page, net) => { await print(page); net.record = ["refused"]; await answer(page, "Yes, all 3"); await page.waitForSelector("#record-err"); }],
+      ["a record refused", async (page) => { offFile("ZZ.LBL.0002"); await print(page); await answer(page, "Yes, all 3"); await page.waitForSelector("#ask-refused"); }],
+      ["the pieces read after a refusal", async (page, net) => { offFile("ZZ.LBL.0002"); await print(page); net.pieces = [600]; await rereading(page); }],
+      ["a print window that never said it closed", async (page) => { await standIn(page, true); await page.click("#print-go"); }],
     ];
     for (const [name, go] of STEPS) {
       mock.reset();
@@ -808,9 +1107,9 @@ module.exports = async (run, browser) => {
       await page.evaluate(() => lockDown());
       await handedOver(page);
       check(`locking: a lock with ${name} open leaves nothing of it`, nothing(await leftOf(page)) && (await page.evaluate(() => document.querySelector("#app").children.length === 0 && S.chosen.size === 0 && !/ZZ\.LBL/.test(document.body.textContent))), await leftOf(page));
-      await page.waitForTimeout(name === "a record on its way" ? 800 : 50);
+      await page.waitForTimeout(/on its way|read after/.test(name) ? 800 : 50);
       check(`locking: ${name}: nothing comes back afterwards, and leaving asks nothing`, nothing(await leftOf(page)) && !(await warned(page)) && (await page.evaluate(() => document.querySelector("#toast").textContent)) === "" && (await page.evaluate(() => S.chosen.size === 0 && S.list === null)), await leftOf(page));
-      check(`locking: ${name}: no script errors`, errors.every((e) => /500|401/.test(e)), errors);
+      check(`locking: ${name}: no script errors`, errors.every((e) => /500|401|409/.test(e)), errors);
       await ctx.close();
     }
     // The kit clears what lies over a page that leaves for the sign-in (kitMenuClose), a tool's own dialog excepted: the
@@ -864,7 +1163,8 @@ module.exports = async (run, browser) => {
     mock.reset();
   });
 
-  // Both languages at 360, 768 and 1280 px: the preview in both layouts, the question, the list of the batch, a failure.
+  // Both languages at 360, 768 and 1280 px: the preview in both layouts, the question, the list of the batch, a failure and the way
+  // out of it, a refusal in its three forms.
   await run("preview sizes", async () => {
     const VIEWS = [
       ["58 with a note", "tag_58x31", "#print-view", async () => {}],
@@ -874,13 +1174,19 @@ module.exports = async (run, browser) => {
       ["the question", "tag_58x31", ".kit-dlg", async (page) => { await print(page); }],
       ["not all", "tag_58x31", ".kit-dlg", async (page) => { await print(page); await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn:nth-child(2)"); await page.waitForSelector("#ask-some"); }],
       ["a failure", "tag_58x31", ".kit-dlg", async (page, net) => { await print(page); net.record = ["refused"]; await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#record-err"); }],
-      ["a refusal", "tag_58x31", ".kit-dlg", async (page, net) => { await print(page); net.record = [{ say: [409, NOT_ON_FILE] }]; await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#record-err"); }],
+      ["a refusal", "tag_58x31", ".kit-dlg", async (page) => { await print(page); offFile("ZZ.LBL.0002"); piece("ZZ.LBL.0009").tag_code = mock.tagCode(9000000888); await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#ask-refused"); }],
+      ["a refusal with none left", "tag_58x31", ".kit-dlg", async (page) => { await print(page); offFile("ZZ.LBL.0001"); await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#ask-refused"); }, 1],
+      ["a refusal with nothing gone", "tag_58x31", ".kit-dlg", async (page, net) => { await print(page); net.record = [{ say: [409, NOT_ON_FILE] }]; await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#record-err"); }],
+      ["left after a failure", "tag_58x31", "#toast", async (page, net) => { await print(page); net.record = ["refused"]; await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#record-err");
+        await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn:first-child"); await closed(page); await still(page); await page.waitForTimeout(250); }],
+      ["left the store", "tag_58x31", "#print-view", async () => {}, 0, () => { piece("ZZ.LBL.0002").state = "sold"; }],
     ];
-    for (const lang of ["en", "ru"]) for (const w of [360, 768, 1280]) for (const [name, lay, root, go, few] of VIEWS) {
+    for (const lang of ["en", "ru"]) for (const w of [360, 768, 1280]) for (const [name, lay, root, go, few, meanwhile] of VIEWS) {
       mock.reset();
       const { ctx, page, errors, net } = await setup(browser, { width: w, height: w === 1280 ? 800 : w === 768 ? 1024 : 740 }, { lang, keep: true });
       await layout(page, lay);
       await tick(page, few || 9);                                      // nine: the long name, the long price, no price, a material without a word
+      if (meanwhile) meanwhile();
       await preview(page);
       await go(page, net);
       const bad = await sizes(page, root);
@@ -897,7 +1203,7 @@ module.exports = async (run, browser) => {
       }
       await shot(page, `p-${lang}-${w}-${name.replace(/\W+/g, "-")}`);
       if (lang === "ru") { const en = await latin(page, root, DATA()); check(`sizes: ru ${w} px, ${name}: nothing is left in English`, en.length === 0, en); }
-      check(`sizes: ${lang} ${w} px, ${name}: no script errors`, name === "a failure" ? errors.every((e) => /500/.test(e)) : name === "a refusal" ? errors.every((e) => /409/.test(e)) : errors.length === 0, errors);
+      check(`sizes: ${lang} ${w} px, ${name}: no script errors`, /after a failure|^a failure/.test(name) ? errors.every((e) => /500/.test(e)) : /^a refusal/.test(name) ? errors.every((e) => /409/.test(e)) : errors.length === 0, errors);
       await ctx.close();
     }
     mock.reset();

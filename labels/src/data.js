@@ -15,7 +15,7 @@ const S = {
   filter: noFilter(),                // which: no_tag, price_changed or all; brand; arrival: its key (brand|date); q: the search as it is typed
   list: null, listErr: null,         // { total, pieces }: what the filter leaves, 500 pieces at most; why it did not come
   loading: false,                    // a list is on its way
-  chosen: new Map(),                 // piece_id → the piece as the newest list gave it: what is ticked, whatever the filter shows now
+  chosen: new Map(),                 // piece_id → the piece as it was last read: what is ticked, whatever the filter shows now
   layout: layoutKept(),              // the id of one of LAYOUTS
 };
 let startSeq = 0, listSeq = 0;       // the newest request of each kind: an answer to an older one is dropped
@@ -131,11 +131,25 @@ async function loadList() {
   drawList();
 }
 
+// The pieces of these ids (500 at most) as they stand now, whatever the filter shows: a Map from the id. One that is not in
+// it is not in store any more. It changes nothing on the screen; it throws when they could not be read.
+async function readPieces(ids) {
+  const d = await api("list", { filter: { pieces: ids } });
+  return new Map(d.pieces.map((p) => [p.piece_id, p]));
+}
+
 /* ------------------------------------------------------------- what is chosen */
 // The order of the list (lbl_list): brand, the newest arrival first and no date last, article, serial, code.
 const asc = (a, b) => (a === b ? 0 : blank(a) ? 1 : blank(b) ? -1 : a < b ? -1 : 1);
 const newest = (a, b) => (a === b ? 0 : blank(a) ? 1 : blank(b) ? -1 : a < b ? 1 : -1);
 const inOrder = (a, b) => asc(a.brand, b.brand) || newest(a.arrived, b.arrived) || asc(a.article, b.article) || asc(a.serial, b.serial) || asc(a.tag_code, b.tag_code);
+// What was read of these pieces (readPieces) is what is chosen of them from now on; one no longer in store loses its tick.
+function chosenNow(ids, now) {
+  for (const id of ids) {
+    if (!S.chosen.has(id)) continue;
+    if (now.has(id)) S.chosen.set(id, now.get(id)); else S.chosen.delete(id);
+  }
+}
 // The chosen pieces in that order, whatever was ticked first.
 function chosenList() { return [...S.chosen.values()].sort(inOrder); }
 function setLayout(id) {

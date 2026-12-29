@@ -57,3 +57,6 @@
 .ask-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .ask-name { font: 700 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
 .ask-who .small:empty { display: none; }
+/* a tag that cannot be recorded any more: its line says why and takes no tick */
+.ask-gone { color: var(--alert); font: 700 13px/1.45 var(--sans); }
+.ask-line:has(input:disabled) { cursor: not-allowed; }

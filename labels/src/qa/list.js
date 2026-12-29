@@ -548,7 +548,7 @@ module.exports = async (run, browser) => {
     check("stand-in: pieces gives those of the named pieces that are in store, in the list's order, and the other keys are not looked at", st === 200 && d.total === 3 && d.pieces.map((x) => x.serial).join() === "ZZ.LBL.0001,ZZ.LBL.0020,ZZ.LBL.O-1", [st, d]);
     check("stand-in: pieces that names only a sold piece gives none", JSON.stringify(named([sold.piece_id])) === JSON.stringify([200, { total: 0, pieces: [] }]), named([sold.piece_id]));
     check("stand-in: pieces that is no array, is empty or longer than 500, or holds what is no reference: 400 in the service's own words",
-      [null, p1.piece_id, [], Array(501).fill(p1.piece_id)].every((v) => JSON.stringify(named(v)) === JSON.stringify([400, { error: "A batch takes 1 to 500 tags." }]))
+      [null, p1.piece_id, [], Array(501).fill(p1.piece_id)].every((v) => JSON.stringify(named(v)) === JSON.stringify([400, { error: "A read takes 1 to 500 pieces." }]))
       && [7, null, "zz", [p1.piece_id]].every((v) => JSON.stringify(named([p1.piece_id, v])) === JSON.stringify([400, { error: "That is not a valid piece reference." }])) && named(Array(500).fill(p1.piece_id))[0] === 200);
     check("stand-in: an unknown session is 401 and a person without the right 403, from every action", ["start", "list", "record"].every((a) => mock.handle(Object.assign({ token: "tok-00000000000000000000000000" }, first, { action: a, filter: {} }))[0] === 401
       && mock.handle(Object.assign({}, first, { action: a, filter: {}, token: mock.signIn("none").token }))[0] === 403) && mock.prints.length === before);

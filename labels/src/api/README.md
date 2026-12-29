@@ -74,7 +74,7 @@ chosen. Each key may be left out. A key that is sent must meet its rule, and
 | `brand` | text, at most 120 characters | a brand as `start` gives it; `""` or left out: every brand |
 | `arrival` | text, at most 120 characters | an arrival's `key` as `start` gives it; `""` or left out: every arrival |
 | `q` | text, at most 80 characters | passed on as typed: the database trims it, and reads twelve digits, however spaced, as a tag code |
-| `pieces` | an array of 1 to 500 UUIDs, as text | the pieces with these ids that are in store now, whatever their tag; `which`, `brand`, `arrival` and `q` are then not looked at (they must still meet their rules). A piece that is not in store or not on file is left out, without an error. Left out: the list goes by the other keys |
+| `pieces` | an array of 1 to 500 UUIDs, as text (anything else in its place: "A read takes 1 to 500 pieces.") | the pieces with these ids that are in store now, whatever their tag; `which`, `brand`, `arrival` and `q` are then not looked at (they must still meet their rules). A piece that is not in store or not on file is left out, without an error. Left out: the list goes by the other keys |
 
 A text is not trimmed and not cut: one that is too long is refused. NUL
 characters are dropped, because the database cannot hold them.

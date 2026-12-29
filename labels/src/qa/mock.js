@@ -170,7 +170,7 @@ function filterIn(v) {
   if (o.arrival !== undefined) f.arrival = textIn(o.arrival, 120, "arrival");
   if (o.q !== undefined) f.q = textIn(o.q, 80, "q");
   if (o.pieces !== undefined) {
-    if (!Array.isArray(o.pieces) || o.pieces.length < 1 || o.pieces.length > 500) fail(400, "A batch takes 1 to 500 tags.");
+    if (!Array.isArray(o.pieces) || o.pieces.length < 1 || o.pieces.length > 500) fail(400, "A read takes 1 to 500 pieces.");
     f.pieces = o.pieces.map((x) => uuid(x, "piece"));
   }
   return f;

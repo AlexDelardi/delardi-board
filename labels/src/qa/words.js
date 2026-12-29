@@ -121,7 +121,7 @@ module.exports = async (run, browser) => {
     check("words: each layout has its name in both languages", await page.evaluate(() => LAYOUTS.length === 2 && LAYOUTS.every((l) => /[A-Za-z]/.test(l.name.en) && /[а-яё]/i.test(l.name.ru))));
     // what the service can refuse with
     const { out, files } = refusals();
-    check("words: the service and the database functions it calls were read", files.join() === "lbl_start.sql,lbl_list.sql,lbl_record.sql,lbl_me.sql,lbl_rows.sql" && out.size >= 18 && out.has("A batch takes 1 to 500 tags.") && out.has("That is not a valid piece reference.")
+    check("words: the service and the database functions it calls were read", files.join() === "lbl_start.sql,lbl_list.sql,lbl_record.sql,lbl_me.sql,lbl_rows.sql" && out.size >= 18 && out.has("A batch takes 1 to 500 tags.") && out.has("A read takes 1 to 500 pieces.") && out.has("That is not a valid piece reference.")
       && out.has("q must be text of at most 80 characters.") && out.has("filter must be an object.") && out.has("This account does not have access to Labels.") && ![...out.values()].some((w) => /does not know/.test(w)), [files, out.size, [...out.entries()]]);
     const none = await page.evaluate((list) => list.filter((s) => (tr(s) === s && !(s === "Unknown action: {a}" && fault(400, "Unknown action: zz").say() !== "Unknown action: zz")) || !/[а-яё]/i.test(fault(400, s).say())), [...out.keys()]);
     check("words: every refusal has Russian words", none.length === 0, none.map((s) => s + " (" + out.get(s) + ")"));

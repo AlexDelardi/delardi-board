@@ -171,7 +171,7 @@ const each = async (w, extra) => { const out = []; for (const a of ACTIONS) out.
   const ids = (k) => Array.from({ length: k }, (_, i) => P1.slice(0, 24) + String(i).padStart(12, "0"));
   [st, d] = await w.post({ action: "list", token: t, filter: { pieces: ids(500) } });
   check("list: 500 pieces are allowed, and all of them are passed on", st === 200 && same(asked().args.p, { pieces: ids(500) }), [st, d]);
-  bad = await refused(w, t, [null, "", P1, 7, true, { 0: P1 }, [], ids(501)].map((pieces) => ({ action: "list", filter: { pieces } })), "A batch takes 1 to 500 tags.");
+  bad = await refused(w, t, [null, "", P1, 7, true, { 0: P1 }, [], ids(501)].map((pieces) => ({ action: "list", filter: { pieces } })), "A read takes 1 to 500 pieces.");
   check("list: pieces that is not an array, is empty or has more than 500: 400, the database is not asked", bad.ok, bad.out);
   bad = await refused(w, t, [null, "", "zz", 7, true, [P1], { piece_id: P1 }, P1 + "0", " " + P1, P1 + "\n", P1.replace(/-/g, "")].map((x) => ({ action: "list", filter: { pieces: [P2, x] } })), "That is not a valid piece reference.");
   check("list: one element of pieces that is no UUID in text: 400, the database is not asked", bad.ok, bad.out);

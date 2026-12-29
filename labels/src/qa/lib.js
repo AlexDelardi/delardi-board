@@ -28,7 +28,8 @@ function recordGates(html) {
 //   nothing done), "401", a number (ms late), { ms, then: "abort" | "lost" | "refused" } (the same, ms late),
 //   { say: [status, sentence] }, { foreign: text, status } (an answer that is not the
 //   service's, which hears nothing: the sign-in page of a public Wi-Fi); an array is used up one call after the other,
-//   anything else goes for every call. It is given back as net, so a check can change it on the way.
+//   anything else goes for every call. It is given back as net, so a check can change it on the way. The chosen pieces read
+//   by their ids go by net.pieces and not by net.list, which is the screen's own list.
 async function setup(browser, viewport, opts = {}) {
   if (opts.keep !== true) mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB", hasTouch: !!opts.touch, isMobile: !!opts.touch });
@@ -52,7 +53,7 @@ async function setup(browser, viewport, opts = {}) {
     const answer = (status, data) => r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) }).catch(() => { /* the page is gone */ });
     const late = (ms) => (ms ? new Promise((res) => setTimeout(res, ms)) : null);
     mock.posted.push(JSON.parse(JSON.stringify(body)));              // as the page posted it, whatever becomes of it
-    let how = net[body.action];
+    let how = net[body.action === "list" && body.filter && body.filter.pieces ? "pieces" : body.action];
     if (Array.isArray(how)) how = how.shift();                       // one call after the other
     const then = how && typeof how === "object" ? how.then : typeof how === "string" ? how : null, ms = typeof how === "number" ? how : (how && how.ms) || 0;
     if (then === "abort") { await late(ms); return r.abort(); }

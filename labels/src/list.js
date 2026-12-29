@@ -123,7 +123,7 @@ function renderScreen(main) {
   main.after(el("div", { id: "pick-bar", role: "group", "aria-label": tr("Chosen") },
     el("p", { id: "chosen-count", "aria-live": "polite" }),
     el("button", { type: "button", class: "btn", id: "chosen-clear", onclick: clearChosen, text: tr("Clear") }),
-    el("button", { type: "button", class: "btn primary", id: "to-print", "aria-label": tr("Preview and print"), onclick: openPreview }, el("span", { class: "full", text: tr("Preview and print") }), el("span", { class: "short", text: tr("Preview") }))));
+    el("button", { type: "button", class: "btn primary", id: "to-print", onclick: openPreview }, el("span", { class: "full" }), el("span", { class: "short" }))));       // its words: drawChosen
   drawLayout();
   drawBrands();
   drawArrivals();
@@ -209,20 +209,27 @@ function clearChosen() {
   const n = $("#pick-all:enabled") || $("#q");     // "Clear" is gone with what it cleared
   if (n) n.focus({ preventScroll: true });
 }
-// The ticks, the head's box and the line under the page, from S.chosen. No box takes a tick while a list is on its way.
+// The ticks, the head's box and the line under the page, from S.chosen. No box takes a tick while a list is on its way, or
+// while the chosen pieces are read for the preview (printing.js pvReading): the button that opens it then says so.
 function drawChosen() {
   const all = $("#pick-all"), n = S.chosen.size;
   if (!all) return;
   for (const row of document.querySelectorAll("#pieces tbody tr[data-id]")) {
     const box = row.querySelector(".c-pick input");
     box.checked = S.chosen.has(row.getAttribute("data-id"));
-    box.disabled = S.loading;
+    box.disabled = S.loading || pvReading;
   }
   const here = shown().filter((p) => S.chosen.has(p.piece_id)).length, rows = S.listErr ? 0 : shown().length;
-  all.disabled = !rows || S.loading;
+  all.disabled = !rows || S.loading || pvReading;
   all.checked = rows > 0 && here === rows;
   all.indeterminate = here > 0 && here < rows;
   $("#chosen-count").textContent = n ? tr("{n} chosen", { n }) : tr("Nothing chosen");
   $("#chosen-clear").hidden = !n;
-  $("#to-print").disabled = !n;
+  const go = $("#to-print"), name = tr("Preview and print"), wait = tr("Loading…");
+  go.disabled = !n;
+  // busy, it keeps the keyboard: aria-disabled, not disabled
+  for (const a of ["aria-busy", "aria-disabled"]) if (pvReading) go.setAttribute(a, "true"); else go.removeAttribute(a);
+  go.setAttribute("aria-label", pvReading ? name + ". " + wait : name);
+  go.querySelector(".full").textContent = pvReading ? wait : name;
+  go.querySelector(".short").textContent = pvReading ? wait : tr("Preview");
 }

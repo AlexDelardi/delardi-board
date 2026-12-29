@@ -189,7 +189,7 @@ function filterIn(v: unknown): Record<string, string | string[]> {
   if (o.arrival !== undefined) out.arrival = textIn(o.arrival, 120, "arrival");
   if (o.q !== undefined) out.q = textIn(o.q, 80, "q");
   if (o.pieces !== undefined) {
-    if (!Array.isArray(o.pieces) || o.pieces.length < 1 || o.pieces.length > 500) throw new HttpErr(400, "A batch takes 1 to 500 tags.");
+    if (!Array.isArray(o.pieces) || o.pieces.length < 1 || o.pieces.length > 500) throw new HttpErr(400, "A read takes 1 to 500 pieces.");
     out.pieces = o.pieces.map((x) => uuid(x, "piece"));
   }
   return out;
