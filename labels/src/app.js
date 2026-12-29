@@ -4,7 +4,8 @@
    printer, in the layout chosen on this device.
    The page talks to labels-api only; who may print tags is decided there and in the database, and what it refuses is
    shown as it is said.
-   Nothing is kept once the page is locked: the pieces are dropped, and the home page's sign-in takes over.
+   No piece is kept once the page is locked: the pieces are dropped, and the home page's sign-in takes over. The one thing
+   that outlives a lock is a number: how many tags a print had whose question the lock cut off (printing.js).
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/labels-api";
 const SESSION_KEY = "labels_session";     // sessionStorage: gone when the tab closes

@@ -20,8 +20,9 @@ const S = {
 };
 let startSeq = 0, listSeq = 0;       // the newest request of each kind: an answer to an older one is dropped
 let qTimer = null;                   // the search waits 300 ms after the last key (list.js searchSoon)
-// A lock leaves nothing: not the pieces, not what was chosen or typed, not a tag on screen or for the paper, no open
-// question, and an answer still on its way is not taken.
+// A lock leaves nothing of the pieces: not the pieces, not what was chosen or typed, not a tag on screen or for the paper,
+// no open question, and an answer still on its way is not taken. (lockDown() first keeps the number of tags of a print
+// whose question was still open, and only that number: printing.js keepUnconfirmed.)
 function forget() {
   dropPreview();                                   // printing.js: the preview, what waits for the paper, the question after a print
   startSeq++; listSeq++;
