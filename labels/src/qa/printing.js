@@ -1,6 +1,6 @@
 // The Labels checks: the preview of the tags, what of it goes on paper, the question after the print window, and the record
 // of what was printed. (node qa/test.js printing)
-const { mock, check, setup, still, callsOf, postedOf, rowsOf, words, toastText, gates, handedOver, noHScroll, shot } = require("./lib");
+const { mock, check, setup, login, loaded, HOME, signInAgain, still, callsOf, postedOf, rowsOf, words, toastText, gates, handedOver, noHScroll, shot } = require("./lib");
 const { pdfSheets } = require("../../../qa/lib/pdf.cjs");
 const STATES = require("./states");
 
@@ -112,7 +112,7 @@ async function pushAway(page) {
 async function paper(page) {
   const asked = await page.evaluate(() => !!(PV && PV.ask));
   const sheets = pdfSheets(await page.pdf({ preferCSSPageSize: true }));
-  if (!asked && (await page.evaluate(() => !!(PV && PV.ask)))) { await answer(page, "No", true); await page.waitForFunction(() => !PV.ask && !document.querySelector(".kit-dlg")); }
+  if (!asked && (await page.evaluate(() => !!(PV && PV.ask)))) { await answer(page, "No"); await page.waitForFunction(() => !PV.ask && !document.querySelector(".kit-dlg")); }
   return sheets;
 }
 // What the failed step of the question says: its sentences, one after the other.
@@ -122,8 +122,8 @@ const sheetOf = (s, id) => Math.abs(s.w - SIZE[id][0] * PT) <= 1 && Math.abs(s.h
 const a4 = (s) => Math.abs(s.w - 210 * PT) <= 1 && Math.abs(s.h - 297 * PT) <= 1;
 const sizesOf = (sheets) => sheets.map((s) => Math.round(s.w * 100) / 100 + " x " + Math.round(s.h * 100) / 100);
 // Where the QR lies on a sheet of the PDF itself, in mm from the sheet's top left corner (left, top, right, bottom): the box
-// around everything that is filled in black there, text apart. The QR is all a tag fills, so anything else filled on the
-// sheet moves the box. Its place (tagdraw.js): on today's tag 352 and 82 printer dots from the corner, on the dumbbell 16
+// around everything that is filled in pure black there, text apart. The QR is all a tag fills in black, so a black shape
+// anywhere outside it moves the box. What is filled in another colour, or in black inside the box, is not looked at. Its place (tagdraw.js): on today's tag 352 and 82 printer dots from the corner, on the dumbbell 16
 // and 20, and 21 squares of 4 or 3 dots each way; a dot is 0.125 mm. On the dots means on them: a hundredth of a millimetre
 // is let pass, far less than a dot, so that a print step that scales the tag by a hundredth is seen on the small QR too.
 const QR_AT = { tag_58x31: [44, 10.25, 54.5, 20.75], dumbbell_56x13: [2, 2.5, 9.875, 10.375] };
@@ -544,7 +544,7 @@ module.exports = async (run, browser) => {
     check("paper: each sheet holds its tag, in the list's order", sheets.length === 3 && sheets.every((s, i) => flat(s.text).includes(drawn[i].serial) && flat(s.text).includes(drawn[i].code) && !sheets.some((o, j) => j !== i && flat(o.text).includes(drawn[i].code))), sheets.map((s) => flat(s.text).slice(0, 80)));
     check("paper: and nothing else: its text is the tag's own words, sign for sign", sheets.length === 3 && sheets.every((s, i) => flat(s.text) === flat(drawn[i].words)), sheets.map((s, i) => [flat(s.text), flat(drawn[i].words)]));
     check("paper: no word of the bar, the list, the preview or a button", !sheets.some((s) => OF_THE_PAGE.test(s.text)) && OF_THE_PAGE.test(listed) && OF_THE_PAGE.test(await page.evaluate(() => document.querySelector("#print-view").innerText)), sheets.map((s) => (OF_THE_PAGE.exec(s.text) || [""])[0]));
-    check("paper: in the PDF itself the QR lies 44 to 54.5 mm across and 10.25 to 20.75 mm down on every sheet, on the printer's dots, and nothing else is filled there", sheets.length === 3 && qrInPlace(sheets, "tag_58x31"), sheets.map(qrOn));
+    check("paper: in the PDF itself the box around all that is filled in pure black, the QR, lies 44 to 54.5 mm across and 10.25 to 20.75 mm down on every sheet, its edges on the printer's dots", sheets.length === 3 && qrInPlace(sheets, "tag_58x31"), sheets.map(qrOn));
     // the same, as the page is laid out for paper
     await page.emulateMedia({ media: "print" });
     const laid = await page.evaluate(() => ({ other: [...document.body.querySelectorAll("*")].filter((n) => n.getClientRects().length && !n.closest("#print-sheet")).map((n) => n.localName + (n.id ? "#" + n.id : "")).slice(0, 6),
@@ -570,7 +570,7 @@ module.exports = async (run, browser) => {
     const bells = await tagsIn(page, "#print-sheet");
     check("paper: four dumbbell tags give four sheets of 56 x 13 mm (158.74 x 36.85 pt, within a point)", sheets.length === 4 && sheets.every((s) => sheetOf(s, "dumbbell_56x13")), sizesOf(sheets));
     check("paper: each with its own tag and nothing else", sheets.length === 4 && sheets.every((s, i) => flat(s.text) === flat(bells[i].words)) && !sheets.some((s) => OF_THE_PAGE.test(s.text)), sheets.map((s, i) => [flat(s.text), flat(bells[i].words)]));
-    check("paper: in the PDF itself the dumbbell's QR lies 2 to 9.875 mm across and 2.5 to 10.375 mm down on every sheet, on the printer's dots, and nothing else is filled there", sheets.length === 4 && qrInPlace(sheets, "dumbbell_56x13"), sheets.map(qrOn));
+    check("paper: in the PDF itself the box around all that is filled in pure black, the dumbbell's QR, lies 2 to 9.875 mm across and 2.5 to 10.375 mm down on every sheet, its edges on the printer's dots", sheets.length === 4 && qrInPlace(sheets, "dumbbell_56x13"), sheets.map(qrOn));
     await page.emulateMedia({ media: "print" });
     const bell = await page.evaluate(() => [...document.querySelectorAll("#print-sheet .lbl-tag")].map((t) => { const r = t.getBoundingClientRect(); return [r.width, r.height]; }));
     check("paper: a dumbbell tag has its true size, and its outline is not on paper", bell.length === 4 && bell.every(([w, h]) => Math.abs(w - 56 * MM) < 0.1 && Math.abs(h - 13 * MM) < 0.1)
@@ -669,7 +669,7 @@ module.exports = async (run, browser) => {
     check("asking: and is available again with one ticked", (await page.evaluate(() => document.querySelector(".kit-dlg-actions .btn.primary").disabled)) === false);
     await answer(page, "Back", true);
     await page.waitForSelector("#ask-printed");
-    await answer(page, "No", true);
+    await answer(page, "No");
     await page.waitForSelector(".kit-dlg", { state: "detached" });
     check("asking: \"Back\" and \"No\" from there record nothing and leave the preview open", records().length === 2 && open(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 2);
 
@@ -1090,6 +1090,176 @@ module.exports = async (run, browser) => {
     mock.reset();
   });
 
+  // On a phone the question is a sheet from the bottom, and "Back" of the list of the batch lies where "No" of the question
+  // comes: the second tap of a double tap is no answer.
+  await run("double tap", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
+    await tick(page, 3);
+    await preview(page);
+    await print(page);
+    await answer(page, "Not all");
+    await page.waitForSelector("#ask-some");
+    await page.waitForTimeout(400);
+    const at = (sel) => page.$eval(sel, (n) => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    const back = await at(".kit-dlg-actions .btn:first-child");
+    await page.touchscreen.tap(back.x, back.y); await page.touchscreen.tap(back.x, back.y);
+    await page.waitForTimeout(100);
+    const d = await dlg(page);
+    check("double tap: 390 px: a double tap on \"Back\" opens the question again and does not answer \"No\"", !!d && d.title === "Did the tags print?" && (await page.evaluate(() => !!(PV && PV.ask && PV.batch))) && (await warned(page)), d);
+    if (d) {
+      const under = await page.evaluate(({ x, y }) => { const n = document.elementFromPoint(x, y); return n && n.textContent; }, back);
+      check("double tap: 390 px: (\"No\" does lie where \"Back\" was)", under === "No", under);
+      await answer(page, "No");
+      check("double tap: 390 px: a tap on \"No\" later answers it: nothing recorded, the preview stays", !(await page.$(".kit-dlg")) && open(await leftOf(page)) && (await page.evaluate(() => PV.batch === null && PV.ask === null)) && records().length === 0 && !(await warned(page)));
+    }
+    check("double tap: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // A print whose question was open when the page locked: the tab keeps how many tags it had and nothing else of it, and the
+  // next start says, once, that it is not on record.
+  await run("unconfirmed", async () => {
+    const KEY = "labels_unconfirmed";
+    const EN = (n) => (n === 1 ? "A print of 1 tag was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"No tag yet\"."
+      : `A print of ${n} tags was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read "No tag yet".`);
+    const RU = (said) => (/^1 /.test(said) ? `Печать (${said}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирка напечаталась, у этого изделия по-прежнему указано «Без бирки».`
+      : `Печать (${said}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирки напечатались, у этих изделий по-прежнему указано «Без бирки».`);
+    const SAID = { en: { 1: EN(1), 3: EN(3) }, ru: { 1: RU("1 бирка"), 3: RU("3 бирки") } };
+    const YES = { en: { 1: "Yes", 3: "Yes, all 3" }, ru: { 1: "Да", 3: "Да, все 3" } };
+    // what the tab's storage holds, without the checks' own mark
+    const tab = (page) => page.evaluate(() => Object.fromEntries(Object.entries(sessionStorage).filter(([k]) => k !== "__seeded")));
+    const only = (n) => JSON.stringify({ [KEY]: String(n) });
+    const standing = (page) => words(page, "#print-lost");
+    const noWord = async (page) => !(await page.$("#print-lost, .kit-dlg")) && (await page.evaluate((k) => sessionStorage.getItem(k), KEY)) === null;
+    // the start after the sign-in says it, once: it stays until it is closed, and a reload does not bring it back
+    async function saysIt(name, page, lang, n) {
+      await loaded(page);
+      await page.waitForSelector("#print-lost", { timeout: 2000 }).catch(() => {});
+      check(`${name}: after the sign-in the page says that the print is not on record`, (await standing(page)) === SAID[lang][n], await standing(page));
+      check(`${name}: and the tab no longer holds the number`, (await page.evaluate((k) => sessionStorage.getItem(k), KEY)) === null);
+      await page.waitForTimeout(3300);                                 // longer than a passing word
+      check(`${name}: it stands until it is closed`, (await standing(page)) === SAID[lang][n] && (await page.$$(".kit-dlg")).length === 1);
+      await page.click(".kit-dlg-actions .btn").catch(() => {});
+      check(`${name}: closed, the page is free to be used`, (await noWord(page)) && (await page.evaluate(() => !document.querySelector("#app").inert)));
+      await page.reload(); await loaded(page);
+      check(`${name}: a reload does not bring it back`, await noWord(page));
+    }
+    for (const lang of ["en", "ru"]) for (const n of [3, 1]) {
+      // the service refuses the record: the session ended, or the right was taken away
+      for (const [why, lose, back] of [["a 401 at the record", () => mock.expire(), () => mock.reset()], ["a 403 at the record", () => mock.revoke("demo"), () => mock.restore("demo")]]) {
+        const name = `unconfirmed: ${lang}, ${n}: ${why}`;
+        mock.reset();
+        const { ctx, page, errors } = await setup(browser, wide, { keep: true, lang });
+        await tick(page, n); await preview(page); await print(page);
+        check(`${name}: before the lock the tab holds nothing of the print`, !(KEY in (await tab(page))), await tab(page));
+        lose();
+        await answer(page, YES[lang][n]);
+        await handedOver(page);
+        check(`${name}: the tab holds the number of tags and nothing else`, JSON.stringify(await tab(page)) === only(n) && records().length === 1, await tab(page));
+        back();
+        await login(page);
+        await saysIt(name, page, lang, n);
+        check(`${name}: no script errors`, errors.every((e) => /401|403/.test(e)), errors);
+        await ctx.close();
+      }
+      // the kit ends the session by itself: the last touch on the device is 31 minutes old
+      const name = `unconfirmed: ${lang}, ${n}: the kit's own end`;
+      mock.reset();
+      const { ctx, page, errors } = await setup(browser, wide, { keep: true, lang, hub: true });
+      await tick(page, n); await preview(page); await print(page);
+      const before = await tab(page);
+      await Promise.all([page.waitForURL(HOME + "?**"), page.evaluate(() => { localStorage.setItem("delardi_last_active", String(Date.now() - 31 * 60000)); kitHubIdleCheck(); })]);
+      check(`${name}: the page is at the sign-in, for idleness`, page.url() === HOME + "?next=labels&why=idle" && records().length === 0, page.url());
+      // the session and the time of the last touch were there before; nothing else is new, and the new one is a number
+      const held = await tab(page), news = Object.keys(held).filter((k) => held[k] !== before[k] && !(k === "labels_last_active" && /^\d{13}$/.test(held[k])));
+      check(`${name}: the tab holds the number of tags and nothing else of the print`, news.join() === KEY && held[KEY] === String(n), [before, held]);
+      await signInAgain(page);
+      await saysIt(name, page, lang, n);
+      check(`${name}: no script errors`, errors.length === 0, errors);
+      await ctx.close();
+    }
+
+    // Lock in another tab, with a print window that never said it closed
+    mock.reset();
+    let x = await setup(browser, wide, { keep: true, hub: true });
+    await tick(x.page, 3); await preview(x.page); await standIn(x.page, true); await x.page.click("#print-go");
+    const other = await x.ctx.newPage();
+    await other.route("**/*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Home</title>" }));
+    await other.goto(HOME);
+    await Promise.all([x.page.waitForURL(HOME + "?**"), other.evaluate(() => localStorage.removeItem("delardi_session"))]);
+    check("unconfirmed: Lock in another tab, before the print window said it closed: the number is kept", (await tab(x.page))[KEY] === "3", await tab(x.page));
+    await x.ctx.close();
+
+    // the page's own lock in each step of the question
+    for (const [step, go] of [["the list of the batch", async (page) => { await answer(page, "Not all"); await page.waitForSelector("#ask-some"); }],
+      ["a record that failed", async (page, net) => { net.record = ["refused"]; await answer(page, "Yes, all 3"); await page.waitForSelector("#record-err"); }],
+      ["a record on its way", async (page, net) => { net.record = [600]; await answer(page, "Yes, all 3"); }]]) {
+      mock.reset();
+      x = await setup(browser, wide, { keep: true });
+      await tick(x.page, 3); await preview(x.page); await print(x.page); await go(x.page, x.net);
+      await x.page.evaluate(() => lockDown()); await handedOver(x.page);
+      check(`unconfirmed: a lock over ${step} keeps the number and nothing else`, JSON.stringify(await tab(x.page)) === only(3), await tab(x.page));
+      await x.ctx.close();
+    }
+
+    // nothing pending: nothing kept, nothing said
+    const quiet = [["no preview", async () => {}], ["a preview that was not printed", async (page) => { await tick(page, 3); await preview(page); }],
+      ["a question answered \"Yes\"", async (page) => { await tick(page, 3); await preview(page); await print(page); await answer(page, "Yes, all 3"); await closed(page); await still(page); }],
+      ["a question answered \"Not all\"", async (page) => { await tick(page, 3); await preview(page); await print(page); await answer(page, "Not all"); await page.waitForSelector("#ask-some"); await page.click("#ask-some li:nth-child(1) label"); await answer(page, "Record the ticked ones"); await closed(page); await still(page); }],
+      ["a question answered \"No\"", async (page) => { await tick(page, 3); await preview(page); await print(page); await answer(page, "No"); await page.waitForSelector(".kit-dlg", { state: "detached" }); }],
+      ["a print left unrecorded", async (page, net) => { await tick(page, 3); await preview(page); await print(page); net.record = ["refused"]; await answer(page, "Yes, all 3"); await page.waitForSelector("#record-err"); await answer(page, "Leave unrecorded"); await closed(page); await still(page); }]];
+    for (const [name, go] of quiet) {
+      mock.reset();
+      x = await setup(browser, wide, { keep: true });
+      await go(x.page, x.net);
+      await x.page.evaluate(() => lockDown()); await handedOver(x.page);
+      const held = await tab(x.page);
+      await login(x.page); await loaded(x.page);
+      check(`unconfirmed: a lock after ${name} keeps nothing in the tab, and the next start says nothing`, JSON.stringify(held) === "{}" && (await noWord(x.page)), held);
+      await x.ctx.close();
+      mock.reset();
+      x = await setup(browser, wide, { keep: true, hub: true });
+      await go(x.page, x.net);
+      await Promise.all([x.page.waitForURL(HOME + "?**"), x.page.evaluate(() => kitHubEnd("labels", "", "idle"))]);
+      const kit = await tab(x.page);
+      await signInAgain(x.page); await loaded(x.page);
+      check(`unconfirmed: the kit's own end after ${name} keeps nothing of it, and the next start says nothing`, !(KEY in kit) && (await noWord(x.page)), kit);
+      await x.ctx.close();
+    }
+
+    // a start that fails first: the sentence waits for the one that comes
+    mock.reset();
+    x = await setup(browser, wide, { keep: true });
+    await tick(x.page, 3); await preview(x.page); await print(x.page);
+    await x.page.evaluate(() => lockDown()); await handedOver(x.page);
+    mock.failNext = "start";
+    await login(x.page); await x.page.waitForSelector("#start-err");
+    check("unconfirmed: a start that failed says its own error only, and the number stays", !(await x.page.$("#print-lost")) && (await x.page.evaluate((k) => sessionStorage.getItem(k), KEY)) === "3");
+    await x.page.click("#start-err .btn"); await loaded(x.page);
+    check("unconfirmed: and the start that comes says it", (await standing(x.page)) === EN(3), await standing(x.page));
+    await x.ctx.close();
+
+    // the numbers in both languages, with the three Russian forms
+    for (const [lang, want] of [["en", { 1: EN(1), 2: EN(2), 21: EN(21), 500: EN(500) }], ["ru", { 1: RU("1 бирка"), 2: RU("2 бирки"), 5: RU("5 бирок"), 11: RU("11 бирок"), 21: RU("21 бирка"), 22: RU("22 бирки"), 500: RU("500 бирок") }]]) {
+      mock.reset();
+      x = await setup(browser, wide, { keep: true, lang });
+      const got = {};
+      for (const n of Object.keys(want)) { await x.page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, n]); await x.page.reload(); await loaded(x.page); got[n] = await standing(x.page); }
+      check(`unconfirmed: ${lang}: the sentence with ${Object.keys(want).join(", ")} tags`, JSON.stringify(got) === JSON.stringify(want), got);
+      await x.ctx.close();
+    }
+
+    // a tab that lets nothing be stored: nothing is kept, and the lock is a lock all the same
+    mock.reset();
+    x = await setup(browser, wide, { keep: true });
+    await tick(x.page, 3); await preview(x.page); await print(x.page);
+    await x.page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error("denied"); }; lockDown(); });
+    await handedOver(x.page);
+    check("unconfirmed: storage blocked: nothing is kept and nothing breaks", !(KEY in (await tab(x.page))) && nothing(await leftOf(x.page)) && x.errors.length === 0, x.errors);
+    await x.ctx.close();
+    mock.reset();
+  });
+
   // A piece ticked here and recorded by somebody else meanwhile: the page sends it all the same, and the record calls it a reprint.
   await run("reprint", async () => {
     const { ctx, page, errors } = await setup(browser, wide);
@@ -1131,6 +1301,7 @@ module.exports = async (run, browser) => {
       ["a refusal with nothing gone", "tag_58x31", ".kit-dlg", async (page, net) => { await print(page); net.record = [{ say: [409, NOT_ON_FILE] }]; await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#record-err"); }],
       ["left after a failure", "tag_58x31", "#toast", async (page, net) => { await print(page); net.record = ["refused"]; await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#record-err");
         await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn:first-child"); await closed(page); await still(page); await page.waitForTimeout(250); }],
+      ["not confirmed before a lock", "tag_58x31", ".kit-dlg", async (page) => { await print(page); await page.evaluate(() => lockDown()); await login(page); await loaded(page); await page.waitForSelector("#print-lost"); await page.waitForTimeout(250); }],
       ["left the store", "tag_58x31", "#print-view", async () => {}, 0, () => { piece("ZZ.LBL.0002").state = "sold"; }],
     ];
     for (const lang of ["en", "ru"]) for (const w of [360, 768, 1280]) for (const [name, lay, root, go, few, meanwhile] of VIEWS) {

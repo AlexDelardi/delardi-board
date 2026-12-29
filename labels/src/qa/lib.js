@@ -7,6 +7,7 @@ const mock = require("./mock");
 const HTML_FILE = path.join(__dirname, "..", "..", "index.html");
 const PAGE_URL = "https://alexdelardi.github.io/delardi-board/labels/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/labels-api";
+const HUB_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api", HOME = "https://alexdelardi.github.io/delardi-board/";
 const SHOTS = process.env.SHOTS || "";
 const BUILT = fs.readFileSync(HTML_FILE, "utf8");
 
@@ -30,6 +31,8 @@ function recordGates(html) {
 //   service's, which hears nothing: the sign-in page of a public Wi-Fi); an array is used up one call after the other,
 //   anything else goes for every call. It is given back as net, so a check can change it on the way. The chosen pieces read
 //   by their ids go by net.pieces and not by net.list, which is the screen's own list.
+//   hub: true (the single sign-in is on, as in production: the shared session is seeded, hub-api says yes to everything, and
+//   the home page is an empty page of the same address, so the tab keeps its storage; signInAgain below comes back from it).
 async function setup(browser, viewport, opts = {}) {
   if (opts.keep !== true) mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB", hasTouch: !!opts.touch, isMobile: !!opts.touch });
@@ -40,12 +43,15 @@ async function setup(browser, viewport, opts = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
   // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
   // call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
-  const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
+  // With hub: true it is on.
+  const html = recordGates(opts.hub ? BUILT : BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   await page.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("data:")) return r.continue();
     if (u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: html });
     if (u === API) return serve(r, JSON.parse(r.request().postData() || "{}"));
+    if (opts.hub && u === HUB_API) return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "{}" });
+    if (opts.hub && u.split(/[?#]/)[0] === HOME) return r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Home</title>" });
     foreign.push(u);
     return r.fulfill({ status: 404, body: "" });
   });
@@ -67,7 +73,8 @@ async function setup(browser, viewport, opts = {}) {
     await late(ms || mock.delay[body.action]);
     return answer(status, data);
   }
-  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now)]);
+  if (opts.hub) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [HUB_KEY, hubSession(opts.pass || "demo")]);
+  else if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now)]);
   if (opts.lang) await page.addInitScript((l) => { try { localStorage.setItem("delardi_lang", l); } catch (e) { /* ignore */ } }, opts.lang);
   if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
   await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query));
@@ -80,6 +87,13 @@ const SESSION_KEY = "labels_session";
 function sessionFor(pass, at) {
   const d = mock.signIn(pass, at);
   return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at });
+}
+// The shared session of the single sign-in (ui/hub.js), for a page opened with hub: true, and the way back from the home page.
+const HUB_KEY = "delardi_session";
+const hubSession = (pass) => JSON.stringify(Object.assign(JSON.parse(sessionFor(pass)), { tools: { labels: true } }));
+async function signInAgain(page, pass = "demo") {
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [HUB_KEY, hubSession(pass)]);
+  await page.goto(PAGE_URL + "?season=off");
 }
 // Signs in again after the page was locked: the home page's job in production, here a fresh session and a reload.
 async function login(page, pass = "demo") {
@@ -132,6 +146,6 @@ async function shot(page, name, full) {
 
 const counts = () => ({ pass, fail });
 module.exports = {
-  fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, results, check, recordGates, setup, SESSION_KEY, sessionFor, login, gates, handedOver, loaded, still,
+  fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, results, check, recordGates, setup, SESSION_KEY, sessionFor, login, HOME, signInAgain, gates, handedOver, loaded, still,
   noHScroll, callsOf, postedOf, lastFilter, COLS, rowsOf, column, words, toastText, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, counts,
 };

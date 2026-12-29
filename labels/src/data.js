@@ -92,7 +92,7 @@ async function loadStart() {
     if (first) S.err = e;
   }
   renderAll();
-  if (first && S.start) await loadList();
+  if (first && S.start) { sayUnconfirmed(); await loadList(); }      // printing.js: a print that a lock cut off before it was confirmed
 }
 
 /* ---------------------------------------------------------------- the list */

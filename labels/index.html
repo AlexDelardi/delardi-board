@@ -499,6 +499,7 @@ body:has(#pick-bar) .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px
 <script>const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/labels-api";
 const SESSION_KEY = "labels_session";
 const ACTIVE_KEY = "labels_last_active";
+const UNCONFIRMED_KEY = "labels_unconfirmed";
 const LANG_KEY = "delardi_lang";
 const LAYOUT_KEY = "labels_layout";
 const IDLE_MIN = 15;
@@ -570,6 +571,7 @@ function renderGate() {
   if (kitHubGate(TOOL_ID)) return;
 }
 function lockDown() {
+  keepUnconfirmed();
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
@@ -2654,6 +2656,8 @@ const RU = {
   "Some tags cannot be recorded": "Некоторые бирки нельзя записать", "These tags cannot be recorded": "Эти бирки нельзя записать",
   "No longer on file with this code.": "В базе больше нет с этим кодом.",
   "The ticked tags can still be recorded, there is no need to print them again.": "Отмеченные бирки можно записать, печатать их заново не нужно.",
+  "A print of {n} was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"{state}\".": "Печать ({n}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирка напечаталась, у этого изделия по-прежнему указано «{state}».",
+  "A print of {n} was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read \"{state}\".": "Печать ({n}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирки напечатались, у этих изделий по-прежнему указано «{state}».",
   "That is not a tag layout.": "Такого макета бирки нет.",
   "A batch takes 1 to 500 tags.": "За один раз записывается от 1 до 500 бирок.",
   "A read takes 1 to 500 pieces.": "За один раз читается до 500 изделий.",
@@ -2801,7 +2805,7 @@ async function loadStart() {
     if (first) S.err = e;
   }
   renderAll();
-  if (first && S.start) await loadList();
+  if (first && S.start) { sayUnconfirmed(); await loadList(); }
 }
 
 function sentQ(typed) {
@@ -3146,7 +3150,10 @@ function askPrinted(batch) {
   PV.ask = { batch, view: "ask", ticked: new Set(PV.tags.map((t) => t.piece.piece_id)), sent: null, sending: false, err: null, gone: new Set(), cur: null };
   askShow("ask");
 }
-function askNo(pv) { pv.ask = null; pv.batch = null; }
+function askNo(pv) {
+  pv.ask = null; pv.batch = null;
+  if (pvSaid) pvSaid.close();
+}
 function askLeave(pv) {
   pv.ask = null; pv.batch = null;
   if (pvSaid) pvSaid.close(false);
@@ -3196,7 +3203,7 @@ function askShow(view) {
   } else {
     title = tr("Did the tags print?");
     body = el("p", { class: "kit-calm", id: "ask-printed", text: tr("Only what you confirm is recorded.") });
-    actions = [{ label: tr("No"), cancel: true, onClick: idle(() => askNo(pv)) }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
+    actions = [{ label: tr("No"), cancel: true, onClick: late(() => askNo(pv)) }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
       [{ label: n > 1 ? tr("Yes, all {n}", { n }) : tr("Yes"), primary: true, onClick: record(() => all) }]);
   }
   const d = pvSaid = kitDialog({ title, lang: LANG, actions, focus: none ? "cancel" : undefined, body: el("div", {}, body, el("p", { class: "small", id: "ask-status", role: "status" })), onClose: () => {
@@ -3251,10 +3258,22 @@ async function recordPrinted(batch, pieces) {
   loadStart();
   loadList();
 }
-kitUnsaved(() => !!(PV && (PV.ask || PV.batch)));
+kitUnsaved(() => unconfirmed() > 0);
+
+function unconfirmed() { return PV && (PV.ask || PV.batch) ? PV.tags.length : 0; }
+function keepUnconfirmed() { const n = unconfirmed(); if (n) sstore(UNCONFIRMED_KEY, n); }
+function sayUnconfirmed() {
+  const n = Number(sstore(UNCONFIRMED_KEY));
+  sstore(UNCONFIRMED_KEY, null);
+  if (!(n > 0)) return;
+  const said = { n: pl(n, "tag"), state: tr("No tag yet") };
+  sayWhy("print-lost", tr("The record is not confirmed"), n === 1
+    ? tr("A print of {n} was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"{state}\".", said)
+    : tr("A print of {n} was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read \"{state}\".", said));
+}
 
 function restoreSession() {
-  kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow, leaving: keepUnconfirmed });
   try {
     const s = JSON.parse(sstore(SESSION_KEY) || "null");
     if (!s || !s.token || new Date(s.expires_at).getTime() <= Date.now()) return false;

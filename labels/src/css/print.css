@@ -43,8 +43,8 @@
   .tbl.pieces tbody tr { height: auto; }
   .tbl.pieces :is(td.c-brand, td.c-article, td.c-serial, td.c-name, td.c-price, td.c-arrived, td.c-state, td.c-tag) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .state { display: inline; white-space: normal; }
-  /* the tag's state in plain words: a box of capitals is wider than its column, and a dark ground is not printed. What
-     calls for a new tag is bold; the day of a print stands under its word. */
+  /* the tag's state in plain words: a box of capitals is wider than its column, and a dark ground is not printed. Only
+     "Price changed" is bold; the day of a print stands under its word. */
   .tbl.pieces .tag { display: inline; min-height: 0; padding: 0; border: 0; background: var(--white); font: inherit; letter-spacing: 0; text-transform: none; white-space: normal; }
   .tbl.pieces .tag.act { color: var(--navy-deep); font-weight: 700; }
   .tbl.pieces .when { display: block; }

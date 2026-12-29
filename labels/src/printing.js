@@ -12,7 +12,8 @@
    holds one row for a piece and a batch however often it is sent. From the press of Print the batch is kept until the
    person has answered: Escape, a tap beside the question and Back do not end it. When the database refuses a record because
    a piece is no longer on file as it was drawn, the page finds the piece and the rest can be recorded, without a reprint.
-   A lock leaves nothing of all this (dropPreview, called by forget() in data.js). Whatever comes from the data is set as text. */
+   A lock leaves nothing of all this (dropPreview, called by forget() in data.js) but the number of tags of a print that was not
+   confirmed yet (keepUnconfirmed); the next start says that this print is not on record (sayUnconfirmed). Whatever comes from the data is set as text. */
 const PRINT_MOST = 500;              // the pieces a record takes (lbl_record), and so the tags of one print
 let PV = null;                       // the open preview: { layout, tags: [{ piece }] as drawn, batch, ask: the open question, layer }
 let pvReading = false;               // the chosen pieces are being read for a preview: the button says so (list.js drawChosen), a second press does nothing
@@ -35,7 +36,7 @@ function tagPaper(node, l) {
 }
 
 /* ------------------------------------------------------------------ preview */
-// Why no preview opens, in the kit's dialog.
+// Why no preview opens, or what became of the last print (sayUnconfirmed), in the kit's dialog.
 function sayWhy(id, title, text) {
   const d = pvSaid = kitDialog({ title, lang: LANG, onClose: () => { if (pvSaid === d) pvSaid = null; }, body: el("p", { class: "kit-calm", id, text }) });
 }
@@ -131,7 +132,10 @@ function askPrinted(batch) {
   askShow("ask");
 }
 // "No": nothing printed, nothing is recorded. The preview stays, to print again.
-function askNo(pv) { pv.ask = null; pv.batch = null; }
+function askNo(pv) {
+  pv.ask = null; pv.batch = null;
+  if (pvSaid) pvSaid.close();
+}
 // "Leave unrecorded": a try may have reached the database and its answer not the page, so the page says that it does not
 // know, and reads the counts and the list again: they show what is on file. The ticks stay.
 function askLeave(pv) {
@@ -160,8 +164,8 @@ function askBusy() {
 function askShow(view) {
   const pv = PV, a = pv.ask, all = pv.tags.map((t) => t.piece), n = all.length, me = a.cur = {}, opened = performance.now();
   a.view = view;
-  // While a record is on its way no button answers. A button that records, or gives the record up, takes no press in the
-  // first 300 ms either: that is the second tap of a double tap on whatever opened this step.
+  // While a record is on its way no button answers. A button that records, or gives the record up ("No" too), takes no press
+  // in the first 300 ms either: that is the second tap of a double tap on whatever opened this step.
   const idle = (fn) => () => (a.sending ? false : fn());
   const late = (fn) => idle(() => { if (performance.now() - opened >= 300) fn(); return false; });
   const record = (pieces) => late(() => recordPrinted(a.batch, pieces()));
@@ -191,7 +195,7 @@ function askShow(view) {
   } else {
     title = tr("Did the tags print?");
     body = el("p", { class: "kit-calm", id: "ask-printed", text: tr("Only what you confirm is recorded.") });
-    actions = [{ label: tr("No"), cancel: true, onClick: idle(() => askNo(pv)) }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
+    actions = [{ label: tr("No"), cancel: true, onClick: late(() => askNo(pv)) }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
       [{ label: n > 1 ? tr("Yes, all {n}", { n }) : tr("Yes"), primary: true, onClick: record(() => all) }]);
   }
   const d = pvSaid = kitDialog({ title, lang: LANG, actions, focus: none ? "cancel" : undefined, body: el("div", {}, body, el("p", { class: "small", id: "ask-status", role: "status" })), onClose: () => {
@@ -260,4 +264,22 @@ async function recordPrinted(batch, pieces) {
 }
 // From the press of Print until the answer is on record or given up, leaving the page asks first (ui/unsaved.js: the
 // browser's own warning; the bar and the menu are shut behind the preview).
-kitUnsaved(() => !!(PV && (PV.ask || PV.batch)));
+kitUnsaved(() => unconfirmed() > 0);
+
+/* ------------------------------------------------------- a lock before the answer */
+// How many tags the print has that waits for its answer: from the press of Print until it is on record, answered "No" or
+// given up. 0: there is none.
+function unconfirmed() { return PV && (PV.ask || PV.batch) ? PV.tags.length : 0; }
+// The page locks (app.js lockDown) or the kit takes it to the sign-in (kitHubAdopt's leaving): the tab keeps that number, and
+// nothing else of the print. With no such print it changes nothing: both can be called for one lock.
+function keepUnconfirmed() { const n = unconfirmed(); if (n) sstore(UNCONFIRMED_KEY, n); }
+// The first start that comes after it (data.js loadStart) says so, once, in the kit's dialog, which stands until it is closed.
+function sayUnconfirmed() {
+  const n = Number(sstore(UNCONFIRMED_KEY));
+  sstore(UNCONFIRMED_KEY, null);
+  if (!(n > 0)) return;
+  const said = { n: pl(n, "tag"), state: tr("No tag yet") };
+  sayWhy("print-lost", tr("The record is not confirmed"), n === 1
+    ? tr("A print of {n} was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"{state}\".", said)
+    : tr("A print of {n} was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read \"{state}\".", said));
+}

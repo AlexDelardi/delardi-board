@@ -9,6 +9,7 @@
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/labels-api";
 const SESSION_KEY = "labels_session";     // sessionStorage: gone when the tab closes
 const ACTIVE_KEY = "labels_last_active";  // sessionStorage: last touch, for the idle lock
+const UNCONFIRMED_KEY = "labels_unconfirmed";  // sessionStorage: how many tags a print had whose question a lock cut off; the number alone, until the next start has said it
 const LANG_KEY = "delardi_lang";          // shared with the landing page
 const LAYOUT_KEY = "labels_layout";       // localStorage: the tag layout chosen on this device
 const IDLE_MIN = 15;                      // touch devices only
@@ -92,8 +93,10 @@ function renderGate() {
   if (!S.locked) return;
   if (kitHubGate(TOOL_ID)) return;                // signing in is the home page's job (ui/hub.js)
 }
-// Drop the token and hand over to the home page's sign-in. No piece stays in memory or on screen.
+// Drop the token and hand over to the home page's sign-in. No piece stays in memory or on screen; of a print that nobody
+// has confirmed yet the tab keeps the number of tags.
 function lockDown() {
+  keepUnconfirmed();                               // printing.js: before forget() drops the print
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
@@ -130,7 +133,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 
 /* -------------------------------------------------------------------- init */
 function restoreSession() {
-  kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow, leaving: keepUnconfirmed });   // the home page's sign-in, taken as this tool's own (ui/hub.js); leaving: the kit ends the session by itself
   try {
     const s = JSON.parse(sstore(SESSION_KEY) || "null");
     if (!s || !s.token || new Date(s.expires_at).getTime() <= Date.now()) return false;

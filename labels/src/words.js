@@ -57,6 +57,9 @@ const RU = {
   "Some tags cannot be recorded": "Некоторые бирки нельзя записать", "These tags cannot be recorded": "Эти бирки нельзя записать",
   "No longer on file with this code.": "В базе больше нет с этим кодом.",
   "The ticked tags can still be recorded, there is no need to print them again.": "Отмеченные бирки можно записать, печатать их заново не нужно.",
+  // a print that was not confirmed before the page locked, said at the next start: one tag, or several
+  "A print of {n} was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"{state}\".": "Печать ({n}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирка напечаталась, у этого изделия по-прежнему указано «{state}».",
+  "A print of {n} was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read \"{state}\".": "Печать ({n}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирки напечатались, у этих изделий по-прежнему указано «{state}».",
   // the rest of what the service can refuse with (qa/words.js reads the list from the database functions and labels-api)
   "That is not a tag layout.": "Такого макета бирки нет.",
   "A batch takes 1 to 500 tags.": "За один раз записывается от 1 до 500 бирок.",
