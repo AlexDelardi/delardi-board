@@ -163,6 +163,20 @@ const each = async (w, extra) => { const out = []; for (const a of ACTIONS) out.
     bad = await refused(w, t, [7, null, true, ["Zz"], { a: 1 }, "z".repeat(max + 1)].map((v) => ({ action: "list", filter: { ...FULL, [k]: v } })), `${k} must be text of at most ${max} characters.`);
     check(`list: ${k} that is not text, or is longer than ${max} characters: 400, the database is not asked`, bad.ok, bad.out);
   }
+  // the pieces named by their ids
+  [st, d] = await w.post({ action: "list", token: t, filter: { pieces: [P2.toUpperCase(), P1] } });
+  check("list: pieces goes through as the key pieces of p, in the order sent and in lower case", st === 200 && same(asked(), { fn: "lbl_list", args: { p_actor: "Zz Printer", p: { pieces: [P2, P1] } } }) && same(d, LIST), asked());
+  [st, d] = await w.post({ action: "list", token: t, filter: { ...FULL, pieces: [P1] } });
+  check("list: pieces beside the other four keys: all five are passed on", st === 200 && same(asked().args.p, { ...FULL, pieces: [P1] }), asked());
+  const ids = (k) => Array.from({ length: k }, (_, i) => P1.slice(0, 24) + String(i).padStart(12, "0"));
+  [st, d] = await w.post({ action: "list", token: t, filter: { pieces: ids(500) } });
+  check("list: 500 pieces are allowed, and all of them are passed on", st === 200 && same(asked().args.p, { pieces: ids(500) }), [st, d]);
+  bad = await refused(w, t, [null, "", P1, 7, true, { 0: P1 }, [], ids(501)].map((pieces) => ({ action: "list", filter: { pieces } })), "A batch takes 1 to 500 tags.");
+  check("list: pieces that is not an array, is empty or has more than 500: 400, the database is not asked", bad.ok, bad.out);
+  bad = await refused(w, t, [null, "", "zz", 7, true, [P1], { piece_id: P1 }, P1 + "0", " " + P1, P1 + "\n", P1.replace(/-/g, "")].map((x) => ({ action: "list", filter: { pieces: [P2, x] } })), "That is not a valid piece reference.");
+  check("list: one element of pieces that is no UUID in text: 400, the database is not asked", bad.ok, bad.out);
+  bad = await refused(w, t, [{ which: "sold" }].map((o) => ({ action: "list", filter: { ...o, pieces: [P1] } })), "which must be no_tag, price_changed or all.");
+  check("list: with pieces the other keys keep their rules", bad.ok, bad.out);
 
   // ---- record
   const RECORD = { recorded: 2, pieces: LIST.pieces };

@@ -177,6 +177,8 @@ begin
       format('select lbl_me(%L)', t),
       format('select lbl_start(%L)', t),
       format('select lbl_list(%L, %L)', t, '{"which":"all"}'),
+      format('select lbl_list(%L, %L)', t, '{"pieces":["00000000-0000-4000-8000-000000000001"]}'),
+      format('select lbl_list(%L, %L)', t, '{"pieces":"zz"}'),
       format('select lbl_record(%L, gen_random_uuid(), %L, %L)', t, 'tag_58x31', '[]'),
       format('select lbl_record(%L, gen_random_uuid(), %L, %L)', t, 'no_such_layout', '[]')] loop
       assert pg_temp.zz_says(f) = v_no, format('%s: %s', f, pg_temp.zz_says(f));
@@ -336,6 +338,34 @@ begin
   assert lbl_list('Zz Lbl Printer', '{"which":"all","q":"transit"}') = '{"total":0,"pieces":[]}'::jsonb, 'a piece on its way is not listed';
   assert pg_temp.zz_serials(lbl_list('Zz Lbl Printer', '{"which":"all","q":"   "}')->'pieces') = v_all, 'a search of spaces only is no search';
 
+  -- by ids ("pieces"): exactly the named pieces that are in store, in the list's order whatever the order they are named
+  -- in, of both brands and with every state of a tag (B1 none, A2 price changed, A1 ok); a piece named twice comes once
+  a := jsonb_build_array(pg_temp.zz_id('B1'), pg_temp.zz_id('A2'), pg_temp.zz_id('A1'), pg_temp.zz_id('B1'));
+  l := lbl_list('Zz Lbl Printer', jsonb_build_object('pieces', a));
+  assert pg_temp.zz_serials(l->'pieces') = 'A1 A2 B1' and (l->>'total')::int = 3, 'by ids: ' || pg_temp.zz_serials(l->'pieces');
+  assert (select string_agg(e->>'tag', ' ' order by n) from jsonb_array_elements(l->'pieces') with ordinality x(e, n)) = 'ok price_changed none', 'by ids: every state of a tag';
+  assert (select array_agg(k order by k) from jsonb_object_keys(l) k) = array['pieces', 'total']
+     and pg_temp.zz_piece(l->'pieces', 'A1') = pg_temp.zz_piece(lbl_list('Zz Lbl Printer', '{"which":"all"}')->'pieces', 'A1'), 'by ids: the same answer, a piece written the same way';
+  -- the other keys are not looked at, each alone and all together, though each of them would leave these pieces out
+  foreach l in array array['{"which":"price_changed"}'::jsonb, '{"which":"no_tag"}'::jsonb, '{"brand":"Zz Lbl Many"}'::jsonb, '{"arrival":"Zz Lbl Beta|"}'::jsonb, '{"q":"zz-no-such"}'::jsonb,
+                           '{"q":"123456789012"}'::jsonb, '{"which":"no_tag","brand":"Zz Lbl Many","arrival":"Zz Lbl Beta|","q":"zz-no-such"}'::jsonb] loop
+    assert pg_temp.zz_serials(lbl_list('Zz Lbl Printer', l || jsonb_build_object('pieces', a))->'pieces') = 'A1 A2 B1',
+           format('by ids, with %s beside them: %s', l, pg_temp.zz_serials(lbl_list('Zz Lbl Printer', l || jsonb_build_object('pieces', a))->'pieces'));
+  end loop;
+  -- named, but not in store (sold, on its way) or not on file: not in the answer; the state is asked of today
+  l := lbl_list('Zz Lbl Printer', jsonb_build_object('pieces', jsonb_build_array(pg_temp.zz_id('SOLD'), pg_temp.zz_id('A3'), pg_temp.zz_id('TRANSIT'), gen_random_uuid())));
+  assert pg_temp.zz_serials(l->'pieces') = 'A3' and (l->>'total')::int = 1, 'by ids: a piece that is not in store is not given: ' || l::text;
+  assert lbl_list('Zz Lbl Printer', jsonb_build_object('which', 'all', 'pieces', jsonb_build_array(pg_temp.zz_id('SOLD')))) = '{"total":0,"pieces":[]}'::jsonb, 'by ids: only a sold one: nothing';
+  -- an element that is no uuid in text is passed over, whatever it is; capitals are the same uuid
+  l := lbl_list('Zz Lbl Printer', jsonb_build_object('pieces', jsonb_build_array('zz', '', 7, null, true, jsonb_build_array(pg_temp.zz_id('A2')), jsonb_build_object('piece_id', pg_temp.zz_id('A2')),
+         pg_temp.zz_id('A2')::text || '0', ' ' || pg_temp.zz_id('A2')::text, upper(pg_temp.zz_id('A4')::text))));
+  assert pg_temp.zz_serials(l->'pieces') = 'A4' and (l->>'total')::int = 1, 'by ids: what is no uuid is passed over: ' || pg_temp.zz_serials(l->'pieces');
+  -- "pieces" that is no array, an empty one, and one with no uuid in it: no piece, never the whole list
+  foreach a in array array['[]'::jsonb, 'null'::jsonb, '7'::jsonb, 'true'::jsonb, '{}'::jsonb, '""'::jsonb, to_jsonb(pg_temp.zz_id('A1')::text), jsonb_build_object('0', pg_temp.zz_id('A1')), '["zz", null]'::jsonb] loop
+    l := lbl_list('Zz Lbl Printer', jsonb_build_object('which', 'all', 'pieces', a));
+    assert l = '{"total":0,"pieces":[]}'::jsonb, format('"pieces" that names none (%s): %s', a, l->>'total');
+  end loop;
+
   -- a piece, key by key: one with everything on it, and one with nothing but what the register needs
   l := lbl_list('Zz Lbl Printer', '{"which":"all"}');
   a := pg_temp.zz_piece(l->'pieces', 'A1');
@@ -371,6 +401,9 @@ begin
   assert l->'pieces'->0->>'serial' = 'ZZ.LBL.M0001' and l->'pieces'->499->>'serial' = 'ZZ.LBL.M0500', 'the first 500 in the list''s order';
   l := lbl_list('Zz Lbl Printer', '{"brand":"Zz Lbl Many","q":"m000"}');
   assert (l->>'total')::int = 9 and jsonb_array_length(l->'pieces') = 9, 'narrowed by a search (M0001 to M0009): all of them: ' || (l->>'total');
+  l := lbl_list('Zz Lbl Printer', jsonb_build_object('pieces', (select jsonb_agg(piece_id) from ops_pieces where brand = 'Zz Lbl Many')));
+  assert (l->>'total')::int = 501 and jsonb_array_length(l->'pieces') = 500 and l->'pieces'->499->>'serial' = 'ZZ.LBL.M0500',
+         format('501 pieces named by their ids: the same cap: total %s, %s given', l->>'total', jsonb_array_length(l->'pieces'));
 end $$;
 
 -- ======================================================================================================

@@ -174,12 +174,13 @@ function textIn(v: unknown, max: number, what: string): string {
   return s;
 }
 
-// The filter of the list: an object, always. Each of its four keys may be left out; one that is sent must meet its
-// rule (null does not). No other key is passed on.
+// The filter of the list: an object, always. Each of its five keys may be left out; one that is sent must meet its
+// rule (null does not). No other key is passed on. "pieces" names 1 to 500 pieces by their references: the database
+// then gives those of them that are in store and does not look at the other four.
 const WHICH = ["no_tag", "price_changed", "all"];
-function filterIn(v: unknown): Record<string, string> {
+function filterIn(v: unknown): Record<string, string | string[]> {
   const o = obj(v, "filter");
-  const out: Record<string, string> = {};
+  const out: Record<string, string | string[]> = {};
   if (o.which !== undefined) {
     if (typeof o.which !== "string" || !WHICH.includes(o.which)) throw new HttpErr(400, "which must be no_tag, price_changed or all.");
     out.which = o.which;
@@ -187,6 +188,10 @@ function filterIn(v: unknown): Record<string, string> {
   if (o.brand !== undefined) out.brand = textIn(o.brand, 120, "brand");
   if (o.arrival !== undefined) out.arrival = textIn(o.arrival, 120, "arrival");
   if (o.q !== undefined) out.q = textIn(o.q, 80, "q");
+  if (o.pieces !== undefined) {
+    if (!Array.isArray(o.pieces) || o.pieces.length < 1 || o.pieces.length > 500) throw new HttpErr(400, "A batch takes 1 to 500 tags.");
+    out.pieces = o.pieces.map((x) => uuid(x, "piece"));
+  }
   return out;
 }
 
@@ -244,7 +249,7 @@ async function handle(body: Record<string, unknown>) {
   // What the page needs when it opens: who asks, the counts, the brands and the arrivals.
   if (action === "start") return await call("lbl_start", { p_actor: name });
 
-  // The pieces in store that the filter leaves, at most 500, and how many there are in all.
+  // The pieces in store that the filter leaves (or names), at most 500, and how many there are in all.
   if (action === "list") return await call("lbl_list", { p_actor: name, p: filterIn(body.filter) });
 
   // The tags a person says were printed. The batch is made by the page when Print is pressed; sent twice, it is

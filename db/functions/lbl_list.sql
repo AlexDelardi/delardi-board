@@ -15,11 +15,21 @@ declare
   v_q       text := btrim(coalesce(p->>'q', ''));
   v_code    text := regexp_replace(v_q, '\s', '', 'g');
   v_like    text;
+  v_ids     uuid[];
 begin
   -- The pieces in store for the Labels page, at most 500 of them, and how many there are in all.
   -- "which": no_tag (no print on record; the start, also for a word that is none of the three), price_changed (the
   -- newest print has another price than today's) or all. "brand" and "arrival" are taken as lbl_start gives them.
   if v_which not in ('price_changed', 'all') then v_which := 'no_tag'; end if;
+  -- "pieces": an array of piece ids. When the key is there, the answer is those of them that are in store now, whatever
+  -- their tag, and the other keys are not looked at. An element that is no uuid is passed over; an empty array, or
+  -- anything that is no array, names no piece.
+  if p->'pieces' is not null then
+    v_ids := case when jsonb_typeof(p->'pieces') = 'array' then array(
+      select case when e #>> '{}' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (e #>> '{}')::uuid end
+        from jsonb_array_elements(p->'pieces') e) else '{}' end;
+    v_which := 'all'; v_brand := null; v_arrival := null; v_q := ''; v_code := '';
+  end if;
   -- "q": twelve digits, however they are spaced, are a tag code and must be a piece's whole code. Anything else is a
   -- part of the serial or of the article, in any case, or the whole barcode; "\", "%" and "_" stand for themselves.
   if v_code ~ '^[0-9]{12}$' then
@@ -32,7 +42,8 @@ begin
     with f as materialized (
       select x.*, case when x.prints = 0 then 'none' when x.last_price is distinct from x.price_uzs then 'price_changed' else 'ok' end as tag
         from lbl_rows() x
-       where (v_brand is null or x.brand = v_brand)
+       where (v_ids is null or x.piece_id = any(v_ids))
+         and (v_brand is null or x.brand = v_brand)
          and (v_arrival is null or x.brand || '|' || coalesce(to_char(x.arrived, 'YYYY-MM-DD'), '') = v_arrival)
          and (v_code is null or x.tag_code = v_code)
          and (v_q is null or x.serial ilike v_like escape '\' or x.article ilike v_like escape '\' or x.barcode = v_q)

@@ -1,6 +1,6 @@
 // A stand-in for labels-api, for the page's checks. It answers start, list and record as the service (api/index.ts) and the
 // database functions behind it do (db/functions/lbl_start.sql, lbl_list.sql, lbl_record.sql, over lbl_rows.sql and lbl_me.sql):
-// the same keys, the same rules for which, brand, arrival and q, the cap of 500, a reprint, a batch sent twice. The service's
+// the same keys, the same rules for which, brand, arrival, q and pieces, the cap of 500, a reprint, a batch sent twice. The service's
 // own part comes first, as there: a wrong shape is 400 and the database is not asked; a session that ended is 401; a person
 // without "Print tags" is 403 from every action; any other refusal of the database is 409.
 // The pieces: 3 brands and 4 arrivals, one of them without a date; pieces in every state a piece in store can have; with and
@@ -127,7 +127,12 @@ function start(u) {
 }
 // lbl_list. The database takes the blanks off the ends of q; a tag code is twelve digits once its white space is out, and
 // what counts as white space there is the plain kind only (a no-break space is not), so the page sends a code bare.
+// With pieces (ids) it is those of them that are in store, and the other keys are not looked at.
 function list(p) {
+  if (p.pieces !== undefined) {
+    const named = new Set(p.pieces), those = rows().filter((x) => named.has(x.piece_id)).sort(inOrder);
+    return { total: those.length, pieces: those.slice(0, 500).map(out) };
+  }
   const which = ["price_changed", "all"].includes(p.which) ? p.which : "no_tag";
   const brand = p.brand || null, arrival = p.arrival || null;
   let q = String(p.q === undefined ? "" : p.q).replace(/^ +| +$/g, ""), code = q.replace(/[ \t\n\r\f\v]/g, "");
@@ -156,6 +161,7 @@ function record(u, a) {
 
 // ---- the service's part (api/index.ts): the shape of what the page sends
 const obj = (v, what) => { if (v === null || typeof v !== "object" || Array.isArray(v)) fail(400, what + " must be an object."); return v; };
+const uuid = (v, what) => { if (typeof v !== "string" || !ID.test(v)) fail(400, `That is not a valid ${what} reference.`); return v.toLowerCase(); };
 const textIn = (v, max, what) => { if (typeof v !== "string" || v.length > max) fail(400, `${what} must be text of at most ${max} characters.`); return v; };
 function filterIn(v) {
   const o = obj(v, "filter"), f = {};
@@ -163,9 +169,12 @@ function filterIn(v) {
   if (o.brand !== undefined) f.brand = textIn(o.brand, 120, "brand");
   if (o.arrival !== undefined) f.arrival = textIn(o.arrival, 120, "arrival");
   if (o.q !== undefined) f.q = textIn(o.q, 80, "q");
+  if (o.pieces !== undefined) {
+    if (!Array.isArray(o.pieces) || o.pieces.length < 1 || o.pieces.length > 500) fail(400, "A batch takes 1 to 500 tags.");
+    f.pieces = o.pieces.map((x) => uuid(x, "piece"));
+  }
   return f;
 }
-const uuid = (v, what) => { if (typeof v !== "string" || !ID.test(v)) fail(400, `That is not a valid ${what} reference.`); return v.toLowerCase(); };
 function recordIn(b) {
   const batch = uuid(b.batch, "batch");
   if (!LAYOUT_IDS.includes(b.layout)) fail(400, "That is not a tag layout.");

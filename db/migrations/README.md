@@ -831,7 +831,10 @@ this step; until they are there, nothing calls the functions.
 - **`lbl_list(actor, filter)`**: at most 500 pieces and the `total`. `which` is `no_tag` (the start, also for any other
   word), `price_changed` or `all`; `brand` and `arrival` as `lbl_start` gives them; `q` of twelve digits, however spaced, is
   a whole tag code, anything else is a part of the serial or of the article in any case, or the whole barcode. A piece's
-  `tag` is `none`, `ok`, or `price_changed` when the price of its newest print is not today's.
+  `tag` is `none`, `ok`, or `price_changed` when the price of its newest print is not today's. With the key `pieces` (an
+  array of piece ids) the answer is those of them that are in store now, whatever their tag, and the other keys are not
+  looked at: the page reads the chosen pieces again before it draws their tags. An element that is no uuid is passed over;
+  an empty array, or anything that is no array, gives no piece.
 - **`lbl_record(actor, batch, layout, pieces)`**: 1 to 500 of `{"piece_id", "tag_code", "price_uzs"}`. Every piece must be on
   file with that very code, or the whole batch is refused ("A piece in this batch is not on file with that code. Load the
   list again.") and nothing is written. The same batch sent again writes nothing more. A piece sold since the list was read
