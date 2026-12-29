@@ -1117,13 +1117,11 @@ module.exports = async (run, browser) => {
   });
 
   // A print whose question was open when the page locked: the tab keeps how many tags it had and nothing else of it, and the
-  // next start says, once, that it is not on record.
+  // next start says, once, that it was not confirmed and may not be on record.
   await run("unconfirmed", async () => {
     const KEY = "labels_unconfirmed";
-    const EN = (n) => (n === 1 ? "A print of 1 tag was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"No tag yet\"."
-      : `A print of ${n} tags was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read "No tag yet".`);
-    const RU = (said) => (/^1 /.test(said) ? `Печать (${said}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирка напечаталась, у этого изделия по-прежнему указано «Без бирки».`
-      : `Печать (${said}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирки напечатались, у этих изделий по-прежнему указано «Без бирки».`);
+    const EN = (n) => `A print of ${n === 1 ? "1 tag" : `${n} tags`} was not confirmed before the page locked, so it may not be on record. The list shows what is on record.`;
+    const RU = (said) => `Печать (${said}) не была подтверждена до блокировки страницы и могла не записаться. В списке показано то, что записано.`;
     const SAID = { en: { 1: EN(1), 3: EN(3) }, ru: { 1: RU("1 бирка"), 3: RU("3 бирки") } };
     const YES = { en: { 1: "Yes", 3: "Yes, all 3" }, ru: { 1: "Да", 3: "Да, все 3" } };
     // what the tab's storage holds, without the checks' own mark
@@ -1135,7 +1133,7 @@ module.exports = async (run, browser) => {
     async function saysIt(name, page, lang, n) {
       await loaded(page);
       await page.waitForSelector("#print-lost", { timeout: 2000 }).catch(() => {});
-      check(`${name}: after the sign-in the page says that the print is not on record`, (await standing(page)) === SAID[lang][n], await standing(page));
+      check(`${name}: after the sign-in the page says that the print was not confirmed`, (await standing(page)) === SAID[lang][n], await standing(page));
       check(`${name}: and the tab no longer holds the number`, (await page.evaluate((k) => sessionStorage.getItem(k), KEY)) === null);
       await page.waitForTimeout(3300);                                 // longer than a passing word
       check(`${name}: it stands until it is closed`, (await standing(page)) === SAID[lang][n] && (await page.$$(".kit-dlg")).length === 1);

@@ -13,7 +13,7 @@
    person has answered: Escape, a tap beside the question and Back do not end it. When the database refuses a record because
    a piece is no longer on file as it was drawn, the page finds the piece and the rest can be recorded, without a reprint.
    A lock leaves nothing of all this (dropPreview, called by forget() in data.js) but the number of tags of a print that was not
-   confirmed yet (keepUnconfirmed); the next start says that this print is not on record (sayUnconfirmed). Whatever comes from the data is set as text. */
+   confirmed yet (keepUnconfirmed); the next start says that this print may not be on record (sayUnconfirmed). Whatever comes from the data is set as text. */
 const PRINT_MOST = 500;              // the pieces a record takes (lbl_record), and so the tags of one print
 let PV = null;                       // the open preview: { layout, tags: [{ piece }] as drawn, batch, ask: the open question, layer }
 let pvReading = false;               // the chosen pieces are being read for a preview: the button says so (list.js drawChosen), a second press does nothing
@@ -278,8 +278,6 @@ function sayUnconfirmed() {
   const n = Number(sstore(UNCONFIRMED_KEY));
   sstore(UNCONFIRMED_KEY, null);
   if (!(n > 0)) return;
-  const said = { n: pl(n, "tag"), state: tr("No tag yet") };
-  sayWhy("print-lost", tr("The record is not confirmed"), n === 1
-    ? tr("A print of {n} was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"{state}\".", said)
-    : tr("A print of {n} was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read \"{state}\".", said));
+  sayWhy("print-lost", tr("The record is not confirmed"),
+    tr("A print of {n} was not confirmed before the page locked, so it may not be on record. The list shows what is on record.", { n: pl(n, "tag") }));
 }

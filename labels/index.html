@@ -2656,8 +2656,7 @@ const RU = {
   "Some tags cannot be recorded": "Некоторые бирки нельзя записать", "These tags cannot be recorded": "Эти бирки нельзя записать",
   "No longer on file with this code.": "В базе больше нет с этим кодом.",
   "The ticked tags can still be recorded, there is no need to print them again.": "Отмеченные бирки можно записать, печатать их заново не нужно.",
-  "A print of {n} was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"{state}\".": "Печать ({n}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирка напечаталась, у этого изделия по-прежнему указано «{state}».",
-  "A print of {n} was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read \"{state}\".": "Печать ({n}) не была подтверждена до блокировки страницы, поэтому она не записана. Если бирки напечатались, у этих изделий по-прежнему указано «{state}».",
+  "A print of {n} was not confirmed before the page locked, so it may not be on record. The list shows what is on record.": "Печать ({n}) не была подтверждена до блокировки страницы и могла не записаться. В списке показано то, что записано.",
   "That is not a tag layout.": "Такого макета бирки нет.",
   "A batch takes 1 to 500 tags.": "За один раз записывается от 1 до 500 бирок.",
   "A read takes 1 to 500 pieces.": "За один раз читается до 500 изделий.",
@@ -3266,10 +3265,8 @@ function sayUnconfirmed() {
   const n = Number(sstore(UNCONFIRMED_KEY));
   sstore(UNCONFIRMED_KEY, null);
   if (!(n > 0)) return;
-  const said = { n: pl(n, "tag"), state: tr("No tag yet") };
-  sayWhy("print-lost", tr("The record is not confirmed"), n === 1
-    ? tr("A print of {n} was not confirmed before the page locked, so it is not on record. If the tag came out, this piece still reads \"{state}\".", said)
-    : tr("A print of {n} was not confirmed before the page locked, so it is not on record. If the tags came out, these pieces still read \"{state}\".", said));
+  sayWhy("print-lost", tr("The record is not confirmed"),
+    tr("A print of {n} was not confirmed before the page locked, so it may not be on record. The list shows what is on record.", { n: pl(n, "tag") }));
 }
 
 function restoreSession() {
