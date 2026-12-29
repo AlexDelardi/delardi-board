@@ -18,7 +18,7 @@ const CONTENT = ['boxScroll', 'spill', 'mixedFrame', 'targets', 'textSize'];
 // toolSet: the tool's own assertions (V4.TOOL_SETS), in the states that name them (v4tools.cjs `set`).
 const LOOK = ['contrast', 'rowHeight', 'errorPanel', 'fieldSize', 'toolSet'];
 const SETS = { registry: ['cashRegistry'], inventory: ['inventory'], crm: ['crm'], catalogue: ['catalogue'], tasks: ['tasks'], performance: ['performance'], home: ['home'],
-  access: ['accessPeople', 'accessDevices', 'accessNotices', 'accessLogins'] };
+  access: ['accessPeople', 'accessDevices', 'accessNotices', 'accessLogins'], labels: [] };      // Labels has no assertions of its own
 // The assertions of a tool that is on v4 and that no state of it runs: each is a failure, so a step cannot pass half-checked.
 const unrun = (tool, ctx, states = T.TOOLS[tool].states) => (!isOn(tool, ctx) ? [] : SETS[tool].flatMap(s => V4.TOOL_SETS[s].assertions.map(a => s + '.' + a.id)).filter(x => !states.some(st => (st.set || []).includes(x))));
 async function toolSets(o, exp) {

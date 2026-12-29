@@ -355,6 +355,8 @@ body:has(#pick-bar) .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px
 .state-ic { flex: none; width: 20px; height: 20px; }
 .state-ic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .tbl.pieces .empty td { padding: 32px 12px; color: var(--slate); text-align: center; white-space: normal; }
+.tbl.pieces .empty td.c-pick { padding: 0; }
+.tbl.pieces .empty td:last-child { padding-right: 64px; }
 .tbl.pieces tr.empty, .tbl.pieces tr.empty:hover { background: none; }
 .tbl.pieces .empty .loading { padding: 0; }
 .tbl.pieces .empty .err-box { margin: 0; }
@@ -386,6 +388,8 @@ body:has(#pick-bar) .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px
   .tbl.pieces tbody tr[data-id] > td.c-arrived.none { display: none; }
   .tbl.pieces tbody td.c-tag { order: 9; margin-left: auto; }
   .tbl.pieces tr.empty, .tbl.pieces tr.empty td { display: block; height: auto; }
+  .tbl.pieces tr.empty td.c-pick { display: none; }
+  .tbl.pieces tr.empty td:last-child { padding-right: 12px; }
 }
 @media screen and (max-width: 599px) {
   .tbl.pieces tbody tr[data-id] { padding-right: 8px; }
@@ -462,13 +466,30 @@ body:has(#pick-bar) .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px
   #print-sheet .lbl-tag:last-child { break-after: auto; }
   #app { display: block; min-height: 0; }
   main { padding: 0; }
-  .frame { padding: 12px; }
-  .filters, .page-tools, #pick-bar, .tbl.pieces .c-pick, .season-mark { display: none !important; }
-  .tbl.pieces { font-size: 12px; }
-  .tbl.pieces :is(th, td) { padding: 6px; }
-  .tbl.pieces thead th { font-size: 11px; letter-spacing: .04em; }
+  .frame { padding: 12px 0; }
+  .page-head { margin: 0 12px; padding-bottom: 8px; border-bottom: 0; }
+  #found-line { margin: 0 12px; }
+  .filters, .page-tools, #pick-bar, .tbl.pieces .c-pick, .season-mark, .state-ic { display: none !important; }
+  .tbl.pieces { table-layout: fixed; font-size: 11px; line-height: 1.35; }
+  .tbl.pieces :is(th, td) { padding: 5px 3px; }
+  .tbl.pieces :is(th, td).c-brand { padding-left: 8px; }
+  .tbl.pieces :is(th, td).c-tag { padding-right: 8px; }
+  .tbl.pieces thead th { font-size: 11px; letter-spacing: 0; text-transform: none; overflow-wrap: break-word; }
+  .tbl.pieces thead .c-brand { width: 9.9%; }
+  .tbl.pieces thead .c-article { width: 11.7%; }
+  .tbl.pieces thead .c-serial { width: 13.9%; }
+  .tbl.pieces thead .c-name { width: 17%; }
+  .tbl.pieces thead .c-price { width: 13%; }
+  .tbl.pieces thead .c-arrived { width: 11.4%; }
+  .tbl.pieces thead .c-state { width: 11%; }
+  .tbl.pieces thead .c-tag { width: 12.1%; }
   .tbl.pieces tbody tr { height: auto; }
-  .tag.act { background: var(--white); border-width: 2px; color: var(--navy); }
+  .tbl.pieces :is(td.c-brand, td.c-article, td.c-serial, td.c-name, td.c-price, td.c-arrived, td.c-state, td.c-tag) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .state { display: inline; white-space: normal; }
+  .tbl.pieces .tag { display: inline; min-height: 0; padding: 0; border: 0; background: var(--white); font: inherit; letter-spacing: 0; text-transform: none; white-space: normal; }
+  .tbl.pieces .tag.act { color: var(--navy-deep); font-weight: 700; }
+  .tbl.pieces .when { display: block; }
+  .tbl.pieces .empty td:last-child { padding: 24px 12px; }
 }
 </style>
 </head>
@@ -2983,7 +3004,7 @@ function drawList() {
   if (!table) return;
   const L = S.list, body = table.tBodies[0];
   body.innerHTML = "";
-  const whole = (...kids) => body.append(el("tr", { class: "empty" }, el("td", { colspan: String(COLS.length + 1) }, kids)));
+  const whole = (...kids) => body.append(el("tr", { class: "empty" }, el("td", { class: "c-pick" }), el("td", { colspan: String(COLS.length) }, kids)));
   if (S.listErr) whole(errorBox("list-err", tr("Could not load the list."), S.listErr.say(), () => { listTried = true; loadList(); }));
   else if (!L) whole(el("p", { class: "loading", id: "list-loading", text: tr("Loading…") }));
   else if (!L.pieces.length) whole(el("div", { id: "list-empty" }, el("p", { class: "h2", text: tr("No pieces found.") }), el("p", { text: filterSaid() })));

@@ -36,7 +36,7 @@ There is no screen for the history of prints and none for settings.
 | `api/` | `labels-api`, the only route to the data (its own `README.md` says what it takes and answers) |
 | `qa/mock.js`, `qa/lib.js`, `qa/test.js` | a stand-in for the API on invented pieces, what the checks share, and their runner |
 | `qa/base.js`, `qa/list.js`, `qa/printing.js`, `qa/words.js` | the page's checks: the way in and the lock · the filters, the list and what is chosen · the preview, the tags on paper, the question and the record · the two languages, the widths and paper |
-| `qa/states.js` | the screens by name with the steps that lead to them, for the checks shared by all tools |
+| `qa/states.js` | the screens by name with the steps that lead to them, for the checks shared by all tools (`qa/lib/v4tools.cjs` at the root takes all of them) |
 | `qa/*.test.cjs`, `qa/tagdraw.html`, `qa/fixtures/` | the checks of the QR, the tag's words, its drawing and the service |
 
 ## Build and check
@@ -51,7 +51,9 @@ SHOTS=<folder> node qa/test.js               # pictures on the way
 node qa/qr.test.cjs && node qa/tagwords.test.cjs && node qa/tagdraw.test.cjs && node qa/api.test.cjs
 ```
 
-The checks need Playwright with its Chromium. They run against `qa/mock.js`: no database and no service is asked, and nothing goes to a printer (the print window is replaced by a stand-in, and the paper is read from the PDF Chromium writes).
+The checks need Playwright with its Chromium. They run against `qa/mock.js`: no database and no service is asked, and nothing goes to a printer (the print window is replaced by a stand-in, and the paper is read from the PDF Chromium writes, by `qa/lib/pdf.cjs` at the root: the sheets, their size, their words and where the QR lies on each).
+
+The checks shared by all tools open this page too, from the repository's root: `TOOLS=labels node qa/v4-shell.cjs` (the bar, the menu, the keyboard, the sizes, at every width) and `TOOLS=labels node qa/v4-print.cjs` (the list on A4, and the tags: a sheet for each, of its tag's size, with its words and nothing else). Nothing of this page is on their list of known findings (`qa/v4-known.json`).
 
 ## How the page works
 
@@ -60,7 +62,8 @@ The checks need Playwright with its Chromium. They run against `qa/mock.js`: no 
 - **The search** asks 300 ms after the last key, and at once on Enter. A tag code is 12 digits however they are spaced, so the page sends the 12 digits alone; anything else goes as typed, without the blanks at its ends.
 - **Two answers:** the one to the newer request counts, whichever comes first. While a list is on its way the pieces of before stay, dimmed: "Loading…" stands where their number was, and none of them can be ticked or unticked until the answer is there. What is chosen stays chosen, and Clear, the filters and the search keep working.
 - **A lock** (the button, 15 minutes idle on a touch device, a session that ended, the right taken away: 401 and 403 from any request) drops the pieces, what was chosen and what was typed, and hands over to the home page's sign-in. The layout stays: it belongs to the device.
-- **The widths:** the list is a table from 1200 px, where its nine columns have room, and a block of lines for each piece below. On paper it is always a table, on A4.
+- **The widths:** the list is a table from 1200 px, where its nine columns have room, and a block of lines for each piece below. On paper it is always a table, on A4, without the tick boxes: each of its eight columns has a share of the sheet's width (`css/print.css`), what is longer takes another line, and the tag's state stands in plain words, bold where a tag is called for.
+- **No piece to show**, or a list that did not come: one row of two cells, the empty cell of the tick boxes and the words across the other columns, so that the row has the head's columns on paper too.
 - **Text from the data** (a brand, an article, a serial, a name) is set as text, never as markup.
 
 ## How a print works

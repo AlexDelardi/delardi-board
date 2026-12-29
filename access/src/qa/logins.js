@@ -7,10 +7,10 @@ module.exports = async (run, browser) => {
     check("logins: nothing is asked for before the tab is opened", callsOf("logins").length === 0);
     await go(page, "#/logins"); await page.waitForSelector("#usage");
     check("logins: thirty days first", callsOf("logins").slice(-1)[0].days === 30 && (await page.inputValue("#l-days")) === "30");
-    check("logins: a row per person, a column per tool", JSON.stringify(await page.$$eval("#usage thead th", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Person", "Last sign-in", "Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Total"])
+    check("logins: a row per person, a column per tool", JSON.stringify(await page.$$eval("#usage thead th", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Person", "Last sign-in", "Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Labels", "Access", "Total"])
       && JSON.stringify(await page.$$eval("#usage tbody th", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New"]));
     const row = (n) => page.$$eval(`#usage tr[data-who="${n}"] td`, (ts) => ts.map((t) => (t.matches(".nr") ? "no right" : t.textContent)));
-    check("logins: counts per tool, the last sign-in with its tool, the total", JSON.stringify(await row("Zz Lena Lead")) === JSON.stringify(["2 Mar 2031 · Inventory", "no right", "3", "2", "no right", "no right", "no right", "5"]), await row("Zz Lena Lead"));
+    check("logins: counts per tool, the last sign-in with its tool, the total", JSON.stringify(await row("Zz Lena Lead")) === JSON.stringify(["2 Mar 2031 · Inventory", "no right", "3", "2", "no right", "no right", "no right", "no right", "no right", "5"]), await row("Zz Lena Lead"));
     check("logins: someone who never signed in is said so", (await row("Zz Nina New"))[0] === "never" && (await row("Zz Nina New")).slice(-1)[0] === "0");
     check("logins: no right to the tool: hatched and blank, with one name for a screen reader; the right but no sign-in: a dash", await page.$$eval("#usage td.nr", (ts) => ts.length > 5 && ts.every((t) => /gradient/.test(getComputedStyle(t).backgroundImage) && t.querySelectorAll(".sr-only").length === 1 && t.querySelector(".sr-only").textContent === "No right" && [...t.children].every((c) => c.matches(".sr-only") || (c.getAttribute("aria-hidden") === "true" && !c.getClientRects().length)) && !/—/.test(t.textContent)))
       && !(await page.$('#usage tr[data-who="Zz Lena Lead"] td.nr[data-tool="inventory"]')) && (await page.textContent('#usage tr[data-who="Zz Tessa Boss"] td[data-tool="crm"]')) === "—");
@@ -57,7 +57,7 @@ module.exports = async (run, browser) => {
     for (const lang of ["en", "ru"]) {
       const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { lang, hash: "#/logins" }), bad = [], seen = {};
       await page.waitForSelector("#usage");
-      await page.evaluate(() => { const d = S.logins.data; d.tools.push("access"); d.people.push({ ...d.people[1], name: "Zz Очень Длинное Имя Двойная-Фамилия", logins_n: 12345 }); d.people.forEach((p, i) => { p.tools.access = { allowed: !i, logins: i ? 0 : 1234 }; }); d.recent.push({ ...d.recent[0], who: "Zz Очень Длинное Имя Двойная-Фамилия" }); renderAll(); });
+      await page.evaluate(() => { const d = S.logins.data; d.people.push({ ...d.people[1], name: "Zz Очень Длинное Имя Двойная-Фамилия", logins_n: 12345 }); d.people.forEach((p, i) => { p.tools.access = { allowed: !i, logins: i ? 0 : 1234 }; }); d.recent.push({ ...d.recent[0], who: "Zz Очень Длинное Имя Двойная-Фамилия" }); renderAll(); });
       for (const w of [360, 390, 600, 720, 820, 989, 990, 991, 992, 1024, 1100, 1180, 1280, 1440, 1799, 1800, 1850]) {
         await page.setViewportSize({ width: w, height: 900 });
         const g = await page.evaluate(() => {

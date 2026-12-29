@@ -178,7 +178,8 @@ function drawList() {
   if (!table) return;                              // the start has not come, or the page is locked
   const L = S.list, body = table.tBodies[0];
   body.innerHTML = "";
-  const whole = (...kids) => body.append(el("tr", { class: "empty" }, el("td", { colspan: String(COLS.length + 1) }, kids)));
+  // in place of the rows: the cell of the tick boxes stays, empty, so that the row has the head's columns on paper too, where that column is left out
+  const whole = (...kids) => body.append(el("tr", { class: "empty" }, el("td", { class: "c-pick" }), el("td", { colspan: String(COLS.length) }, kids)));
   if (S.listErr) whole(errorBox("list-err", tr("Could not load the list."), S.listErr.say(), () => { listTried = true; loadList(); }));
   else if (!L) whole(el("p", { class: "loading", id: "list-loading", text: tr("Loading…") }));
   else if (!L.pieces.length) whole(el("div", { id: "list-empty" }, el("p", { class: "h2", text: tr("No pieces found.") }), el("p", { text: filterSaid() })));

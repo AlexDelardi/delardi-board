@@ -1,7 +1,7 @@
 // The Labels checks: the preview of the tags, what of it goes on paper, the question after the print window, and the record
 // of what was printed. (node qa/test.js printing)
-const zlib = require("zlib");
 const { mock, check, setup, still, callsOf, postedOf, rowsOf, words, toastText, gates, handedOver, noHScroll, shot } = require("./lib");
+const { pdfSheets } = require("../../../qa/lib/pdf.cjs");
 const STATES = require("./states");
 
 const wide = { width: 1280, height: 800 };
@@ -105,73 +105,8 @@ async function pushAway(page) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- paper
-// The sheets of a PDF as Chromium writes it, in their order: of each its size in points and the text on it. The size is the
-// sheet's /MediaBox (its own, or the one it has from the list of sheets above it); streams are inflated. A font's letters
-// are read from its /ToUnicode table; where the PDF says what a run of signs stands for (/ActualText: digits set in
-// figures of one width), that is taken instead.
-function pdfSheets(pdf) {
-  const raw = pdf.toString("latin1"), objs = new Map();
-  for (const m of raw.matchAll(/(?:^|[\r\n])(\d+) 0 obj\b([\s\S]*?)endobj/g)) {
-    const at = m[2].search(/stream\r?\n/), dict = at < 0 ? m[2] : m[2].slice(0, at);
-    let body = null;
-    if (at >= 0) {
-      const from = m.index + m[0].indexOf(m[2]) + at + m[2].slice(at).match(/stream\r?\n/)[0].length, bytes = pdf.subarray(from, raw.indexOf("endstream", from));
-      try { body = /FlateDecode/.test(dict) ? zlib.inflateSync(bytes).toString("latin1") : bytes.toString("latin1"); } catch (e) { body = ""; }
-    }
-    objs.set(Number(m[1]), { dict, body });
-  }
-  // objects kept inside a compressed stream (/ObjStm): "number offset" pairs, then the objects themselves
-  for (const o of [...objs.values()]) {
-    if (!/\/Type\s*\/ObjStm\b/.test(o.dict) || !o.body) continue;
-    const first = Number((/\/First (\d+)/.exec(o.dict) || [0, 0])[1]), head = o.body.slice(0, first).trim().split(/\s+/).map(Number);
-    for (let i = 0; i + 1 < head.length; i += 2) if (!objs.has(head[i])) objs.set(head[i], { dict: o.body.slice(first + head[i + 1], i + 3 < head.length ? first + head[i + 3] : undefined), body: null });
-  }
-  const hex = (h) => { let s = ""; for (let i = 0; i + 4 <= h.length; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4), 16)); return s; };
-  const fonts = new Map();
-  for (const [n, o] of objs) {
-    const u = /\/ToUnicode (\d+) 0 R/.exec(o.dict), cmap = u && objs.get(Number(u[1])) ? objs.get(Number(u[1])).body || "" : null;
-    if (cmap === null) continue;
-    const map = new Map(), size = (/begincodespacerange\s*<([0-9A-Fa-f]+)>/.exec(cmap) || [0, "0000"])[1].length;
-    for (const part of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const c of part[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(parseInt(c[1], 16), hex(c[2]));
-    for (const part of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const c of part[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
-      for (let k = parseInt(c[1], 16), d = parseInt(c[3], 16); k <= parseInt(c[2], 16); k++, d++) map.set(k, String.fromCharCode(d));
-    }
-    fonts.set(n, { map, size });
-  }
-  // a text as the PDF writes it: (plain, a bracket with \ before it) or <FEFF, then four hex digits a letter>
-  const said = (plain, hx) => (hx !== undefined ? hex(hx.replace(/^FEFF/i, "")) : plain.replace(/\\([()\\])/g, "$1"));
-  const textOf = (stream, names) => {
-    let font = null, out = "", actual = false;
-    for (const t of stream.matchAll(/\/(\w+) [\d.]+ Tf|\/ActualText\s*(?:\(((?:[^()\\]|\\.)*)\)|<([0-9A-Fa-f]*)>)|\bEMC\b|<([0-9A-Fa-f]+)>\s*Tj|\[([^\]]*)\]\s*TJ|\bET\b/g)) {
-      if (t[1]) { font = fonts.get(names.get(t[1])); continue; }
-      if (t[0] === "ET") { out += "\n"; continue; }
-      if (t[0] === "EMC") { actual = false; continue; }
-      if (t[2] !== undefined || t[3] !== undefined) { out += said(t[2], t[3]); actual = true; continue; }
-      if (actual) continue;                              // what is drawn here was said by the /ActualText before it
-      for (const s of (t[4] ? [t[4]] : [...t[5].matchAll(/<([0-9A-Fa-f]+)>/g)].map((x) => x[1]))) {
-        if (!font) { out += "?"; continue; }
-        for (let i = 0; i + font.size <= s.length; i += font.size) out += font.map.get(parseInt(s.slice(i, i + font.size), 16)) || "?";
-      }
-    }
-    return out;
-  };
-  const sheets = [], seen = new Set();
-  const walk = (n, box) => {
-    const o = objs.get(n);
-    if (!o || seen.has(n)) return;
-    seen.add(n);
-    const b = /\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(o.dict), mine = b ? [Number(b[3]) - Number(b[1]), Number(b[4]) - Number(b[2])] : box;
-    if (/\/Type\s*\/Pages\b/.test(o.dict)) { for (const k of (/\/Kids\s*\[([^\]]*)\]/.exec(o.dict) || [0, ""])[1].matchAll(/(\d+) 0 R/g)) walk(Number(k[1]), mine); return; }
-    if (!/\/Type\s*\/Page\b/.test(o.dict)) return;
-    const res = /\/Resources (\d+) 0 R/.exec(o.dict), where = res && objs.get(Number(res[1])) ? objs.get(Number(res[1])).dict : o.dict, names = new Map();
-    for (const f of where.matchAll(/\/(F\d+) (\d+) 0 R/g)) names.set(f[1], Number(f[2]));
-    const c = /\/Contents\s*(?:\[([^\]]*)\]|(\d+) 0 R)/.exec(o.dict), streams = !c ? [] : c[1] !== undefined ? [...c[1].matchAll(/(\d+) 0 R/g)].map((x) => Number(x[1])) : [Number(c[2])];
-    sheets.push({ w: mine ? mine[0] : 0, h: mine ? mine[1] : 0, text: streams.map((s) => (objs.get(s) && objs.get(s).body ? textOf(objs.get(s).body, names) : "")).join("") });
-  };
-  const root = [...objs.values()].find((o) => /\/Type\s*\/Catalog\b/.test(o.dict)), top = root && /\/Pages (\d+) 0 R/.exec(root.dict);
-  if (top) walk(Number(top[1]), null);
-  return sheets;
-}
+// The sheets of a PDF are read by the reader the shared paper checks use (qa/lib/pdf.cjs pdfSheets): of each sheet its size
+// in points, the text on it and what is filled on it.
 // Chromium tells the page of a print for a PDF too (beforeprint, afterprint): with the preview open the page then asks its
 // question, as after a print from the browser's own menu. A question that was not there before is answered "No" here.
 async function paper(page) {
@@ -186,6 +121,19 @@ const failure = (page) => page.$$eval("#record-err p", (ps) => ps.map((p) => p.t
 const sheetOf = (s, id) => Math.abs(s.w - SIZE[id][0] * PT) <= 1 && Math.abs(s.h - SIZE[id][1] * PT) <= 1;
 const a4 = (s) => Math.abs(s.w - 210 * PT) <= 1 && Math.abs(s.h - 297 * PT) <= 1;
 const sizesOf = (sheets) => sheets.map((s) => Math.round(s.w * 100) / 100 + " x " + Math.round(s.h * 100) / 100);
+// Where the QR lies on a sheet of the PDF itself, in mm from the sheet's top left corner (left, top, right, bottom): the box
+// around everything that is filled in black there, text apart. The QR is all a tag fills, so anything else filled on the
+// sheet moves the box. Its place (tagdraw.js): on today's tag 352 and 82 printer dots from the corner, on the dumbbell 16
+// and 20, and 21 squares of 4 or 3 dots each way; a dot is 0.125 mm. On the dots means on them: a hundredth of a millimetre
+// is let pass, far less than a dot, so that a print step that scales the tag by a hundredth is seen on the small QR too.
+const QR_AT = { tag_58x31: [44, 10.25, 54.5, 20.75], dumbbell_56x13: [2, 2.5, 9.875, 10.375] };
+function qrOn(sheet) {
+  const black = sheet.shapes.filter((b) => b.rgb.every((v) => v === 0));
+  return black.length ? [Math.min(...black.map((b) => b.x0)), Math.min(...black.map((b) => b.y0)), Math.max(...black.map((b) => b.x1)), Math.max(...black.map((b) => b.y1))].map((v) => Math.round(v / PT * 10000) / 10000) : null;
+}
+const qrInPlace = (sheets, id) => sheets.length > 0 && sheets.every((s) => { const at = qrOn(s); return !!at && at.every((v, i) => Math.abs(v - QR_AT[id][i]) <= 0.01); });
+// How the tags of the sheet end their paper, as the page is laid out for it: break-after of each, in their order.
+const breaks = (page) => page.$$eval("#print-sheet .lbl-tag", (tags) => tags.map((t) => getComputedStyle(t).breakAfter).join());
 // What of the page a sheet must never hold: the bar, the list, the preview's own words, a button.
 const OF_THE_PAGE = /Preview|Back|Print|Choose the printer|Notes|chosen|Clear|Zz Tessa|Lock|Layout|No tag yet|NO TAG YET|In stock|Did the tags|Yes, all|Not all|Loading/;
 
@@ -596,12 +544,14 @@ module.exports = async (run, browser) => {
     check("paper: each sheet holds its tag, in the list's order", sheets.length === 3 && sheets.every((s, i) => flat(s.text).includes(drawn[i].serial) && flat(s.text).includes(drawn[i].code) && !sheets.some((o, j) => j !== i && flat(o.text).includes(drawn[i].code))), sheets.map((s) => flat(s.text).slice(0, 80)));
     check("paper: and nothing else: its text is the tag's own words, sign for sign", sheets.length === 3 && sheets.every((s, i) => flat(s.text) === flat(drawn[i].words)), sheets.map((s, i) => [flat(s.text), flat(drawn[i].words)]));
     check("paper: no word of the bar, the list, the preview or a button", !sheets.some((s) => OF_THE_PAGE.test(s.text)) && OF_THE_PAGE.test(listed) && OF_THE_PAGE.test(await page.evaluate(() => document.querySelector("#print-view").innerText)), sheets.map((s) => (OF_THE_PAGE.exec(s.text) || [""])[0]));
+    check("paper: in the PDF itself the QR lies 44 to 54.5 mm across and 10.25 to 20.75 mm down on every sheet, on the printer's dots, and nothing else is filled there", sheets.length === 3 && qrInPlace(sheets, "tag_58x31"), sheets.map(qrOn));
     // the same, as the page is laid out for paper
     await page.emulateMedia({ media: "print" });
     const laid = await page.evaluate(() => ({ other: [...document.body.querySelectorAll("*")].filter((n) => n.getClientRects().length && !n.closest("#print-sheet")).map((n) => n.localName + (n.id ? "#" + n.id : "")).slice(0, 6),
       tags: [...document.querySelectorAll("#print-sheet .lbl-tag")].map((t) => { const r = t.getBoundingClientRect(); return [r.width, r.height]; }), view: document.querySelectorAll("#print-view .lbl-tag").length }));
     check("paper: laid out for paper, nothing but #print-sheet is drawn", laid.other.length === 0 && laid.view === 3, laid.other);
     check("paper: and each tag has its true size", laid.tags.length === 3 && laid.tags.every(([w, h]) => Math.abs(w - 58 * MM) < 0.1 && Math.abs(h - 31 * MM) < 0.1), laid.tags);
+    check("paper: every tag but the last ends its sheet, and no sheet follows the last (break-after: page, page, auto)", (await breaks(page)) === "page,page,auto", await breaks(page));
     await page.emulateMedia({ media: null });
     // the question is open: an iPad draws its print preview late, and must still find the tags alone
     await print(page);
@@ -620,10 +570,12 @@ module.exports = async (run, browser) => {
     const bells = await tagsIn(page, "#print-sheet");
     check("paper: four dumbbell tags give four sheets of 56 x 13 mm (158.74 x 36.85 pt, within a point)", sheets.length === 4 && sheets.every((s) => sheetOf(s, "dumbbell_56x13")), sizesOf(sheets));
     check("paper: each with its own tag and nothing else", sheets.length === 4 && sheets.every((s, i) => flat(s.text) === flat(bells[i].words)) && !sheets.some((s) => OF_THE_PAGE.test(s.text)), sheets.map((s, i) => [flat(s.text), flat(bells[i].words)]));
+    check("paper: in the PDF itself the dumbbell's QR lies 2 to 9.875 mm across and 2.5 to 10.375 mm down on every sheet, on the printer's dots, and nothing else is filled there", sheets.length === 4 && qrInPlace(sheets, "dumbbell_56x13"), sheets.map(qrOn));
     await page.emulateMedia({ media: "print" });
     const bell = await page.evaluate(() => [...document.querySelectorAll("#print-sheet .lbl-tag")].map((t) => { const r = t.getBoundingClientRect(); return [r.width, r.height]; }));
     check("paper: a dumbbell tag has its true size, and its outline is not on paper", bell.length === 4 && bell.every(([w, h]) => Math.abs(w - 56 * MM) < 0.1 && Math.abs(h - 13 * MM) < 0.1)
       && (await page.evaluate(() => [...document.querySelectorAll(".pv-outline")].every((o) => o.getClientRects().length === 0))), bell);
+    check("paper: every dumbbell but the last ends its sheet (break-after: page, page, page, auto)", (await breaks(page)) === "page,page,page,auto", await breaks(page));
     await page.emulateMedia({ media: null });
     await page.keyboard.press("Escape"); await closed(page);
     check("paper: no script errors", errors.length === 0, errors);

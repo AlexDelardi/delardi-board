@@ -146,7 +146,7 @@ function me(token) {
   return u;
 }
 function usage(days) {
-  const tools = ["registry", "inventory", "crm", "catalogue", "tasks", "performance"];
+  const tools = ["registry", "inventory", "crm", "catalogue", "tasks", "performance", "labels", "access"];
   const row = (name, active, last_at, last_tool, per) => ({ name, active, last_at, last_tool, logins_7: Object.values(per).reduce((a, b) => a + b, 0), days_7: Object.keys(per).length, logins_n: Object.values(per).reduce((a, b) => a + b, 0), days_n: Object.keys(per).length,
     tools: Object.fromEntries(tools.map((t) => [t, { allowed: t in per || name === "Zz Tessa Boss", logins: per[t] || 0, days: per[t] ? 1 : 0, last_at: per[t] ? last_at : null }])) });
   return { as_of: "2031-03-03T06:00:00Z", today: "2031-03-03", days, since: "2031-02-20T05:00:00Z", tools,

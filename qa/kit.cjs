@@ -87,8 +87,8 @@ ok(/input\[aria-invalid="true"\][^{]*{[^}]*border-color:\s*var\(--alert\)/.test(
 ok(!exists('ui/tools.js'), 'ui/tools.js is gone (its one function was unused)');
 // The tool list: ui/registry.json is what hub_registry() returns (qa/registry-parity.sh compares them); the kit reads it.
 const REG = JSON.parse(read('ui/registry.json'));
-ok(Array.isArray(REG) && REG.length === 7, 'ui/registry.json has 7 entries');
-ok(REG.map(t => t.id).join() === 'registry,inventory,crm,catalogue,tasks,performance,access', 'registry ids, in order');
+ok(Array.isArray(REG) && REG.length === 8, 'ui/registry.json has 8 entries');
+ok(REG.map(t => t.id).join() === 'registry,inventory,crm,catalogue,tasks,performance,labels,access', 'registry ids, in order');
 ok(REG.every(t => t.name && t.name.en && t.name.ru && t.short && t.short.en && t.short.ru && t.desc && t.art && /^(grey|hide)$/.test(t.no_right) && Array.isArray(t.aliases)), 'registry entry fields');
 ok(exists('ui/registry.js') && exists('ui/inline_registry.py'), 'ui/registry.js and ui/inline_registry.py exist');
 const regSrc = read('ui/registry.js');
@@ -134,17 +134,17 @@ const session = extra => Object.assign({ token: 't', name: 'ZzTest', expires_at:
 const ids = w => w.run('kitTools().map(t => t.id).join()');
 let w = world();
 ok(w.run('typeof KIT_TOOLS') === 'undefined', 'KIT_TOOLS (the hand-written list) is gone');
-ok(ids(w) === REG.map(t => t.id).join(), 'no session: kitTools() has the 7 built-in entries');
+ok(ids(w) === REG.map(t => t.id).join(), 'no session: kitTools() has the 8 built-in entries');
 w = world(session({ tools: { sales: true, stock: true } }));
-ok(ids(w) === REG.map(t => t.id).join(), 'a session stored before go-live (no registry): the 7 built-in entries');
+ok(ids(w) === REG.map(t => t.id).join(), 'a session stored before go-live (no registry): the 8 built-in entries');
 w = world(session({ registry: [] }));
 ok(ids(w) === REG.map(t => t.id).join(), 'an empty stored registry: the built-in entries');
-const eighth = { id: 'zzextra', aliases: [], name: { en: 'Zz Extra Tool', ru: 'Зз Доп' }, short: { en: 'ZzExtra', ru: 'ЗзДоп' }, desc: { en: 'd', ru: 'д' }, art: 'x.webp', no_right: 'grey' };
-w = world(session({ registry: REG.concat([eighth]) }));
-ok(ids(w).split(',').length === 8, 'a stored registry of 8 entries: 8 tools');
+const ninth = { id: 'zzextra', aliases: [], name: { en: 'Zz Extra Tool', ru: 'Зз Доп' }, short: { en: 'ZzExtra', ru: 'ЗзДоп' }, desc: { en: 'd', ru: 'д' }, art: 'x.webp', no_right: 'grey' };
+w = world(session({ registry: REG.concat([ninth]) }));
+ok(ids(w).split(',').length === 9, 'a stored registry of 9 entries: 9 tools');
 let m = w.menu('registry', 'en');
-ok(m.length === 8 && m[7].textContent === 'ZzExtra' && m[7].getAttribute('href') === '../zzextra/', 'the eighth tool is in the menu by its short name, with no rebuild');
-ok(w.menu('registry', 'ru')[7].textContent === 'ЗзДоп', 'the eighth tool in Russian');
+ok(m.length === 9 && m[8].textContent === 'ZzExtra' && m[8].getAttribute('href') === '../zzextra/', 'the ninth tool is in the menu by its short name, with no rebuild');
+ok(w.menu('registry', 'ru')[8].textContent === 'ЗзДоп', 'the ninth tool in Russian');
 w = world(session({ registry: REG.filter(t => t.id !== 'crm') }));
 ok(!ids(w).split(',').includes('crm') && !w.menu('registry').some(n => n.textContent === 'CRM'), 'an entry missing from the stored list is not in the menu');
 ok(w.run('kitTool("crm")') === null, 'kitTool of an entry missing from the stored list is null');
@@ -152,20 +152,20 @@ ok(w.run('kitTool("crm")') === null, 'kitTool of an entry missing from the store
 const good = REG[2];
 const bads = ['../../x', 'a/b', 'https://evil.example', 'Registry', 'abcdefghijklmnopqrstu', '', 'a', 'x y'];
 for (const bad of bads) {
-  w = world(session({ registry: [Object.assign({}, eighth, { id: bad }), good] }));
+  w = world(session({ registry: [Object.assign({}, ninth, { id: bad }), good] }));
   ok(ids(w) === 'crm', 'a stored entry with the id ' + JSON.stringify(bad) + ' is ignored');
   ok(w.run('kitTool(' + JSON.stringify(bad) + ')') === null && w.run('kitToolHref(' + JSON.stringify(bad) + ", '', '')") === null, 'kitTool and kitToolHref of ' + JSON.stringify(bad) + ' are null, even with base empty');
   ok(!w.menu('crm').some(n => n.getAttribute('href') && !/^\.\.\/[a-z]{2,20}\/$/.test(n.getAttribute('href'))), 'no menu address from ' + JSON.stringify(bad));
 }
-w = world(session({ registry: [Object.assign({}, eighth, { id: '../../x' })] }));
+w = world(session({ registry: [Object.assign({}, ninth, { id: '../../x' })] }));
 ok(ids(w) === REG.map(t => t.id).join(), 'a stored list with no well-formed entry: the built-in copy');
-w = world(session({ registry: [Object.assign({}, eighth, { aliases: ['zzold', '../x', 'A', 5, null, 'https://e.example'] })] }));
+w = world(session({ registry: [Object.assign({}, ninth, { aliases: ['zzold', '../x', 'A', 5, null, 'https://e.example'] })] }));
 ok(w.run('kitTool("zzextra").aliases.join()') === 'zzold' && w.run('kitTool("zzold").id') === 'zzextra' && w.run('kitTool("../x")') === null && w.run('kitToolHref("https://e.example", "", "")') === null, 'a bad alias is dropped, the entry stays');
 for (const [what, reg] of [['an object', { id: 'crm' }], ['a string', 'crm'], ['a number', 5], ['null', null], ['true', true]]) {
   w = world(session({ registry: reg }));
-  ok(ids(w) === REG.map(t => t.id).join() && w.menu('registry').length === 7, 'a stored registry that is ' + what + ': the built-in copy');
+  ok(ids(w) === REG.map(t => t.id).join() && w.menu('registry').length === 8, 'a stored registry that is ' + what + ': the built-in copy');
 }
-w = world(session({ registry: [null, 5, 'crm', [], undefined, eighth] }));
+w = world(session({ registry: [null, 5, 'crm', [], undefined, ninth] }));
 ok(ids(w) === 'zzextra', 'null, numbers, strings and arrays inside the stored list are skipped');
 w = world(session({ registry: [{ id: 'zzbare' }, { id: 'zzhalf', name: { en: 'Zz Half' }, short: 'x' }, { id: 'zzobj', name: { en: {}, ru: 7 }, short: { en: null } }] }));
 ok(w.run('kitToolName("zzbare", "en")') === 'zzbare' && w.run('kitToolName("zzbare", "ru", true)') === 'zzbare', 'an entry with no name and no short still gives a usable name (the label)');
@@ -173,7 +173,7 @@ ok(w.run('kitToolName("zzhalf", "ru")') === 'Zz Half' && w.run('kitToolName("zzh
 ok(w.run('kitToolName("zzobj", "en")') === 'zzobj' && w.run('kitToolName("zzobj", "ru", true)') === 'zzobj' && !/object/.test(w.run('kitToolName("zzobj", "en")')), 'a name that is an object or a number is never shown');
 ok(w.menu('zzbare').every(n => !/object/i.test(n.textContent) && n.textContent), 'the menu has a text for every entry');
 w = world(); w.store.delardi_session = '{not json';
-ok(ids(w) === REG.map(t => t.id).join() && w.run('kitHubAllowed("crm")') === true && w.menu('registry').length === 7, 'invalid JSON in the session: the built-in copy');
+ok(ids(w) === REG.map(t => t.id).join() && w.run('kitHubAllowed("crm")') === true && w.menu('registry').length === 8, 'invalid JSON in the session: the built-in copy');
 w = world(session({ tools: { registry: 'yes', inventory: 1, crm: null, catalogue: true } }));
 ok(w.run('kitHubAllowed("registry")') === false && w.run('kitHubAllowed("inventory")') === false && w.run('kitHubAllowed("crm")') === false && w.run('kitHubAllowed("catalogue")') === true && w.run('kitHubAllowed("tasks")') === true, 'kitHubAllowed: only true allows; no entry is unknown');
 w = world();
@@ -196,17 +196,17 @@ ok(m[0].getAttribute('aria-current') === 'page' && m[0].tagName === 'SPAN' && m.
 ok(m[1].getAttribute('href') === '../inventory/', 'menu links use the id');
 ok(w.menu('performance', 'ru').map(n => n.textContent).join('|') === REG.map(t => t.short.ru).join('|'), 'the menu in Russian');
 const lookAt = tools => { const ww = world(session({ tools })); return ww.menu('registry', 'en'); };
-m = lookAt({ registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: true });
+m = lookAt({ registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, labels: true, access: true });
 ok(m.some(n => n.textContent === 'Access' && n.tagName === 'A'), 'the menu lists Access for a person with the right');
-m = lookAt({ registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: false });
+m = lookAt({ registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, labels: true, access: false });
 const acc = m.find(n => n.textContent.startsWith('Access'));
-ok(m.length === 7 && acc && acc.tagName === 'SPAN' && acc.getAttribute('href') === null && acc.getAttribute('aria-disabled') === 'true' && acc.title === 'No access', 'the menu lists Access greyed without the right, no link, and says why (no_right: grey, since wave 6)');
+ok(m.length === 8 && acc && acc.tagName === 'SPAN' && acc.getAttribute('href') === null && acc.getAttribute('aria-disabled') === 'true' && acc.title === 'No access', 'the menu lists Access greyed without the right, no link, and says why (no_right: grey, since wave 6)');
 { // a tool whose row says hide is still left out without the right, and is there with it
-  const hidden = REG.concat([Object.assign({}, eighth, { no_right: 'hide' })]);
+  const hidden = REG.concat([Object.assign({}, ninth, { no_right: 'hide' })]);
   const names = zzextra => world(session({ registry: hidden, tools: { zzextra } })).menu('registry', 'en').map(n => n.textContent);
-  ok(names(false).length === 7 && !names(false).includes('ZzExtra') && names(true).includes('ZzExtra'), 'a tool with no_right hide is not listed without the right');
+  ok(names(false).length === 8 && !names(false).includes('ZzExtra') && names(true).includes('ZzExtra'), 'a tool with no_right hide is not listed without the right');
 }
-m = lookAt({ registry: true, inventory: false, crm: true, catalogue: true, tasks: true, performance: false, access: false });
+m = lookAt({ registry: true, inventory: false, crm: true, catalogue: true, tasks: true, performance: false, labels: true, access: false });
 const grey = m.filter(n => n.getAttribute('aria-disabled'));
 ok(grey.map(n => n.textContent).join() === 'Inventory,Performance,Access' && grey.every(n => n.tagName === 'SPAN' && n.getAttribute('href') === null), 'a greyed entry is listed, is not a link');
 m = lookAt({ sales: true, stock: false, perf: false, crm: true });
@@ -222,8 +222,8 @@ w = world();
 ok(w.run("kitHubNext('sales')").startsWith('next=registry') && w.run("kitHubNext('perf', 'idle')") === 'next=performance&why=idle' && w.run("kitHubNext('access')") === 'next=access', "kitHubNext('sales') starts with next=registry");
 w = world(session({ registry: REG, tools: { crm: true } }));
 w.run("kitHubWrite({ token: 't2', name: 'ZzTest', expires_at: '2099-01-01T00:00:00Z', tools: { crm: true } })");
-ok(JSON.parse(w.store.delardi_session).registry.length === 7 && JSON.parse(w.store.delardi_session).token === 't2', 'kitHubWrite keeps the stored registry when the new session has none');
-w.run("kitHubWrite({ token: 't3', name: 'ZzTest', expires_at: '2099-01-01T00:00:00Z', tools: {}, registry: [" + JSON.stringify(eighth) + "] })");
+ok(JSON.parse(w.store.delardi_session).registry.length === 8 && JSON.parse(w.store.delardi_session).token === 't2', 'kitHubWrite keeps the stored registry when the new session has none');
+w.run("kitHubWrite({ token: 't3', name: 'ZzTest', expires_at: '2099-01-01T00:00:00Z', tools: {}, registry: [" + JSON.stringify(ninth) + "] })");
 ok(JSON.parse(w.store.delardi_session).registry.length === 1, 'kitHubWrite stores a new registry when it is given');
 w = world();
 w.run("kitHubWrite({ token: 't4', name: 'ZzTest', expires_at: '2099-01-01T00:00:00Z', tools: {} })");
@@ -279,7 +279,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 (async () => {
   const CAT = 'https://t.example/catalogue/#/model/zz-1?v=zz-1a';
   ok(exists('ui/back.js'), 'ui/back.js exists');
-  for (const t of ['access', 'catalogue', 'crm', 'inventory', 'performance', 'registry', 'tasks', 'home']) {
+  for (const t of ['access', 'catalogue', 'crm', 'inventory', 'labels', 'performance', 'registry', 'tasks', 'home']) {
     const b = read(t + '/src/build.py');
     ok(b.split('\n').some(l => l.indexOf("unsaved.js'") >= 0 && l.indexOf("unsaved.js'") < l.indexOf("back.js'") && l.indexOf("back.js'") < l.indexOf("shell.js'")), t + '/src/build.py inlines ui/back.js after unsaved.js and before shell.js');
   }

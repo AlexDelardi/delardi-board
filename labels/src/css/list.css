@@ -40,8 +40,11 @@
 .state.bad { color: var(--alert); }
 .state-ic { flex: none; width: 20px; height: 20px; }
 .state-ic svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-/* in place of the rows: on its way, nothing found, not loaded */
+/* in place of the rows: on its way, nothing found, not loaded. The row keeps the tick boxes' cell, empty (list.js), and the
+   words stand in the middle of the whole table all the same: 52 px more at their right, the width of that cell. */
 .tbl.pieces .empty td { padding: 32px 12px; color: var(--slate); text-align: center; white-space: normal; }
+.tbl.pieces .empty td.c-pick { padding: 0; }
+.tbl.pieces .empty td:last-child { padding-right: 64px; }
 .tbl.pieces tr.empty, .tbl.pieces tr.empty:hover { background: none; }
 .tbl.pieces .empty .loading { padding: 0; }
 .tbl.pieces .empty .err-box { margin: 0; }
@@ -75,6 +78,8 @@
   .tbl.pieces tbody tr[data-id] > td.c-arrived.none { display: none; }
   .tbl.pieces tbody td.c-tag { order: 9; margin-left: auto; }
   .tbl.pieces tr.empty, .tbl.pieces tr.empty td { display: block; height: auto; }
+  .tbl.pieces tr.empty td.c-pick { display: none; }
+  .tbl.pieces tr.empty td:last-child { padding-right: 12px; }
 }
 @media screen and (max-width: 599px) {
   .tbl.pieces tbody tr[data-id] { padding-right: 8px; }

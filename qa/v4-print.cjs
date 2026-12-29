@@ -17,13 +17,20 @@
 // are a named page (till-list) for the Tickets list and a ticket only, and the receipt is left out of the rule about
 // margins on purpose. For it: no page rule reaches it, nothing but the receipt is on the paper, its head and its Training
 // band may be dark, and nothing is cut at A4 and on a roll of 80 mm (2 mm kept free at each side).
+// The tags of Labels (TAGS: the preview of the chosen tags is open, with or without the question after a print over it) are
+// a third thing: the paper is the tag itself, one tag to a sheet of the tag's own size (58 × 31 mm, or 56 × 13 mm for the
+// dumbbell), without a margin. For them the browser's PDF is read sheet by sheet (qa/lib/pdf.cjs): as many sheets as tags
+// wait for the paper, each of its tag's size within a point (Chromium brings a sheet to whole pixels), each with the words
+// of its own tag and no other, so none is empty; nothing but the tags is drawn; and the three rules of `cut` are asked at
+// the width of the tag's sheet in place of A4. Every other rule holds for them as for any sheet. Without the preview the
+// same page prints its list on A4, as every tool.
 // Then changed copies, each of which must fail its own check and no other.
 // Not seen here: Safari's own print (an iPad), and a printer's own margins.
 // Run from anywhere:  node qa/v4-print.cjs     TOOLS=inventory one tool; V4_JOBS=n (default 4); PDF=<folder> keeps the PDFs.
 'use strict';
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
-const V4 = require('./lib/v4checks.cjs'), T = require('./lib/v4tools.cjs');
+const V4 = require('./lib/v4checks.cjs'), T = require('./lib/v4tools.cjs'), { pdfSheets } = require('./lib/pdf.cjs');
 
 const PRINT = {
   catalogue: ['start', 'brands', 'list', 'model', 'model-held', 'selection', 'reports', 'client-list', 'client-model'],
@@ -31,11 +38,14 @@ const PRINT = {
   crm: ['clients', 'list-full', 'list-pills', 'list-rep', 'client-overview', 'client-full-record', 'client-purchases', 'client-cleanup', 'client-history', 'client-dnc', 'client-long-names', 'cockpit', 'cockpit-manager', 'insights-full', 'insights-numbers'],
   registry: ['tickets', 'tickets-long', 'ticket', 'ticket-long', 'ticket-voided', 'ticket-compare', 'receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'],
   tasks: ['my', 'my-full', 'my-undo', 'team', 'team-full', 'team-back', 'team-waiting', 'done-full', 'archive', 'task', 'task-full', 'task-edit', 'task-edit-full', 'task-new', 'task-archived', 'task-history'],
+  labels: ['list', 'list-all', 'list-price-changed', 'list-empty', 'list-many', 'preview-58', 'preview-dumbbell', 'preview-notes', 'ask-printed', 'ask-some', 'record-failed'],
   home: ['tiles', 'tiles-few-rights'],
   access: ['people', 'people-full', 'person', 'code-shown', 'code-new', 'rights-nobody', 'rights-lead', 'rights-off', 'rights-rich', 'rights-paper', 'rights-unsure', 'rights-who', 'history-all', 'history-one', 'devices', 'devices-many', 'devices-rename', 'notices', 'notices-many', 'logins', 'logins-many', 'logins-none'],
   performance: ['month', 'month-usd', 'month-neg', 'month-empty', 'year', 'year-neg', 'brands', 'brands-neg', 'incentive', 'incentive-viewer', 'inputs', 'inputs-viewer', 'managers', 'managers-past', 'my-seller', 'rules']
 };
 const RECEIPT = { of: ['receipt', 'receipt-posted', 'receipt-training', 'ticket-receipt'], sel: '.receipt', dark: '.rc-mast, .rc-train', roll: 76 };
+// sel: the tags that wait for the paper, in their order; mm: the sheet of a tag by its layout (the tag's own class), width and height
+const TAGS = { of: ['preview-58', 'preview-dumbbell', 'preview-notes', 'ask-printed', 'ask-some', 'record-failed'], sel: '#print-sheet .lbl-tag', mm: { tag_58x31: [58, 31], dumbbell_56x13: [56, 13] } };
 // what must be on the paper, where it is not what the state must show on the screen: a window over the page, or an answer
 // being given, is not printed
 const CLIENT = ['#drawer-title', '#card-panel .frame'], WHO = ['#who-list .person-name'];
@@ -45,7 +55,7 @@ const PAPER = { 'my-undo': ['#screen-my li.task'], 'done-full': ['#screen-done l
 const NEVER = { access: '#person-panel, .code, .code-row, #code-dialog' };
 // the grounds that are the figure itself
 const DATA = { crm: '.heat, .heat-scale i, .part, .sw, .fill, .brand-bars i, .abc', performance: '.key, .ly-bar, .br-fill, .meter, .meter-fill, .my-bar, .my-fill' };
-const WINDOWS = [[1280, 800], [768, 1024]], A4 = 210 / 25.4 * 96, MM = 96 / 25.4;
+const WINDOWS = [[1280, 800], [768, 1024]], A4 = 210 / 25.4 * 96, MM = 96 / 25.4, PT = 72 / 25.4;
 const CHECKS = ['content', 'cut', 'ink', 'heads', 'apart'];
 const APART = 4;         // px, and half as much again as the space inside a figure of 11 px (2.8)
 const DARK_MAX = 4000;   // px²: about 2.8 cm², a tag or a badge
@@ -54,10 +64,21 @@ const only = (process.env.TOOLS || '').split(',').filter(Boolean), JOBS = Math.m
 
 async function onPaper(o) {
   const out = { content: [], cut: [], ink: [], heads: [], apart: [] }, page = o.page, slip = o.tool === T.TOOLS.registry && RECEIPT.of.includes(o.state.name) ? RECEIPT : null, add = (k, list) => list.forEach(f => out[k].push(f.selector + ': ' + f.detail));
+  // the tags that wait for the paper: of each its layout and its words, one after the other
+  const tags = o.tool === T.TOOLS.labels && TAGS.of.includes(o.state.name) ? TAGS : null;
+  const waits = tags ? await page.$$eval(tags.sel, (ns) => ns.map(n => ({ layout: Array.from(n.classList).find(c => c !== 'lbl-tag'), words: Array.from(n.querySelectorAll('.tbox')).map(b => b.textContent).join('') }))) : [];
   // the browser's own PDF first, from the window as it stands
   const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
   const text = pdf.toString('latin1'), sheets = (text.match(/\/Type\s*\/Page\b/g) || []).length, box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/.exec(text);
-  if (!sheets || !box || Math.abs(box[1] - 595) > 2 || Math.abs(box[2] - 842) > 2) out.content.push('the PDF: ' + sheets + ' sheets of ' + (box ? box[1] + ' × ' + box[2] : '?') + ' pt; expected upright A4');
+  if (tags) {
+    const got = pdfSheets(pdf), flat = (t) => t.replace(/\s+/g, ''), pt = (n) => Math.round(n * 100) / 100;
+    if (!waits.length || got.length !== waits.length) out.content.push('the PDF: ' + got.length + ' sheets for ' + waits.length + ' tags; expected a sheet for each tag and none more');
+    got.forEach((sh, i) => {
+      const t = waits[i], mm = t && tags.mm[t.layout];
+      if (mm && (Math.abs(sh.w - mm[0] * PT) > 1 || Math.abs(sh.h - mm[1] * PT) > 1)) out.content.push('the PDF: sheet ' + (i + 1) + ' is ' + pt(sh.w) + ' × ' + pt(sh.h) + ' pt; expected its tag\'s ' + mm[0] + ' × ' + mm[1] + ' mm (' + pt(mm[0] * PT) + ' × ' + pt(mm[1] * PT) + ' pt)');
+      if (!t || !mm || flat(sh.text) !== flat(t.words)) out.content.push('the PDF: sheet ' + (i + 1) + (flat(sh.text) ? ' reads "' + flat(sh.text).slice(0, 40) + '"; expected ' + (t ? 'its tag and nothing else, "' + flat(t.words).slice(0, 40) + '"' : 'no such sheet') : ' is empty'));
+    });
+  } else if (!sheets || !box || Math.abs(box[1] - 595) > 2 || Math.abs(box[2] - 842) > 2) out.content.push('the PDF: ' + sheets + ' sheets of ' + (box ? box[1] + ' × ' + box[2] : '?') + ' pt; expected upright A4');
   // what a page does itself just before it is printed (a box's text as text, folded parts opened): a real print says so, the emulated one does not
   await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
   await page.emulateMedia({ media: 'print' });
@@ -74,10 +95,12 @@ async function onPaper(o) {
     return at && at.every(x => x !== null) ? at : null;
   }, slip && slip.sel);
   if (slip ? margin : !margin) out.content.push(slip ? margin + ' reaches the receipt; its paper is the printer\'s' : 'the page gives no @page margins');
-  await page.setViewportSize({ width: Math.floor(A4 - (margin && !slip ? margin[0] + margin[1] : 20 * MM)), height: 1000 });
+  // the width of the paper: A4 inside its margins; for a tag its own sheet (to the next whole pixel)
+  const sheet = tags && waits.length && tags.mm[waits[0].layout];
+  await page.setViewportSize({ width: sheet ? Math.ceil(sheet[0] * MM) : Math.floor(A4 - (margin && !slip ? margin[0] + margin[1] : 20 * MM)), height: 1000 });
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   await V4.ensure(page);
-  const gone = await page.evaluate((sels) => sels.filter(s => !Array.from(document.querySelectorAll(s)).some(window.__v4.drawn)), PAPER[o.state.name] || o.state.here.filter(s => !s.startsWith('.kit-head')));
+  const gone = await page.evaluate((sels) => sels.filter(s => !Array.from(document.querySelectorAll(s)).some(window.__v4.drawn)), tags ? [tags.sel] : PAPER[o.state.name] || o.state.here.filter(s => !s.startsWith('.kit-head')));
   gone.forEach(s => out.content.push(s + ': not on the paper'));
   const never = NEVER[o.tool.id];
   if (never && await page.evaluate((s) => Array.from(document.querySelectorAll(s)).some(window.__v4.drawn), never)) out.content.push('a card or a passcode is on the paper');      // not said which, nor what it reads
@@ -89,6 +112,11 @@ async function onPaper(o) {
     await page.setViewportSize({ width: Math.floor(slip.roll * MM), height: 1000 });
     for (const c of ['pageScroll', 'boxScroll', 'spill']) add('cut', (await V4.CHECKS[c](page, { spillOuter: true })).map(f => Object.assign(f, { detail: f.detail + ' (80 mm)' })));
     await page.setViewportSize(a4);
+  }
+  if (tags) {
+    // whatever is drawn and is neither a tag, nor in one, nor around one
+    const beside = await page.evaluate((sel) => { const ts = Array.from(document.querySelectorAll(sel)); return Array.from(document.querySelectorAll('body *')).filter(n => window.__v4.drawn(n) && !n.closest(sel) && !ts.some(t => n.contains(t))).map(window.__v4.desc); }, tags.sel);
+    if (beside.length) out.content.push(beside.slice(0, 3).join(', ') + ': on the paper beside the tags');
   }
   const more = await page.evaluate(([MAX, dark, data, APART]) => {
     const V = window.__v4, ink = [], heads = [], short = [], apart = [], words = (n) => n.textContent.replace(/\s+/g, ' ').trim();
@@ -181,6 +209,13 @@ const PROOF = [
   { fault: 'a looked-up passcode printed with its card', tool: 'access', state: 'code-shown', fails: ['content'], edit: css('@media print{#one #person-panel{display:block!important}#one #person-panel .btn{display:none!important}}') },
   { fault: 'the devices folded into blocks, as in a narrow frame, without their labels', tool: 'access', state: 'devices', fails: ['heads'], edit: css('@media print{.tbl.devices thead{display:none!important}}') },
   { fault: 'the matrix of sign-ins as wide as a screen', tool: 'access', state: 'logins-many', fails: ['cut'], edit: css('@media print{.tbl.usage{width:1100px!important}}') },
+  { fault: 'the pieces of Labels as wide as what they hold, as they printed until the tool joined these checks', tool: 'labels', state: 'list-many', fails: ['cut'], edit: css('@media print{.tbl.pieces{table-layout:auto!important}.tbl.pieces td{white-space:nowrap!important}}') },
+  { fault: 'the line of an empty list of Labels across the tick boxes that are not printed', tool: 'labels', state: 'list-empty', fails: ['heads'], edit: css('@media print{.tbl.pieces .empty td.c-pick{display:table-cell!important}}') },
+  { fault: 'an empty sheet after the last tag', tool: 'labels', state: 'preview-58', fails: ['content'], edit: css('@media print{#print-sheet::after{content:"";display:block;height:1px}}') },
+  { fault: 'the tags on the A4 of the list', tool: 'labels', state: 'preview-58', fails: ['content'], edit: css('@media print{#print-sheet .lbl-tag{page:auto!important}}') },
+  { fault: 'a dumbbell on the sheet of the other tag', tool: 'labels', state: 'preview-dumbbell', fails: ['content'], edit: css('@media print{#print-sheet .lbl-tag.dumbbell_56x13{page:tag-58x31!important}}') },
+  { fault: 'the line that names the printer printed with the tags', tool: 'labels', state: 'preview-notes', fails: ['content'], edit: css('@media print{body.printing-tags>#print-view{display:block!important;position:static!important}#print-view .pv-head,#print-view .pv-body>:not(#print-printer){display:none!important}#print-view .pv-body{overflow:visible!important;padding:0!important}}') },
+  { fault: 'a tag wider than its sheet', tool: 'labels', state: 'preview-58', fails: ['cut'], edit: css('@media print{#print-sheet .lbl-tag{width:70mm!important}}') },
   { fault: 'a page laid on its side', tool: 'inventory', state: 'piece', fails: ['content'], edit: css('@page{size:A4 landscape}') }
 ];
 

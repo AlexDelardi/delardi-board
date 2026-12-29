@@ -53,7 +53,7 @@ const where = (page) => { const u = new URL(page.url()); return u.pathname.repla
       if (label === "front page") {
         await page.goBack();
         check(alias + ": Back does not return to the forwarding page", where(page) === "/?start", where(page));
-        const asked = seen.filter((s) => !(s.type === "document" && /^https:\/\/tools\.test\/delardi-board\/(\?start|(registry|inventory|performance|crm|catalogue|tasks|access|sales|stock|perf)\/)/.test(s.url)));
+        const asked = seen.filter((s) => !(s.type === "document" && /^https:\/\/tools\.test\/delardi-board\/(\?start|(registry|inventory|performance|crm|catalogue|tasks|labels|access|sales|stock|perf)\/)/.test(s.url)));
         check(alias + ": nothing is asked of the network but the navigation", asked.length === 0, asked);
       }
       if (label === "an address in the query") check(alias + ": nothing from the query decides where it goes", seen.every((s) => new URL(s.url).origin === "https://tools.test"), seen.map((s) => s.url));

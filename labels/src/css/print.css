@@ -19,12 +19,34 @@
   /* the list */
   #app { display: block; min-height: 0; }
   main { padding: 0; }
-  .frame { padding: 12px; }
-  .filters, .page-tools, #pick-bar, .tbl.pieces .c-pick, .season-mark { display: none !important; }
-  /* eight columns across a sheet: smaller type, less air */
-  .tbl.pieces { font-size: 12px; }
-  .tbl.pieces :is(th, td) { padding: 6px; }
-  .tbl.pieces thead th { font-size: 11px; letter-spacing: .04em; }
+  /* the table is as wide as its frame; the words over it keep their margin */
+  .frame { padding: 12px 0; }
+  .page-head { margin: 0 12px; padding-bottom: 8px; border-bottom: 0; }
+  #found-line { margin: 0 12px; }
+  .filters, .page-tools, #pick-bar, .tbl.pieces .c-pick, .season-mark, .state-ic { display: none !important; }
+  /* Eight columns across a sheet of 186 mm, whatever the pieces hold: every column has its share of the width (the table
+     does not grow with what is in it), the type is smaller with less air, and what is longer than its column takes another
+     line, inside a word only where the word alone is too long. So nothing reaches over the edge of the sheet. */
+  .tbl.pieces { table-layout: fixed; font-size: 11px; line-height: 1.35; }
+  .tbl.pieces :is(th, td) { padding: 5px 3px; }
+  .tbl.pieces :is(th, td).c-brand { padding-left: 8px; }
+  .tbl.pieces :is(th, td).c-tag { padding-right: 8px; }
+  .tbl.pieces thead th { font-size: 11px; letter-spacing: 0; text-transform: none; overflow-wrap: break-word; }
+  .tbl.pieces thead .c-brand { width: 9.9%; }
+  .tbl.pieces thead .c-article { width: 11.7%; }
+  .tbl.pieces thead .c-serial { width: 13.9%; }
+  .tbl.pieces thead .c-name { width: 17%; }
+  .tbl.pieces thead .c-price { width: 13%; }
+  .tbl.pieces thead .c-arrived { width: 11.4%; }
+  .tbl.pieces thead .c-state { width: 11%; }
+  .tbl.pieces thead .c-tag { width: 12.1%; }
   .tbl.pieces tbody tr { height: auto; }
-  .tag.act { background: var(--white); border-width: 2px; color: var(--navy); }      /* a dark ground is not printed: the words would be white on white */
+  .tbl.pieces :is(td.c-brand, td.c-article, td.c-serial, td.c-name, td.c-price, td.c-arrived, td.c-state, td.c-tag) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .state { display: inline; white-space: normal; }
+  /* the tag's state in plain words: a box of capitals is wider than its column, and a dark ground is not printed. What
+     calls for a new tag is bold; the day of a print stands under its word. */
+  .tbl.pieces .tag { display: inline; min-height: 0; padding: 0; border: 0; background: var(--white); font: inherit; letter-spacing: 0; text-transform: none; white-space: normal; }
+  .tbl.pieces .tag.act { color: var(--navy-deep); font-weight: 700; }
+  .tbl.pieces .when { display: block; }
+  .tbl.pieces .empty td:last-child { padding: 24px 12px; }
 }

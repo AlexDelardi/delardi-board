@@ -144,7 +144,7 @@ draw();
     await c.close();
   }
 
-  // 5. the borders of the fields, in every state of the five tools, and Home's
+  // 5. the borders of the fields, in every state of the six tools, and Home's
   const FIELDS = () => {
     const lum = (c) => { const v = c.match(/[\d.]+/g).slice(0, 3).map(x => x / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
     return [...document.querySelectorAll('input, select, textarea')].filter(n => n.getBoundingClientRect().width > 2 && !n.disabled && !/^(checkbox|radio|range|hidden)$/.test(n.type)).map(n => {
@@ -152,7 +152,7 @@ draw();
       return { what: n.tagName.toLowerCase() + (n.id ? '#' + n.id : '.' + n.className), colour: cs.borderTopColor, ratio: Math.round(worst * 10) / 10 };
     });
   };
-  for (const id of ['registry', 'inventory', 'tasks', 'performance', 'access']) {
+  for (const id of ['registry', 'inventory', 'tasks', 'performance', 'labels', 'access']) {
     let n = 0; const bad = [], seen = new Set();
     const left = T.TOOLS[id].states.filter(s => s.kind !== 'menu');
     await Promise.all([1, 2, 3].map(async () => { for (let st = left.shift(); st; st = left.shift()) {      // three pages at once
@@ -221,7 +221,7 @@ draw();
   // «Обновляют» and the like are plain words, not what a page says while it works
   const GONE = /Сесси[яию]|Нет соединения|Ошибка запроса|код\S* клиента|(загружаю|проверяю|сохраняю|отправляю|обновляю|добавляю|удаляю)(?![мт])|(загрузка|отправка|проверка|обновление|сохранение)…|Лиды? из Telegram|сбросить всё|примечани|верн(уть|ули|ено) в работу/gi;
   const STAYS = { inventory: /"Примечание", "Страна"/g };      // the name of a column in Colibri's file
-  for (const id of ['registry', 'inventory', 'crm', 'catalogue', 'access', 'tasks', 'performance', 'home']) {
+  for (const id of ['registry', 'inventory', 'crm', 'catalogue', 'access', 'tasks', 'performance', 'labels', 'home']) {
     const html = read((id === 'home' ? '' : id + '/') + 'index.html'), other = [], gone = (STAYS[id] ? html.replace(STAYS[id], '') : html).match(GONE); let n = 0;
     for (const [en, ru] of Object.entries(SAID)) for (const bit of html.split(JSON.stringify(en) + ': "').slice(1)) { n++; if (!bit.startsWith(ru + '"')) other.push(en + ': ' + bit.slice(0, bit.indexOf('"'))); }
     check(id + ': ' + n + ' words that several tools share are the shared ones in Russian', (id === 'home' || n >= 5) && !other.length, other);
