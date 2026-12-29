@@ -1,7 +1,7 @@
 # The database
 
-Everything here describes one Supabase database, schema `public`: 112 tables, 14 views, 327 functions,
-51 sequences and 52 triggers (counted on the database the repository builds, with the one migration
+Everything here describes one Supabase database, schema `public`: 112 tables, 14 views, 330 functions,
+52 sequences and 53 triggers (counted on the database the repository builds, with the one migration
 that waits for its go-live). This folder holds its structure as it is
 now, the way a change reaches it, and the checks that keep this folder and production equal. **No data and no
 keys**: backups hold client data and never go into this repository.
