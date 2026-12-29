@@ -1,7 +1,7 @@
 // Scanning a QR with the camera of the iPad at the till: the reader in the page (vendor/jsQR.js, built in by build.py), the
 // Scan button, the camera panel and what a read does to the sale (scan.js, and enterCode of sale.js). The camera is a
 // pretend one (qa/lib.js, opts.camera). Alone:  node qa/test.js scan
-const { mock, check, norm, setup, camOff, scan, lineText, valOf, noHScroll, chooseLang, shot, actionTap, errorSaid, toPay, BUILT } = require("./lib");
+const { mock, check, norm, setup, camOff, scan, lineText, valOf, noHScroll, chooseLang, shot, actionTap, errorSaid, toPay, draftOf, CORS, BUILT } = require("./lib");
 const { QR } = require("./qr");
 const V = { width: 1024, height: 768 };
 const IPAD = { width: 1180, height: 820 };
@@ -39,6 +39,10 @@ module.exports = async (run, browser) => {
 
   // ------------------------------------------------------------ the button, the panel and the read
   const lines = (page) => page.$$eval("#lines .line", (n) => n.length);
+  const FIRST = "2000000000048";                   // the barcode of ZZ.00.40001, the first piece of a sale that a code joins late
+  const serials = (page) => page.evaluate(() => S.sale.lines.map((l) => l.serial).join());
+  // the serials of the last suspended sale, as the service holds them
+  const draft = () => { const d = mock.state.drafts[mock.state.drafts.length - 1], id = d ? d.lines.map((l) => l.piece_id) : []; return mock.state.pieces.filter((p) => id.includes(p.piece_id)).map((p) => p.serial).join(); };
   const searches = () => mock.state.calls.filter((c) => c.action === "search");
   const toastText = (page) => page.textContent("#toast").then(norm);
   const whyShown = (page) => page.$("#scan-why").then((n) => (n ? n.textContent() : null));     // the small line under "could not be started"
@@ -60,7 +64,7 @@ module.exports = async (run, browser) => {
   await run("scan: what a tag code is", async () => {
     const s = await open(V, { mode: "blank" });
     const ok = (list) => s.page.evaluate((list) => list.map((t) => tagCodeOk(t)), list);
-    const yes = ["200000000011", "200000000028", "200000006761", "299900000016"];
+    const yes = ["200000000011", "200000000028", "299999999994", "299900000016"];
     const no = ["200000000012", "299900000017", "20000000001", "2000000000011", "100000000014", "20000000001a", "ZZ.00.30001", "200000 000011", " 200000000011", "200000000011\n", ""];
     const [y, n] = [await ok(yes), await ok(no)];
     check("scan tag code: the examples are tag codes", y.every((x) => x === true), JSON.stringify(y));
@@ -234,6 +238,22 @@ module.exports = async (run, browser) => {
     await done("scan reserved", s);
   });
 
+  // two states that only a tag can bring: any other text leaves such a piece out
+  await run("scan: not received, in transit", async () => {
+    for (const [state, words] of [["not_received", { en: "Not received", ru: "Не получено" }], ["in_transit", { en: "In transit", ru: "В пути" }]]) for (const lang of ["en", "ru"]) {
+      const s = await open(IPAD, ONE), { page } = s, n = `scan ${state}, ${lang}: `;
+      if (lang === "ru") await chooseLang(page, "ru");
+      mock.state.pieces.find((p) => p.serial === "ZZ.00.30001").state = state;
+      await page.tap("#scan-btn");
+      await panelGone(page);
+      await page.waitForSelector("#sugg .sg", { timeout: 5000 });
+      const rows = await page.$$eval("#sugg .sg", (all) => all.map((r) => [r.matches("div.off"), r.querySelector(".sg-s").textContent.includes("ZZ.00.30001"), r.querySelector(".sg-st").textContent]));
+      check(n + "one greyed row with that state in words", JSON.stringify(rows) === JSON.stringify([[true, true, words[lang]]]), JSON.stringify(rows));
+      check(n + "nothing is added, the camera is off, no error", (await lines(page)) === 0 && await camOff(page) && !(await page.$("#toast.err.show")), await toastText(page));
+      await done(n.slice(0, -2), s);
+    }
+  });
+
   await run("scan: unknown code", async () => {
     const s = await open(IPAD, { mode: "qr", rows: QR.unknown.rows }), { page } = s;
     await page.tap("#scan-btn");
@@ -241,10 +261,15 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#sugg:not([hidden])");
     const read = norm(await page.textContent("#sugg"));
     check("scan unknown: said, nothing added", norm(await page.textContent("#sugg")) === "Nothing found for “299900000030”." && (await lines(page)) === 0, await page.textContent("#sugg"));
-    await scan(page, QR.unknown.text);
-    await until(page, () => !S.search.busy, 3000);
-    check("scan unknown: the same as for the code typed", norm(await page.textContent("#sugg")) === read && (await lines(page)) === 0, await page.textContent("#sugg"));
     await done("scan unknown", s);
+    // typed on a fresh page: on this one it would be answered from the list that the camera's read left
+    const t = await open(IPAD, { mode: "blank" });
+    await scan(t.page, QR.unknown.text);
+    await t.page.waitForSelector("#sugg:not([hidden])", { timeout: 5000 });
+    const typed = norm(await t.page.textContent("#sugg"));
+    check("scan unknown: the same as for the code typed", typed === read && (await lines(t.page)) === 0, typed);
+    check("scan unknown: the service was asked for the typed code, once", searches().length === 1 && searches()[0].q === QR.unknown.text, JSON.stringify(searches().map((c) => c.q)));
+    await done("scan unknown, typed", t);
   });
 
   // any QR that holds no tag code: said in the panel, never searched, and the camera looks on
@@ -280,7 +305,7 @@ module.exports = async (run, browser) => {
   });
 
   // The help line through one opening: each text is written once, for it is read out when it changes. The clock of the page is
-  // the checks' own (it also runs by itself: a second or more is left at each step), the pictures are sent by show.
+  // the checks' own (it also runs by itself: 2.5 s or more are left at each step), the pictures are sent by show.
   await run("scan: a wrong tag, then a Delardi one", async () => {
     const s = await open(IPAD, { mode: "dark" }, { clock: true }), { page } = s;
     const show = (rows) => page.evaluate((rows) => {      // that QR in the middle of the picture, or nothing
@@ -306,13 +331,13 @@ module.exports = async (run, browser) => {
     check("scan wrong, then right: held in view for 12 s the line stays, written once, no hint", (await help()) === WRONG && JSON.stringify(await said()) === JSON.stringify([WRONG]), JSON.stringify(await said()));
     await show(null);
     await seen("");
-    await page.clock.runFor(1500);
-    check("scan wrong, then right: 1.5 s after it is gone the line still stands", (await help()) === WRONG, await help());
-    await page.clock.runFor(1600);
+    await page.clock.runFor(500);
+    check("scan wrong, then right: 0.5 s after it is gone the line still stands", (await help()) === WRONG, await help());
+    await page.clock.runFor(2600);
     check("scan wrong, then right: 3 s after it is gone the first line is back", (await help()) === HELP, await help());
-    await page.clock.runFor(5000);
-    check("scan wrong, then right: 8 s after it no hint yet", (await help()) === HELP, await help());
-    await page.clock.runFor(2000);
+    await page.clock.runFor(3000);
+    check("scan wrong, then right: 6 s after it no hint yet", (await help()) === HELP, await help());
+    await page.clock.runFor(4000);
     check("scan wrong, then right: 10 s after it the hint", (await help()) === HINT, await help());
     await show(QR.wrong.rows);
     check("scan wrong, then right: another wrong one takes the hint's place", await helpIs(page, WRONG), await help());
@@ -644,10 +669,9 @@ module.exports = async (run, browser) => {
 
   // the answer comes after the sale it was scanned for has gone from the screen: the piece never joins the next client's sale
   await run("scan: the sale changes before the answer", async () => {
-    const PIECE = "Messika · Move Uno Pavé Ring · ZZ.00.30001", FIRST = "2000000000048";
+    const PIECE = "Messika · Move Uno Pavé Ring · ZZ.00.30001";
     const NOT_ADDED = { en: "The scanned piece was not added: the sale on screen changed. Scan it again.",
       ru: "Отсканированное изделие не добавлено: продажа на экране сменилась. Отсканируйте ещё раз." };
-    const serials = (page) => page.evaluate(() => S.sale.lines.map((l) => l.serial).join());
     // a sale with one line, and the search for the next piece (ask) asked and not answered yet
     const held = async (ask, lang) => {
       const s = await open(IPAD, ONE), { page } = s;
@@ -671,7 +695,6 @@ module.exports = async (run, browser) => {
       await page.waitForTimeout(200);
       return page.evaluate(() => window.__ends.join());
     };
-    const draft = () => { const d = mock.state.drafts[mock.state.drafts.length - 1], id = d.lines.map((l) => l.piece_id); return mock.state.pieces.filter((p) => id.includes(p.piece_id)).map((p) => p.serial).join(); };
     for (const [lang, set] of [["en", "Sale suspended as #"], ["ru", "Продажа отложена"]]) {
       const n = `scan, sale changed, ${lang}: `, { s, page, tap, first } = await held(camera, lang === "ru" && lang);
       check(n + "the sale is suspended before the search answers", tap.held.length === 1 && await suspended(page, set), await toastText(page));
@@ -718,12 +741,86 @@ module.exports = async (run, browser) => {
       check(n + "none opens, nothing is added, the new text stays in the box", gone && end === "changed" && !(await page.isVisible("#sugg")) && (await lines(page)) === 0 && (await valOf(page, "#q")) === "Z", end + " / " + await valOf(page, "#q"));
       await done(n.slice(0, -2), s);
     }
+    // the search fails after the sale changed: the till's own sentence, not the error of the server
+    {
+      const n = "typed, sale changed, the search fails: ", { s, page, tap, first } = await held(typing);
+      const gone = tap.held.length === 1 && await suspended(page, "Sale suspended as #");
+      await page.evaluate(() => { const t = document.querySelector("#toast"); window.__told = []; new MutationObserver(() => window.__told.push(t.textContent)).observe(t, { childList: true, characterData: true, subtree: true }); });
+      await tap.held.shift().r.fulfill({ status: 500, contentType: "application/json", headers: CORS, body: JSON.stringify({ error: "Zz broken" }) });
+      const words = await errorSaid(page);
+      await page.waitForTimeout(200);
+      const end = await page.evaluate(() => window.__ends.join()), told = await page.evaluate(() => window.__told.join(" | "));
+      check(n + "the till says that the piece was not added", gone && words === TYPED.en && end === "changed", end + " / " + words);
+      check(n + "the error of the server is never shown", told.includes(TYPED.en) && !/Zz broken/.test(told + await page.textContent("body")), told);
+      check(n + "no list is open and no line is added", !(await page.isVisible("#sugg")) && (await lines(page)) === 0 && (await serials(page)) === "" && draft() === first, await serials(page));
+      await done(n.slice(0, -2), s);
+    }
     // on the same sale it is added as before: with the seller still there, on another screen, and with the till locked
     for (const [where, leave] of [["still on it", () => {}], ["on Tickets", (page) => page.evaluate(() => { location.hash = "#/tickets"; }).then(() => page.waitForSelector("#screen-tickets"))], ["locked", (page) => page.evaluate(() => lockNow())]]) {
       const n = `typed, the same sale, ${where}: `, { s, page, tap, first } = await held(typing);
       await leave(page);
       const same = tap.held.length === 1 && await page.evaluate(() => S.sale === window.__sale), end = await answered(page, tap);
       check(n + "the late answer is added as before, with no error", same && end === "added" && (await serials(page)) === first + ",ZZ.00.30001" && !(await page.$("#toast.err.show")), end + " / " + await serials(page));
+      await done(n.slice(0, -2), s);
+    }
+  });
+
+  // What is suspended is the sale as it stood at the tap on Suspend. A piece entered before that is answered, by any way in, is
+  // not added: it would be on no sale at all.
+  await run("scan: entered while the sale is being suspended", async () => {
+    const NOT_ADDED = { en: "The piece was not added: the sale was being suspended.", ru: "Изделие не добавлено: продажа в этот момент откладывалась." };
+    const SET = { en: (n) => `Sale suspended as #${n}.`, ru: (n) => `Продажа отложена под №${n}.` };
+    const typing = (page) => scan(page, "2000000000031"), camera = (page) => page.tap("#scan-btn");
+    const row = async (page) => { await scan(page, "2000000000024"); await page.waitForSelector("#sugg:not([hidden]) button.sg"); await page.tap("#sugg button.sg"); };
+    const asked = async (page, tap) => { for (let i = 0; i < 100 && !tap.n; i++) await page.waitForTimeout(50); return tap.held.length === 1; };
+    // a sale with one line; Suspend is tapped and held, the piece is entered before that or after, and its answer lets through
+    const entered = async (enter, first, lang) => {
+      const s = await open(IPAD, ONE), { page } = s;
+      if (lang === "ru") await chooseLang(page, "ru");
+      await scan(page, FIRST);
+      await page.waitForSelector("#lines .line");
+      const suspend = await actionTap(page, "suspend", "hold"), search = await actionTap(page, "search", enter === row ? "pass" : "hold");
+      await page.evaluate(() => { const was = addPiece, t = document.querySelector("#toast"); window.__sale = S.sale; window.__tries = 0; window.__told = [];
+        addPiece = (...a) => { const r = was(...a); window.__tries++; return r; };
+        new MutationObserver(() => window.__told.push(t.textContent)).observe(t, { childList: true, characterData: true, subtree: true }); });
+      let both = true;
+      const steps = [async () => { await enter(page); if (enter !== row) both = await asked(page, search) && both; }, async () => { await page.tap("#suspend"); both = await asked(page, suspend) && both; }];
+      for (const step of first === "Suspend" ? steps.reverse() : steps) await step();
+      if (enter !== row) await search.late();
+      await page.waitForFunction(() => window.__tries > 0, null, { timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      return { s, page, suspend, both: both && await page.evaluate(() => window.__tries === 1 && S.sale === window.__sale) };
+    };
+    const error = (page) => page.$("#toast.err.show .toast-text").then((n) => (n ? n.textContent() : "no error"));
+    const clear = async (page) => !(await page.isVisible("#sugg")) && (await valOf(page, "#q")) === "" && await page.evaluate(() => !S.search.open && !S.search.pieces && !S.search.busy && S.search.q === "");
+    for (const [what, enter, first, lang] of [["typed, then Suspend", typing, "code", "en"], ["Suspend, then typed", typing, "Suspend", "en"], ["the camera, then Suspend", camera, "code", "en"],
+      ["Suspend, then the camera", camera, "Suspend", "en"], ["Suspend, then a row of the list", row, "Suspend", "en"], ["typed, then Suspend, in Russian", typing, "code", "ru"]]) {
+      const n = `being suspended, ${what}: `, { s, page, suspend, both } = await entered(enter, first, lang);
+      check(n + "the piece is not added to the sale on its way", both && (await serials(page)) === "ZZ.00.40001" && (await lines(page)) === 1, both + " / " + await serials(page));
+      check(n + "the till says so, as an error", (await error(page)) === NOT_ADDED[lang], await error(page));
+      check(n + "no list is open, the box is empty", await clear(page), await valOf(page, "#q"));
+      await suspend.late();
+      await page.waitForFunction(() => S.sale !== window.__sale, null, { timeout: 4000 });
+      const note = await page.waitForSelector("#toast .toast-note", { timeout: 1000 }).then((k) => k.textContent(), () => "no note"), id = mock.state.drafts[mock.state.drafts.length - 1].draft_id;
+      check(n + "the suspended sale holds what it had at the tap, the new one nothing", draft() === "ZZ.00.40001" && (await serials(page)) === "" && (await lines(page)) === 0, draft() + " / " + await serials(page));
+      check(n + "the error stands, with the number of the suspended sale under it", (await error(page)) === NOT_ADDED[lang] && note === SET[lang](id), await error(page) + " / " + note);
+      check(n + "no list is open on the new sale, the box is empty", await clear(page), await valOf(page, "#q"));
+      const told = await page.evaluate(() => window.__told.join(" | "));
+      check(n + "it was never said to be added", !/Added|Добавлено/.test(told), told);
+      if (what === "typed, then Suspend") {
+        await page.waitForTimeout(3300);
+        check(n + "the note goes after its 3 seconds, the error stays", !(await page.$("#toast .toast-note")) && (await error(page)) === NOT_ADDED[lang], await toastText(page));
+      }
+      await done(n.slice(0, -2), s);
+    }
+    // refused, or not known: the sale stays as it was, without the piece, under the notice that Suspend gives by itself
+    for (const [how, words] of [["refused", "piece ZZ.00.40001 is in suspended sale 9"], ["not known", "It is not known whether the sale was suspended. Look in Suspended before you do it again."]]) {
+      const n = `being suspended, then ${how}: `, { s, page, suspend, both } = await entered(typing, "code", "en");
+      const before = await error(page);
+      if (how === "refused") { mock.state.drafts.push(draftOf(9, "ZZ.00.40001")); await suspend.late(); } else await suspend.held.shift().r.abort("failed");
+      const shown = await said(page, words);
+      check(n + "the piece was said not to be added, then the notice of Suspend", both && before === NOT_ADDED.en && shown && !!(await page.$("#toast.err.show")), before + " / " + await toastText(page));
+      check(n + "the same sale stays with its old line, no list, the box empty", await page.evaluate(() => S.sale === window.__sale) && (await serials(page)) === "ZZ.00.40001" && (await lines(page)) === 1 && await clear(page), await serials(page));
       await done(n.slice(0, -2), s);
     }
   });

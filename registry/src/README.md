@@ -160,8 +160,11 @@ The brand marks (`brand/`) are substituted as data URIs.
     a QR of nothing else is no read.
   - **A tag code names one piece.** The search looks a valid tag code up among the tag codes alone, never as a serial, a barcode or
     words. The tag of a sold piece shows that piece with "Sold" and adds nothing, also when others of its kind are in stock; so
-    with "Reserved" and the other states. A code of no piece ends in "Nothing found". Typed, or scanned with a handheld
-    scanner, a tag code does the same.
+    with "Reserved" and the other states. A tag shows its piece also when the piece is in transit or not received; a typed serial
+    does not show those. A code of no piece ends in "Nothing found". Typed, or scanned with a handheld
+    scanner, a tag code does the same; white space in a typed code is ignored.
+  - **The tag says "Sold", but the piece in the hand is in stock:** Colibri listed the serial again, so it is a new row with a new
+    code. Type the serial and pick the row in stock; the piece needs a new tag.
   - **Old tags** without the Delardi QR are not for the camera: their striped barcode is scanned with a handheld scanner, which types
     it into the search box, or the number or the serial is typed.
   - **The camera goes off** with Cancel, ✕, Escape, a tap beside the panel, another screen, Lock, and when the page goes to the
@@ -176,6 +179,8 @@ The brand marks (`brand/`) are substituted as data URIs.
   - **A typed code**, a handheld scanner's too, has the same guard against a changed sale: when its answer comes after the sale on
     screen was replaced, nothing is added, no list opens and the till says "The piece was not added: the sale on screen changed.
     Enter it again." Unlike the camera's, its answer is still taken when the seller only left the screen or locked the till.
+  - **While a sale is being suspended** nothing is added to it, by a typed code, the camera or a tap on a row: the suspended sale is
+    what stood on the screen at the tap on Suspend. The till says "The piece was not added: the sale was being suspended."
   - **No camera, not allowed, or it fails:** the panel says why, with "Try again"; the search box works as before. A camera
     that was given but sends no picture within 6 seconds has failed too; until the first picture the line says "Starting the
     camera…". 10 seconds after the first picture, or after the last QR that was not a Delardi tag, the line

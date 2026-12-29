@@ -3279,6 +3279,7 @@ Object.assign(RU, {
     "Отсканированное изделие не добавлено: продажа на экране сменилась. Отсканируйте ещё раз.",
   "The piece was not added: the sale on screen changed. Enter it again.":
     "Изделие не добавлено: продажа на экране сменилась. Введите его ещё раз.",
+  "The piece was not added: the sale was being suspended.": "Изделие не добавлено: продажа в этот момент откладывалась.",
   "Already in this sale": "Уже в этой продаже",
   "in suspended sale #{n}": "в отложенной продаже №{n}",
   "In stock": "В наличии",
@@ -3530,6 +3531,14 @@ function closeSugg() {
   renderSugg();
 }
 function addPiece(p, fromScan) {
+  if (suspending) {
+    searchSeq++;
+    S.search = { q: "", pieces: null, open: false, busy: false };
+    renderSugg();
+    const q = $("#q"); if (q) q.value = "";
+    toast(tr("The piece was not added: the sale was being suspended."), true);
+    return false;
+  }
   if (inSale(p)) { toast(tr("Already in this sale.")); return false; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return false; }
   if (!S.sale.lines.length) {

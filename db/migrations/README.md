@@ -826,5 +826,5 @@ and no service does.
 It needs `20270127_lbl_01_tag_code.sql`, live since 29 Dec 2026. Order: this migration, the drift check and its record, then the merge
 (the page with the camera that takes only a Delardi tag). The page of before works with it, and sales-api is not deployed.
 Undo: `db/rollback/reg_02_search_tag_code_rollback.sql` (the text of before; no data changes), and before the undo of the tag code, if
-that one is ever run. Test: `db/tests/pos_t12_search_tag_code.sql`; `ops_t5_freeze_copy.sql` undoes this step first and applies it
-again.
+that one is ever run. Once the page of part 2 is merged, an undo leaves the camera finding nothing for a tag.
+Test: `db/tests/pos_t12_search_tag_code.sql`; `ops_t5_freeze_copy.sql` undoes this step first and applies it again.
