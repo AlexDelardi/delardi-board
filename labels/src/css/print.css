@@ -1,0 +1,16 @@
+/* On paper (A4): the list of pieces as it is filtered. The kit takes out the bar, the buttons and what lies over the page
+   (ui/kit.css); here this page's own controls: the filters, the layout, the tick boxes and the line of what is chosen. The
+   list stays a table with its head, whatever the width of the window (the blocks of css/list.css are for a screen only). */
+@page { size: A4; margin: 12mm; }
+@media print {
+  #app { display: block; min-height: 0; }
+  main { padding: 0; }
+  .frame { padding: 12px; }
+  .filters, .page-tools, #pick-bar, .tbl.pieces .c-pick, .season-mark { display: none !important; }
+  /* eight columns across a sheet: smaller type, less air */
+  .tbl.pieces { font-size: 12px; }
+  .tbl.pieces :is(th, td) { padding: 6px; }
+  .tbl.pieces thead th { font-size: 11px; letter-spacing: .04em; }
+  .tbl.pieces tbody tr { height: auto; }
+  .tag.act { background: var(--white); border-width: 2px; color: var(--navy); }      /* a dark ground is not printed: the words would be white on white */
+}

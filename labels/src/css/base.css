@@ -1,0 +1,81 @@
+/* ===========================================================================
+   The Labels page's own styles on top of the kit (ui/kit.css, put in whole before them by build.py): the page, the head of
+   its one screen, and what the screen is built of. Colours, buttons, fields, frames, tags, tables, the bar, the menu and the
+   error panel are the kit's; only its variables are used here. list.css holds the filters and the pieces, tags.css the
+   drawn tag (tagdraw.js); print.css comes last. The layout follows the width alone, never the kind of pointer.
+   ========================================================================= */
+html { -webkit-tap-highlight-color: transparent; }
+body { -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.btn { min-width: var(--tap); }
+
+/* ---- the page: the bar, the screen, and after it the line of what is chosen at the bottom of the window. The page is at
+   least as high as the window, so that the line stands at its foot when the list is short. */
+#app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+main { flex: 1 0 auto; padding: 16px 24px 24px; }
+@media (max-width: 900px) { main { padding: 16px 16px 24px; } }
+@media (max-width: 599px) { main { padding-top: 12px; } }
+/* What the keyboard reaches is scrolled clear of what stays pinned. There is no tab row here, so the kit measures no height
+   of the pinned part (ui/shell.js kitPin): from 600 px it is the bar's 56 px and 8 px of air, on a phone the bar goes. Below,
+   a control stops above the line of what is chosen (a margin on the controls and no padding on the page, as the kit does
+   at the top: a padding would move the page whenever the keyboard goes to the line itself). */
+:root { --kit-pin-h: 8px; }
+@media (min-width: 600px) { :root { --kit-pin-h: 64px; } }
+main :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]) { scroll-margin-bottom: 100px; }
+
+/* ---- the head of the screen: the title, and at the right (under it where the frame is narrow) the layout */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
+.page-name { display: flex; flex: 1 1 140px; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
+.page-name .title { margin: 0; overflow-wrap: anywhere; }
+.page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.page-tools .lbl { margin: 0; }
+/* the seasonal mark ends the title's line; decoration only */
+.season-mark { display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
+.season-mark img { display: block; }
+.season-mark img[data-k="mini"] { margin-top: 12px; }
+@media (max-width: 599px) {
+  .title { font-size: 24px; }
+  .page-tools { width: 100%; }
+  .page-tools .seg { flex: 1 1 100%; }
+}
+
+/* ---- one of a few, side by side: what to show, the layout */
+.seg { display: inline-flex; flex-wrap: wrap; padding: 0 0 1px 1px; }
+.seg .btn { flex: 1 0 auto; margin: 0 0 -1px -1px; font-weight: 400; }
+.seg .btn[aria-pressed="true"] { position: relative; background: var(--navy); color: var(--white); font-weight: 700; }
+.seg .btn:focus-visible { z-index: 1; }
+@media (max-width: 599px) { .seg .btn { padding: 0 10px; } }
+/* how many: plain, after a name */
+.count { color: var(--slate); font: 13px/1 var(--sans); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.seg .btn[aria-pressed="true"] .count { color: var(--white); }
+
+/* ---- on its way, not loaded: lines in the screen's frame */
+.loading { margin: 0; padding: 32px 12px; color: var(--slate); text-align: center; }
+.err-box { margin: 12px 0 0; }      /* the kit's error panel */
+
+/* ---- a search box with its magnifier (findBox) */
+.find { display: block; position: relative; }
+.find input { width: 100%; padding-left: 40px; }
+.find span { position: absolute; top: calc(50% - 10px); left: 12px; height: 20px; color: var(--slate); pointer-events: none; }
+.find svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; }
+
+/* ---- the line of what is chosen (guideline v4, section 4, rule 7): one row at the bottom of the window, at the top of the
+   page and at its end; it comes after main, so the last piece of the list ends above it */
+#pick-bar { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px 24px max(12px, env(safe-area-inset-bottom, 0px)); background: var(--white); border-top: 1px solid var(--sky); }
+#chosen-count { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--navy-deep); font: 15px/1.3 var(--sans); font-variant-numeric: tabular-nums; }
+#pick-bar .btn { flex: none; }
+#pick-bar .btn[hidden] { display: none; }
+#to-print .short { display: none; }
+@media (max-width: 900px) { #pick-bar { padding-left: 16px; padding-right: 16px; } }
+/* a phone: the button says "Preview" (its whole name is read out all the same), so the three stand in one row */
+@media (max-width: 599px) {
+  #pick-bar { gap: 8px; }
+  #to-print .full { display: none; }
+  #to-print .short { display: inline; }
+}
+
+/* ------------ the passing message (3 s, app.js toast): above the line of what is chosen */
+.toast { width: max-content; opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast.show { opacity: 1; }
+body:has(#pick-bar) .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
