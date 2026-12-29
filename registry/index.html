@@ -465,6 +465,7 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .sale-find .field-stack { flex: 1000 1 160px; min-width: 0; max-width: 220px; }
 .sale-find .field-stack select { width: 100%; padding-right: 8px; }
 .sale-find #q:placeholder-shown::-webkit-search-cancel-button { display: none; }
+.sale-find #q::-webkit-search-decoration { display: none; }
 .sugg {
   position: absolute; left: 0; right: 0; margin-top: 4px; z-index: 30;
   background: var(--white); border: 1px solid var(--sky); border-top: 2px solid var(--navy);
@@ -3513,7 +3514,7 @@ async function enterCode(q, how) {
   }
   return pieces.length ? "list" : "none";
 }
-const leftSale = () => S.locked || route().name !== "sale";
+const leftSale = () => S.locked || !onSale();
 function closeSugg() {
   S.search.open = false;
   renderSugg();
@@ -15860,11 +15861,13 @@ Object.assign(RU, {
   "No camera was found on this device.": "На этом устройстве камера не найдена.",
   "The camera could not be started. Close other apps that use it and try again.":
     "Не удалось включить камеру. Закройте другие приложения, которые её используют, и попробуйте ещё раз.",
+  "Details: {why}": "Подробности: {why}",
 });
 const SCAN_EVERY = 150;
 const SCAN_PART = 0.6;
 const SCAN_SIDE = 720;
 const SCAN_HINT = 10000;
+const SCAN_NOPIC = 6000;
 const SCAN_FAILS = 5;
 const SCAN_TEXT = 80;
 const SCAN_CAMERA = { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } };
@@ -15877,7 +15880,7 @@ function scanButton() {
 const scanPanel = (body) => modal("scan", tr("Scan a tag"), body, [el("button", { type: "button", class: "btn", id: "scan-cancel", onclick: closeScan }, tr("Cancel"))]);
 async function openScan() {
   scanEnd(scanOn);
-  const me = scanOn = { stream: null, timer: 0, since: 0, fails: 0, told: false };
+  const me = scanOn = { stream: null, timer: 0, since: 0, seen: 0, fails: 0, told: false };
   me.video = el("video", { playsinline: true, muted: true, autoplay: true });
   me.video.muted = true;
   me.square = el("span", { class: "scan-square", "aria-hidden": "true", hidden: true });
@@ -15888,19 +15891,18 @@ async function openScan() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new DOMException("no camera here", "NotFoundError");
     stream = await navigator.mediaDevices.getUserMedia(SCAN_CAMERA);
   } catch (e) {
-    if (scanLives(me)) scanRefused(e);
+    if (scanLives(me)) scanRefused(scanName(e));
     return;
   }
   me.stream = stream;
   if (!scanLives(me)) { scanEnd(me); return; }
-  stream.getTracks().forEach((t) => t.addEventListener("ended", () => { if (scanLives(me)) scanRefused(); }));
+  stream.getTracks().forEach((t) => t.addEventListener("ended", () => { if (scanLives(me)) scanRefused("ended"); }));
   me.video.srcObject = stream;
   me.video.play().catch((e) => {
     if (!scanLives(me) || (e && e.name === "AbortError")) return;
     scanFault(me, "the picture does not play", e);
-    scanRefused();
+    scanRefused("play " + scanName(e));
   });
-  me.help.textContent = tr("Point the camera at the QR on the tag. The piece is added to the sale by itself.");
   me.since = Date.now();
   scanLook(me);
 }
@@ -15913,26 +15915,29 @@ function scanEnd(me) {
   me.video.srcObject = null;
   if (scanOn === me) scanOn = null;
 }
+const scanName = (e) => (e && e.name) || "unknown";
 function scanFault(me, what, e) {
   if (me.told) return;
   me.told = true;
-  console.error("Scan: " + what + ": " + String(e));
+  console.error("Scan: " + what + (e === undefined ? "" : ": " + String(e)));
 }
-function scanRefused(e) {
+function scanRefused(code) {
   scanEnd(scanOn);
-  const why = { NotAllowedError: "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.",
-    NotFoundError: "No camera was found on this device." }[e && e.name] || "The camera could not be started. Close other apps that use it and try again.";
-  scanPanel([el("p", { role: "alert", text: tr(why) }), el("div", {}, tryAgain("scan-again", openScan))]);
+  const cause = { NotAllowedError: "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.",
+    NotFoundError: "No camera was found on this device." }[code], words = cause || "The camera could not be started. Close other apps that use it and try again.";
+  scanPanel([el("p", { role: "alert", text: tr(words) }),
+    cause ? null : el("p", { class: "small", id: "scan-why", text: tr("Details: {why}", { why: code }) }), el("div", {}, tryAgain("scan-again", openScan))]);
 }
 function scanLook(me) {
   if (!scanLives(me)) { scanEnd(me); return; }
   let text = "";
   try { text = scanRead(me); me.fails = 0; } catch (e) {
     scanFault(me, "the picture could not be read", e);
-    if (++me.fails >= SCAN_FAILS) { scanRefused(); return; }
+    if (++me.fails >= SCAN_FAILS) { scanRefused("reader " + scanName(e)); return; }
   }
   if (text) { closeScan(); enterCode(text, "camera"); return; }
-  if (Date.now() - me.since >= SCAN_HINT) {
+  if (!me.seen && Date.now() - me.since >= SCAN_NOPIC) { scanFault(me, "no picture came"); scanRefused("no-picture"); return; }
+  if (me.seen && Date.now() - me.seen >= SCAN_HINT) {
     const hint = tr("Hold the tag about a hand's width from the camera, in good light.");
     if (me.help.textContent !== hint) me.help.textContent = hint;
   }
@@ -15941,13 +15946,17 @@ function scanLook(me) {
 function scanRead(me) {
   const v = me.video, w = v.videoWidth, h = v.videoHeight;
   if (!w || !h || v.readyState < 2) return "";
+  if (!me.seen) {
+    me.seen = Date.now();
+    me.help.textContent = tr("Point the camera at the QR on the tag. The piece is added to the sale by itself.");
+  }
   const side = Math.round(Math.min(w, h) * SCAN_PART), px = Math.min(side, SCAN_SIDE);
   scanSquare(me, side);
   if (!me.canvas) { me.canvas = document.createElement("canvas"); me.ctx = me.canvas.getContext("2d", { willReadFrequently: true }); }
   if (me.canvas.width !== px) me.canvas.width = me.canvas.height = px;
   me.ctx.drawImage(v, (w - side) / 2, (h - side) / 2, side, side, 0, 0, px, px);
   const found = jsQR(me.ctx.getImageData(0, 0, px, px).data, px, px, { inversionAttempts: "dontInvert" });
-  return found ? found.data.trim().slice(0, SCAN_TEXT).replace(/[\uD800-\uDBFF]$/, "") : "";
+  return found ? found.data.replace(/[\u0000-\u001F\u007F]+/g, " ").trim().slice(0, SCAN_TEXT).replace(/[\uD800-\uDBFF]$/, "") : "";
 }
 function scanSquare(me, side) {
   const v = me.video, shown = side * Math.max(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);

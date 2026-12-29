@@ -47,8 +47,9 @@ function recordGates(html) {
 }
 // A pretend camera in place of the iPad's, put in before the page's own script. opts.camera of setup() is
 // { mode, rows, delay, offCentre }: "qr" hands out (after delay ms) the stream of a 1280 x 720 canvas with the QR of rows
-// (qa/qr.js) in the middle, or with offCentre in the top left corner; "blank" the same with no QR; "deny", "none" and
-// "busy" reject as a browser does; "absent" has no navigator.mediaDevices. Every stream handed out is kept in
+// (qa/qr.js) in the middle, or with offCentre in the top left corner; "blank" the same with no QR; "dark" hands
+// out a stream that never sends a picture (until a check draws on window.__camDark and asks its track for one); "deny",
+// "none" and "busy" reject as a browser does; "absent" has no navigator.mediaDevices. Every stream handed out is kept in
 // window.__camStreams (camOff).
 function fakeCamera({ mode, rows, delay, offCentre }) {
   window.__camStreams = [];
@@ -58,6 +59,11 @@ function fakeCamera({ mode, rows, delay, offCentre }) {
     const c = document.createElement("canvas");
     c.width = 1280; c.height = 720;
     const g = c.getContext("2d"), s = 4, quiet = 4;
+    if (mode === "dark") {
+      const none = c.captureStream(0);
+      window.__camDark = g; window.__camStreams.push(none);
+      return none;
+    }
     const draw = () => {
       g.fillStyle = "#666"; g.fillRect(0, 0, c.width, c.height);
       if (mode !== "qr") return;
@@ -80,7 +86,7 @@ function fakeCamera({ mode, rows, delay, offCentre }) {
 }
 // Every track of every stream the pretend camera handed out has ended (true also when none was handed out).
 const camOff = (page) => page.evaluate(() => (window.__camStreams || []).every((s) => s.getTracks().every((t) => t.readyState === "ended")));
-const CAMERAS = ["qr", "blank", "deny", "none", "busy", "absent"];
+const CAMERAS = ["qr", "blank", "dark", "deny", "none", "busy", "absent"];
 async function setup(browser, viewport, opts = {}) {
   if (opts.camera && !CAMERAS.includes(opts.camera.mode)) throw new Error("setup: no such pretend camera: " + opts.camera.mode + " (there are: " + CAMERAS.join(", ") + ")");
   mock.reset();

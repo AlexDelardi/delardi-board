@@ -28,6 +28,9 @@ module.exports = async (run, browser) => {
       return jsQR(g.getImageData(0, 0, 200, 200).data, 200, 200, { inversionAttempts: "dontInvert" }) === null;
     }));
     check("scan: the built page holds the reader's licence line once", BUILT.split(LICENCE).length === 2, BUILT.split(LICENCE).length - 1);
+    // the picture never leaves the device: the page has no way to make a file or a stream of it
+    const ways = ["toDataURL", "toBlob", "MediaRecorder", "captureStream"].filter((w) => BUILT.includes(w));
+    check("scan: the built page holds nothing that makes a file or a stream of a picture", BUILT.length > 100000 && !ways.length, ways.join());
     check("scan: the page asked for nothing else", !foreign.length, foreign.join());
     check("scan: no script errors", !errors.length, errors.join());
     await ctx.close();
@@ -37,6 +40,7 @@ module.exports = async (run, browser) => {
   const lines = (page) => page.$$eval("#lines .line", (n) => n.length);
   const searches = () => mock.state.calls.filter((c) => c.action === "search");
   const toastText = (page) => page.textContent("#toast").then(norm);
+  const whyShown = (page) => page.$("#scan-why").then((n) => (n ? n.textContent() : null));     // the small line under "could not be started"
   const panelGone = (page) => page.waitForSelector("#scan", { state: "detached", timeout: 5000 });
   const streamed = (page) => page.waitForFunction(() => window.__camStreams.length > 0);
   const said = (page, text) => page.waitForFunction((t) => document.querySelector("#toast.show") && document.querySelector("#toast").textContent.includes(t), text, { timeout: 5000 }).then(() => true, () => false);
@@ -148,6 +152,7 @@ module.exports = async (run, browser) => {
         check(`scan hint of the search, ${lang} ${w} x ${h}: not cut`, !m.cut, all);
         check(`scan hint of the search, ${lang} ${w} x ${h}: the longest that fits`, m.shown === m.want, all);
       }
+      check(`scan hint of the search, ${lang}: the browser's search sign takes no room in the box`, await page.evaluate(() => [...document.styleSheets].some((f) => [...f.cssRules].some((r) => r.selectorText === ".sale-find #q::-webkit-search-decoration" && r.style.display === "none"))));
       // by the field's own font, not by the window: with wider letters the same box gets the shortest
       await page.addStyleTag({ content: "#q { font-size: 23px !important; }" });
       await page.setViewportSize({ width: 1024, height: 768 });
@@ -240,6 +245,25 @@ module.exports = async (run, browser) => {
     check("scan link: an empty read is no read; HTML in a QR stays text", searches().length === 1 && searches()[0].q === "<img src=x id=bad>{q} $&" && !(await page.$("#bad")) &&
       norm(await page.textContent("#sugg")) === "Nothing found for “<img src=x id=bad>{q} $&”.", await page.textContent("#sugg"));
     await done("scan link, odd characters", s);
+    // a line break and a tab between two words: one space, in the search and in the box
+    s = await open(IPAD, { mode: "qr", rows: QR.broken.rows }); page = s.page;
+    await page.tap("#scan-btn");
+    await panelGone(page);
+    await page.waitForSelector("#sugg:not([hidden])");
+    check("scan link: control characters become one space, in the search and in the box", QR.broken.text === "ZZLINE\n\tZZWORD" && searches().length === 1 && searches()[0].q === "ZZLINE ZZWORD" &&
+      (await valOf(page, "#q")) === "ZZLINE ZZWORD", JSON.stringify([searches().map((c) => c.q), await valOf(page, "#q")]));
+    await done("scan link, control characters", s);
+    // nothing but them is no read; those at the ends go with the trim, before the cut to 80
+    s = await open(IPAD, { mode: "blank" }); page = s.page;
+    await page.evaluate(() => { window.__looks = 0; window.__says = "\u0000\n \t\u007F\u001F"; window.jsQR = () => { window.__looks++; return { data: window.__says }; }; });
+    await page.tap("#scan-btn");
+    await until(page, () => window.__looks >= 3 || !document.querySelector("#scan"), 3000);
+    check("scan link: a QR of control characters only is no read, the camera looks on", !!(await page.$("#scan video")) && !(await camOff(page)) && searches().length === 0, JSON.stringify(searches().map((c) => c.q)));
+    await page.evaluate(() => { window.__says = "\u001D\u0000" + "y".repeat(80) + "\u0004"; });
+    await panelGone(page);
+    await page.waitForSelector("#sugg:not([hidden])");
+    check("scan link: control characters at the ends take none of the 80", searches().length === 1 && searches()[0].q === "y".repeat(80), JSON.stringify(searches().map((c) => c.q)));
+    await done("scan link, control characters only", s);
     // the 80th and the 81st unit are the two halves of one sign: it is left out whole
     s = await open(IPAD, { mode: "blank" }); page = s.page;
     await page.evaluate(() => { window.jsQR = () => ({ data: "x".repeat(79) + "\u{1F600}" + "tail" }); });
@@ -280,16 +304,17 @@ module.exports = async (run, browser) => {
     await done("scan outside", s);
   });
 
-  for (const [name, mode, words] of [
+  for (const [name, mode, words, code] of [
     ["refused", "deny", "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again."],
     ["no camera", "none", "No camera was found on this device."],
-    ["busy", "busy", "The camera could not be started. Close other apps that use it and try again."],
+    ["busy", "busy", "The camera could not be started. Close other apps that use it and try again.", "NotReadableError"],
     ["absent", "absent", "No camera was found on this device."]]) {
     await run("scan: " + name, async () => {
       const s = await open(IPAD, { mode }), { page } = s;
       await page.tap("#scan-btn");
       await page.waitForSelector("#scan-again");
-      check(`scan ${name}: the panel says why, in place of the picture`, norm(await page.textContent("#scan .modal-body")) === words + "Try again" && !(await page.$("#scan video")), await page.textContent("#scan .modal-body"));
+      check(`scan ${name}: the panel says why, in place of the picture`, norm(await page.textContent("#scan .modal-body")) === words + (code ? "Details: " + code : "") + "Try again" && !(await page.$("#scan video")), await page.textContent("#scan .modal-body"));
+      check(`scan ${name}: ${code ? "the details name the cause" : "no details, the words say the cause"}`, (await whyShown(page)) === (code ? "Details: " + code : null), await whyShown(page));
       check(`scan ${name}: no notice`, !(await page.$("#toast.show")));
       await shot(page, "scan_" + mode);
       if (mode === "deny") {
@@ -319,9 +344,10 @@ module.exports = async (run, browser) => {
   // The camera is given, and then something fails: said in the panel, never a dead picture. What failed is in the console,
   // once for each opening; the group expects exactly that.
   const BUSY = "The camera could not be started. Close other apps that use it and try again.";
-  const failed = async (page, name, ms) => {
+  const failed = async (page, name, ms, code) => {
     const shown = await page.waitForSelector("#scan-again", { timeout: ms }).then(() => true, () => false);
-    check(`scan ${name}: the panel says so and offers Try again`, shown && norm(await page.textContent("#scan .modal-body")) === BUSY + "Try again" && !(await page.$("#scan video")), norm(await page.textContent("#scan").catch(() => "no panel")));
+    check(`scan ${name}: the panel says so and offers Try again`, shown && norm(await page.textContent("#scan .modal-body")) === BUSY + "Details: " + code + "Try again" && !(await page.$("#scan video")), norm(await page.textContent("#scan").catch(() => "no panel")));
+    check(`scan ${name}: the details name the cause`, (await whyShown(page)) === "Details: " + code, await whyShown(page));
     check(`scan ${name}: the camera is off`, (await page.evaluate(() => window.__camStreams.length)) > 0 && await camOff(page));
   };
   const inConsole = (s, name, want) => { check(`scan ${name}: the console names it, once`, s.errors.join(" | ") === want, s.errors.join(" | ") || "nothing"); s.errors.length = 0; };
@@ -330,7 +356,7 @@ module.exports = async (run, browser) => {
     let s = await open(IPAD, ONE), { page } = s;
     await page.evaluate(() => { window.__was = jsQR; window.__looks = 0; window.jsQR = () => { window.__looks++; throw new Error("zz reader"); }; });
     await page.tap("#scan-btn");
-    await failed(page, "reader fails", 2000);
+    await failed(page, "reader fails", 2000, "reader Error");
     await page.waitForTimeout(400);
     check("scan reader fails: after five looks, and no more", (await page.evaluate(() => window.__looks)) === 5, await page.evaluate(() => window.__looks));
     inConsole(s, "reader fails", "console: Scan: the picture could not be read: Error: zz reader");
@@ -360,7 +386,7 @@ module.exports = async (run, browser) => {
     const plays = (name) => page.evaluate((name) => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("zz play", name)); }, name);
     await plays("NotAllowedError");
     await page.tap("#scan-btn");
-    await failed(page, "play refused", 2000);
+    await failed(page, "play refused", 2000, "play NotAllowedError");
     inConsole(s, "play refused", "console: Scan: the picture does not play: NotAllowedError: zz play");
     await page.tap("#scan-cancel");
     await plays("AbortError");
@@ -376,7 +402,7 @@ module.exports = async (run, browser) => {
     await streamed(page);
     await page.waitForFunction(() => document.querySelector("#scan video").videoWidth > 0);
     await page.evaluate(() => window.__camStreams[0].getTracks().forEach((t) => { t.stop(); t.dispatchEvent(new Event("ended")); }));
-    await failed(page, "camera ended", 1000);
+    await failed(page, "camera ended", 1000, "ended");
     // that of an opening closed already says nothing in the one after it
     await page.tap("#scan-cancel");
     await page.tap("#scan-btn");
@@ -392,8 +418,50 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(undefined); });
     await page.tap("#scan-btn");
     const shown = await page.waitForSelector("#scan-again", { timeout: 1000 }).then(() => true, () => false);
-    check("scan refused without a reason: could not be started, Try again", shown && norm(await page.textContent("#scan .modal-body")) === BUSY + "Try again", norm(await page.textContent("#scan .modal-body")));
+    check("scan refused without a reason: could not be started, Try again", shown && norm(await page.textContent("#scan .modal-body")) === BUSY + "Details: unknownTry again", norm(await page.textContent("#scan .modal-body")));
+    // the name is text, whatever it holds, and the same in Russian
+    await page.tap("#scan-cancel");
+    await chooseLang(page, "ru");
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject({ name: "<img id=bad>{why} $&" }); });
+    await page.tap("#scan-btn");
+    await page.waitForSelector("#scan-again");
+    check("scan refused: the details are text only, and in Russian", (await whyShown(page)) === "Подробности: <img id=bad>{why} $&" && !(await page.$("#bad")), await whyShown(page));
     await done("scan refused without a reason", s);
+  });
+  // given, but no picture ever comes: the clock of the page is the checks' own
+  await run("scan: no picture comes", async () => {
+    let s = await open(IPAD, { mode: "dark" }, { clock: true }), { page } = s;
+    const help = () => page.$("#scan-help").then((n) => (n ? n.textContent() : "no help line")).then(norm);
+    const none = () => page.evaluate(() => { const v = document.querySelector("#scan video"); return !!v && !!v.srcObject && (v.videoWidth === 0 || v.readyState < 2); });
+    const given = (n) => page.waitForFunction((n) => window.__camStreams.length === n && document.querySelector("#scan video") && document.querySelector("#scan video").srcObject, n);
+    await page.tap("#scan-btn");
+    await given(1);
+    await page.clock.runFor(4500);
+    check("scan no picture: before 6 s the camera is starting, nothing has failed", (await none()) && (await help()) === "Starting the camera…" && !(await page.$("#scan-again")) && !(await camOff(page)), await help());
+    await page.clock.runFor(2000);
+    await failed(page, "no picture", 1000, "no-picture");
+    inConsole(s, "no picture", "console: Scan: no picture came");
+    await page.evaluate(() => { window.__again = 0; const was = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = (c) => { window.__again++; return was(c); }; });
+    if (await page.$("#scan-again")) await page.tap("#scan-again");
+    const anew = await given(2).then(() => true, () => false);
+    check("scan no picture: Try again asks for the camera anew", anew && (await page.evaluate(() => window.__again)) === 1 && (await help()) === "Starting the camera…" && !(await camOff(page)), await help());
+    await page.tap("#scan-cancel");
+    await done("scan no picture", s);
+    // the first picture comes late: the line changes with it, and the 10 s of the hint count from it
+    s = await open(IPAD, { mode: "dark" }, { clock: true }); page = s.page;
+    await page.tap("#scan-btn");
+    await given(1);
+    await page.clock.runFor(4500);
+    check("scan late picture: until it comes the camera is starting", (await none()) && (await help()) === "Starting the camera…", await help());
+    await page.evaluate(() => { const g = window.__camDark; g.fillStyle = "#666"; g.fillRect(0, 0, 1280, 720); window.__camStreams[0].getVideoTracks()[0].requestFrame(); });
+    const seen = await page.waitForFunction((t) => document.querySelector("#scan video").videoWidth > 0 && document.querySelector("#scan-help").textContent === t, HELP, { timeout: 3000 }).then(() => true, () => false);
+    check("scan late picture: with it the help says what to do", seen, await help());
+    await page.clock.runFor(8000);
+    check("scan late picture: 8 s after it no hint yet, and no failure", (await help()) === HELP && !(await page.$("#scan-again")), await help());
+    await page.clock.runFor(2500);
+    check("scan late picture: 10 s after it the hint", (await help()) === HINT && !(await camOff(page)), await help());
+    await page.tap("#scan-cancel");
+    await done("scan late picture", s);
   });
 
   await run("scan: ways out", async () => {
@@ -504,13 +572,37 @@ module.exports = async (run, browser) => {
     }
   });
 
+  // "Sell this" of the Catalogue shows the sale too while its piece is looked up (sell.js onSale): a read then is taken
+  await run("scan: during Sell this", async () => {
+    const s = await open(IPAD, ONE), { page } = s;
+    const tap = await actionTap(page, "search", (b) => (b.q === "ZZ.00.40001" ? "hold" : "pass"));
+    await page.evaluate(() => { location.hash = "#/sell/ZZ.00.40001"; });
+    for (let i = 0; i < 100 && !tap.n; i++) await page.waitForTimeout(50);
+    check("scan during Sell this: its piece is still looked up", tap.held.length === 1 && !!(await page.$("#sell-wait")) && (await page.evaluate(() => location.hash)) === "#/sell/ZZ.00.40001");
+    await page.tap("#scan-btn");
+    const added = await said(page, "Added: Messika · Move Uno Pavé Ring · ZZ.00.30001");
+    check("scan during Sell this: the piece read is added and said", added && (await lines(page)) === 1 && (await valOf(page, "#q")) === "" && await camOff(page), (await toastText(page)) + " / " + await valOf(page, "#q"));
+    await page.evaluate(() => { window.jsQR = () => null; });     // a panel left open while the answer comes
+    await page.tap("#scan-btn");
+    await page.waitForSelector("#scan .scan-square:not([hidden])");
+    await tap.late();
+    await page.waitForFunction(() => location.hash === "#/sale");
+    await page.waitForTimeout(300);
+    const both = await page.$$eval("#lines .line .l-serial", (n) => n.map((x) => x.textContent).join());
+    check("scan during Sell this: then the Catalogue's piece joins, each once", both === "ZZ.00.30001,ZZ.00.40001", both);
+    check("scan during Sell this: the panel and the camera go together, open or closed", !!(await page.$("#scan video")) === !(await camOff(page)));
+    if (await page.$("#scan-cancel")) await page.tap("#scan-cancel");
+    check("scan during Sell this: after Cancel the camera is off", !(await page.$("#scan")) && await camOff(page));
+    await done("scan during Sell this", s);
+  });
+
   await run("scan: hint", async () => {
     const s = await open(IPAD, { mode: "blank" }, { clock: true }), { page } = s;
     const help = () => page.textContent("#scan-help").then(norm);
     await page.tap("#scan-btn");
     await page.waitForFunction((t) => document.querySelector("#scan-help").textContent === t, HELP);
     await page.clock.runFor(8000);
-    check("scan hint: not yet after 8 s", (await help()) === HELP, await help());
+    check("scan hint: 8 s after the first picture not yet, and the camera has not failed", (await help()) === HELP && !(await page.$("#scan-again")) && !(await camOff(page)), await help());
     await page.clock.runFor(2500);
     check("scan hint: after 10 s the help is the hint, the camera still on", (await help()) === HINT && !(await camOff(page)) && !!(await page.$("#scan video")), await help());
     await page.tap("#scan-cancel");
@@ -527,7 +619,7 @@ module.exports = async (run, browser) => {
     check("scan Russian: the title, the help and Cancel", JSON.stringify(t) === JSON.stringify(["Сканировать бирку", "Наведите камеру на QR-код на бирке. Изделие добавится в продажу само.", "Отмена"]), t.join(" | "));
     // every line of the design's table, as written there
     const ru = { "Scan": "Скан", "Starting the camera…": "Включаем камеру…",
-      [HINT]: "Держите бирку на расстоянии ладони от камеры, при хорошем свете.", "Added: {what}": "Добавлено: {what}",
+      [HINT]: "Держите бирку на расстоянии ладони от камеры, при хорошем свете.", "Added: {what}": "Добавлено: {what}", "Details: {why}": "Подробности: {why}",
       "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.": "Камера для этой страницы не разрешена. Разрешите камеру для этого сайта в настройках браузера и попробуйте ещё раз.",
       "No camera was found on this device.": "На этом устройстве камера не найдена.",
       "The camera could not be started. Close other apps that use it and try again.": "Не удалось включить камеру. Закройте другие приложения, которые её используют, и попробуйте ещё раз." };

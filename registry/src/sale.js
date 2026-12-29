@@ -278,7 +278,7 @@ async function enterCode(q, how) {
   }
   return pieces.length ? "list" : "none";          // the list stays open to pick from, or says that nothing was found
 }
-const leftSale = () => S.locked || route().name !== "sale";
+const leftSale = () => S.locked || !onSale();     // sell.js: "Sell this" shows the sale too, while its piece is looked up
 function closeSugg() {
   S.search.open = false;
   renderSugg();

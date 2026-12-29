@@ -156,14 +156,31 @@ The brand marks (`brand/`) are substituted as data URIs.
   - **It reads QR codes only**, not the old striped barcodes: their number or the serial is typed, or scanned with a handheld
     scanner, which types it into the search box.
   - **Any QR counts for now.** The text of any QR, a brand's own or a link too, is searched as typed text (its first 80
-    characters) and mostly ends in "Nothing found". **Still to come (part 2):** an exact match on the piece's own 12-digit tag code, and a
+    characters) and mostly ends in "Nothing found". Control characters in it (a line break, a tab) become one space first; a QR
+    of nothing else is no read. **Still to come (part 2):** an exact match on the piece's own 12-digit tag code, and a
     camera that accepts only such a code.
   - **The camera goes off** with Cancel, ✕, Escape, a tap beside the panel, another screen, Lock, and when the page goes to the
     background. An answer of the search that comes after the seller left the sale adds nothing and says nothing.
-  - **No camera, not allowed, or it fails:** the panel says why, with "Try again"; the search box works as before. After 10
-    seconds without a read the line under the picture says how to hold the tag.
-  - **Not tried on a real iPad** by those who built it: the checks use a pretend camera in Chromium. To be tried there: the
-    focus on a small tag, the question for permission, and the till opened from its icon on the home screen.
+    A read while "Sell this" of the Catalogue still looks its piece up (`#/sell/…`) is taken: that is the sale too.
+  - **Limits:** the camera has no time limit of its own: with the panel left open, the idle lock or the iPad's sleep closes it.
+    Between a read and the answer of the search only the code in the box shows.
+  - **No camera, not allowed, or it fails:** the panel says why, with "Try again"; the search box works as before. A camera
+    that was given but sends no picture within 6 seconds has failed too; until the first picture the line says "Starting the
+    camera…". 10 seconds after the first picture, without a read, the line under it says how to hold the tag.
+  - **"Details: …"** stands under "The camera could not be started", with a short code of what failed, the same in both
+    languages: the browser's name of the refusal (`NotReadableError`, `OverconstrainedError`, `AbortError`…; `unknown` when it
+    gives none), `no-picture`, `play` or `reader` with the name of the error, or `ended` (the camera stopped by itself). "Not
+    allowed" and "No camera" say their cause and have no such line.
+  - **Not tried on a real iPad** by those who built it: the checks use a pretend camera in Chromium. To be tried there:
+    - in Safari, and with the till opened from its icon on the home screen;
+    - the question for permission, and whether it returns after each sign-in;
+    - the focus on a small tag, and the distance at which a QR of a tag's size reads;
+    - the Home button, or the iPad locked, with the panel open: the camera's light goes off;
+    - the iPad turned with the panel open;
+    - Scan tapped with the keyboard open, on a code that opens a list;
+    - the row on one line and the Russian hint whole in landscape (1024 wide has only 3 px to spare in Chromium's letters);
+    - Low Power Mode;
+    - a camera interrupted while the panel is open: the picture may freeze with no words (Cancel, then Scan again).
 - **Money:** whole so'm, on the screen with a true minus and spaces that do not break (`fmtUZS`); the receipt's text is the
   service's. Line net = round(price × (1 − discount/100)), half away
   from zero, computed in integers (BigInt) exactly as the database rounds; the

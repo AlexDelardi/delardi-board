@@ -1,6 +1,7 @@
 // The QR codes of the scanning checks (qa/scan.js), as squares: one string a row, "1" dark, no quiet zone. Made once with the
 // npm package "qrcode" (error correction M), which the repository does not depend on. All the codes are invented.
-// one: a barcode of one piece of qa/mock.js; shared: a barcode of several pieces; unknown: of none; link: a QR that is not ours.
+// one: a barcode of one piece of qa/mock.js; shared: a barcode of several pieces; unknown: of none; link: a QR that is not ours;
+// broken: two words with a line break and a tab between them.
 const QR = {
   one: { text: "2000000000031", rows: [
     "111111101000101111111",
@@ -117,6 +118,29 @@ const QR = {
     "101110101001010110111101110101011100101010101",
     "100000100000000100101000100010001001010101000",
     "111111101100110001101010101010101011110111001",
+  ] },
+  broken: { text: "ZZLINE\n\tZZWORD", rows: [
+    "111111100011001111111",
+    "100000100100101000001",
+    "101110101100101011101",
+    "101110101011101011101",
+    "101110101100101011101",
+    "100000101010101000001",
+    "111111101010101111111",
+    "000000001100100000000",
+    "101111100110101111100",
+    "110010001100110111101",
+    "001111110001000101001",
+    "000000001000101100000",
+    "000101110111000110110",
+    "000000001010100111101",
+    "111111100101100101010",
+    "100000101010111100111",
+    "101110101101010110100",
+    "101110101111101101100",
+    "101110101101010100000",
+    "100000100010000101101",
+    "111111101100001101100",
   ] },
 };
 

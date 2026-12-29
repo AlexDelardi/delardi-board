@@ -17,6 +17,8 @@
 .sale-find .field-stack select { width: 100%; padding-right: 8px; }   /* the browser keeps the room of its arrow by itself */
 /* an empty box has nothing to clear: the browser's clear sign takes no room from the hint until something is typed (sale.js searchHint) */
 .sale-find #q:placeholder-shown::-webkit-search-cancel-button { display: none; }
+/* WebKit's own search sign: the till draws none here, and it takes no room from the hint */
+.sale-find #q::-webkit-search-decoration { display: none; }
 /* a search field with its magnifier (app.js searchBox): also in Tickets and in the client panel */
 /* the list is as wide as the row and stands 4 px under the search box: without a top it stays at its own place, after the box */
 .sugg {
