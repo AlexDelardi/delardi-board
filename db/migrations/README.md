@@ -1,11 +1,12 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. All of them are live today; the last, `20270126_ast_02_right.sql` (the Catalogue assistant's own right), since 28 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
+and the ones gone live since the baseline was last refreshed. All of them are live today; the last, `20270127_lbl_01_tag_code.sql` (Labels: the tag code, the last section), since 29 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
 refreshed, and only then moves to `archive/`: `20270122_cat_reserve_01_client.sql`, `20270123_cat_photo_01_shared_file.sql`
 and `20270124_perf_big_01_ticket.sql` ("Performance: the big ticket bonus", live since 28 Dec 2026; its scheme's rule is
-a data row put in after the merge) and `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
-switched off) are such ones today, the others are in `archive/`.
+a data row put in after the merge), `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
+switched off), `20270126_ast_02_right.sql` (the assistant's own right, live since 28 Dec 2026) and
+`20270127_lbl_01_tag_code.sql` are such ones today, the others are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -766,3 +767,41 @@ No service changes and no deploy: the services ask the database. Order:
 this migration, the drift check and its record, then the merge (the Access page has the right's words; until then it does
 not show the new right). Undo: `db/rollback/ast_02_right_rollback.sql` (the old rule comes back; the Access page stays, it shows only the rights the
 database names). Test: `db/tests/ast_t2_right.sql`.
+
+## Labels: the tag code
+
+`20270127_lbl_01_tag_code.sql` (design approved by Alex, 29 Dec 2026). Live since 29 Dec 2026. Every piece in the boutique gets a
+12-digit code of its own, to be printed as a QR on its tag and scanned at the till. This step is the database only: no page and
+no service reads the code yet, and nothing that exists changes its answer.
+
+- **The code**: a 2, a running number in ten digits, and the check digit of a 12-digit product code (GS1): `200000000011`,
+  `200000000028`, `200000000035`. One numbering for all stores (`lbl_tag_code_seq`). `lbl_tag_code_make(n)` gives the code of a
+  running number; `lbl_tag_code_ok(text)` says whether a text is a code.
+- **`ops_pieces.tag_code`**: empty or a code (`ops_pieces_tag_code_check`), and no code twice (`ops_pieces_tag_code_key`).
+- **Who gets one**: a piece in store (`in_stock`, `reserved`, `booked_out`, `damaged`), the moment it is written so or becomes
+  so, whichever function wrote the row: the trigger `ops_pieces_tag_code` (`lbl_tag_code_trg`) gives it. A piece in transit,
+  sold or not received gets none. A piece keeps its code in every later state, sold too; a sold piece that never had one gets
+  one when its sale is voided.
+- **Nobody writes it**: an insert with a code, and an update that changes, clears or gives one, are refused ("A tag code is
+  given by the register, not written by hand.", "A tag code never changes."). The code is not in the list of a piece's
+  changes. The number of a deleted piece is not given again.
+- **The pieces in store on the day** get theirs in the same run, in one statement; the Catalogue is not counted again. A second
+  run changes no code and makes none. The run ends with a check of its own and stops, with nothing changed, if a piece in
+  store has no code, a code is not valid, or a piece out of store was given one.
+
+Order: this migration, the drift check and its record, a read-only look (every piece in store has a code, no piece in transit
+has one, no code twice, every code valid), then the merge. No service and no page. The till's search reads the code only
+after this is live.
+Undo: `db/rollback/lbl_01_tag_code_rollback.sql`, and only before any tag is printed: the codes are lost, and a later run
+numbers the pieces from 1 again. Test: `db/tests/lbl_t1_tag_code.sql`; `ops_t5_freeze_copy.sql` undoes this step first and
+applies it again.
+
+Once tags are printed the undo is not run. What to do instead:
+
+- **To stop new codes for a while** and lose none: `alter table public.ops_pieces disable trigger ops_pieces_tag_code;` keeps
+  every code. After `enable trigger`, running the migration again gives codes to the pieces that came into store meanwhile.
+- **A piece row put back from a backup** is put back with the trigger disabled, so that it keeps its old code. With the
+  trigger on, a row carrying a code is refused, and a row without one gets a new number that no longer matches its printed tag.
+- **The sequence is never set back.** If `lbl_tag_code_seq` is behind the highest running number on a piece, a write that
+  needs a new code fails on the unique index `ops_pieces_tag_code_key` (and a caller such as `ops_edit_state` may report
+  that as a duplicate serial).

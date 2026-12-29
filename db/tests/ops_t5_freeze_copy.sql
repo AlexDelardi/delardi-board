@@ -70,6 +70,9 @@
 -- and the assistant's own right (20270126_ast_02_right), undone before that one
 \set ask_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/ast_02_right_rollback.sql`
 \set ask_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270126_ast_02_right.sql db/migrations/archive/20270126_ast_02_right.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and the tag code of Labels after it (20270127_lbl_01_tag_code), undone before that one
+\set lbl_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/lbl_01_tag_code_rollback.sql`
+\set lbl_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270127_lbl_01_tag_code.sql db/migrations/archive/20270127_lbl_01_tag_code.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -582,6 +585,8 @@ begin
 end $$;
 
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
+:lbl_rollback
+;
 :ask_rollback
 ;
 :ast_rollback
@@ -691,6 +696,8 @@ set local check_function_bodies = off;
 :ast_body
 ;
 :ask_body
+;
+:lbl_body
 ;
 set local check_function_bodies = on;
 do $$
