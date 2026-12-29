@@ -88,11 +88,13 @@ const { priceFull, priceMln, caratText, codeGroups, materialText, materialLines,
     return evenCut(text, " ") || [text];
   }
 
-  // A serial on two lines: cut at the . - / or space nearest its middle, else (no such sign) in the middle, the first line
-  // taking the odd character.
+  // A serial on two lines: cut at the . - / or space nearest its middle when that sign lies in the middle third, so that
+  // neither line is more than twice as long as the other. Else (no sign, or only one near an end, which would leave nearly
+  // the whole serial on one line) it is cut in the middle, the first line taking the odd character.
   function splitSerial(serial) {
-    const half = Math.ceil(serial.length / 2);
-    return evenCut(serial, ".-/ ") || (serial.length > 1 ? [serial.slice(0, half), serial.slice(half)] : [serial]);
+    const atSign = evenCut(serial, ".-/ "), half = Math.ceil(serial.length / 2);
+    if (atSign && Math.max(atSign[0].length, atSign[1].length) <= 2 * Math.min(atSign[0].length, atSign[1].length)) return atSign;
+    return serial.length > 1 ? [serial.slice(0, half), serial.slice(half)] : [serial];
   }
 
   // A brand on two lines: cut at a space or after a hyphen. A brand of one word stays on one line.

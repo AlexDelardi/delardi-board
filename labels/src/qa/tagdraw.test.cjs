@@ -33,6 +33,7 @@ const MIXES = ["white_gold", "yellow_gold", "rose_gold", "steel", "white_gold+ro
   "ceramic+carbon", "platinum", "steel+titanium"];
 const THREE_GOLDS = ["white_gold", "yellow_gold", "rose_gold"];
 const SERIAL_28 = "000.ZZ.0000.ZZ-ZZZ00.00.0000", WIDE_28 = "MW".repeat(14);
+const SIGN_EARLY = ["ZZ-WMZZ00AB00CD00EF00GH00KLMN", "A-00000000000011111111111111"];
 const NAME_110 = "Цепь Zz Brand Aurelle Rivière из белого и розового золота 18 карат с бриллиантами круглой огранки, длина 42 см";
 const PIECES = [
   ["a short one", piece({})],
@@ -41,6 +42,8 @@ const PIECES = [
   ["a 28-character serial, three golds and carats", piece({ serial: SERIAL_28, metal_keys: THREE_GOLDS, carat: 12.345 })],
   ["a 28-character serial without a sign, three golds and carats", piece({ serial: "ZZ00000000000011111111111199", metal_keys: THREE_GOLDS, carat: 2 })],
   ["a 28-character serial and article of wide letters", piece({ serial: WIDE_28, article: WIDE_28, metal_keys: ["rose_gold", "steel"] })],
+  ["a serial of 29 with its only sign near the start", piece({ serial: SIGN_EARLY[0], metal_keys: THREE_GOLDS, carat: 2 })],
+  ["a serial of 28, A- and 26 digits", piece({ serial: SIGN_EARLY[1] })],
   ["a price of 1 250 000 000", piece({ price_uzs: 1250000000 })],
   ["a price of 850 000", piece({ price_uzs: 850000 })],
   ["a 110-character name", piece({ name_ru: NAME_110 })],
@@ -61,7 +64,7 @@ const LAYOUTS = [
   { id: "dumbbell_56x13", w: 56, h: 13, qrDots: 3, name: { en: "Dumbbell 56 × 13 mm", ru: "Гантель 56 × 13 мм" }, printer: "Godex dumbbell 56x13" },
 ];
 const SIZES = {
-  tag_58x31: { shop: [8, 8], brand: [3.8, 6.2], name: [5, 5], label: [5, 5], article: [3.8, 5.4], serial: [3.8, 5.4], size: [3.8, 5.4], price: [3.8, 9], code: [4, 4], barcode: [3.6, 3.6] },
+  tag_58x31: { shop: [8, 8], brand: [3.8, 6.2], name: [5, 5], label: [5, 5], article: [3.8, 5.4], serial: [3.8, 5.4], size: [3.8, 5.4], price: [3.8, 9], code: [4, 4], barcode: [3.8, 3.8] },
   dumbbell_56x13: { brand: [3.2, 4.2], code: [4.6, 4.6], serial: [3.8, 5.4], material: [3.8, 4.5], carats: [3.8, 4.5], price: [3.8, 5.6] },
 };
 const SQUEEZED = 3.6;                    // the dumbbell's material when it has to stand on one line: the smallest it may be
@@ -167,8 +170,8 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
     // each check names the tags it fails for, five at most
     const all = (name, bad) => { const no = drawn.map((d) => [d.name, bad(d.m, d.piece)]).filter(([, b]) => b && (b === true || b.length !== 0)); check(id + ": " + name, no.length === 0, no.slice(0, 5)); };
 
-    all("the node is a div.tag." + id + " holding text boxes and one svg.qr and nothing else: no line, no ground, no HTML in a text",
-      (m) => !(m.tag === "DIV" && m.classes.includes("tag") && m.classes.includes(id) && m.qrs === 1 && m.others === 0 && m.plain && m.texts.length > 0
+    all("the node is a div.lbl-tag." + id + " holding text boxes and one svg.qr and nothing else (so not the class tag, which is the kit's chip): no line, no ground, no HTML in a text",
+      (m) => !(m.tag === "DIV" && same(m.classes, ["lbl-tag", id]) && m.qrs === 1 && m.others === 0 && m.plain && m.texts.length > 0
         && m.texts.every((t) => t.elements === 0 && t.text !== "" && t.plain)));
     all("the node's box is " + L.w + " x " + L.h + " mm (within 0.05 mm)", (m) => (Math.abs(m.w - L.w) > 0.05 || Math.abs(m.h - L.h) > 0.05) && [round(m.w), round(m.h)]);
     all("every text box lies inside the tag", (m) => m.texts.filter((t) => t.box.x < -T || t.box.y < -T || t.box.x + t.box.w > L.w + T || t.box.y + t.box.h > L.h + T).map((t) => t.text));
@@ -194,7 +197,9 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
       (m) => !(onGrid(m.qr.x) && onGrid(m.qr.y) && Math.abs(m.qr.w - 21 * L.qrDots * 0.125) <= 0.01 && Math.abs(m.qr.h - 21 * L.qrDots * 0.125) <= 0.01) && [round(m.qr.x), round(m.qr.y), round(m.qr.w), round(m.qr.h)]);
     all("the squares of the SVG, read back, are those of qrMatrix(code) and of segno, and are black",
       (m, pc) => !(m.viewBox === "0 0 21 21" && same(m.squares, m.own) && same(m.squares, SEGNO.get(pc.tag_code)) && same(m.fills, ["rgb(0, 0, 0)"])));
-    all("a piece whose materials all have a word gets no note", (m, pc) => pc.metal_keys[0] !== "bronze" && m.notes.length !== 0 && m.notes);
+    const NO_PRICE = { text: "No price on file.", vars: {} }, NO_WORD = { text: "No word for the material \"{m}\".", vars: { m: "bronze" } };
+    all("a piece without a price gets the note \"No price on file.\", " + (dumbbell ? "a metal key without a word the note that names it" : "a metal key without a word none (this tag has no material line)") + ", and every other piece no note",
+      (m, pc) => !same(m.notes, (pc.price_uzs === null ? [NO_PRICE] : []).concat(dumbbell && pc.metal_keys.includes("bronze") ? [NO_WORD] : [])) && (m.notes.length ? m.notes : "no note"));
 
     // what each tag says, and where
     const short = drawn[0].m, by = (name) => drawn.find((d) => d.name === name).m;
@@ -265,9 +270,15 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
         && same(words(five, "carats"), ["12,35 ct"]) && words(five, "price").length === 1, five.texts.map((t) => t.text + " " + round(t.pt)));
     }
 
-    const unknown = by(UNKNOWN);
-    check(id + ": a metal key without a word gives one note, as tr() takes it, and no material line",
-      same(unknown.notes, [{ text: "No word for the material \"{m}\".", vars: { m: "bronze" } }]) && parts(unknown, "material").length === 0, unknown.notes);
+    const early = SIGN_EARLY.map((serial) => drawn.find((d) => d.piece.serial === serial).m);
+    check(id + ": a long serial whose only sign stands near its start is on the tag to its last character, without \"…\" and without a note",
+      early.every((m, i) => words(m, "serial").join("") === SIGN_EARLY[i] && m.notes.length === 0), early.map((m) => words(m, "serial")));
+
+    const unknown = by(UNKNOWN), unpriced = by("no price");
+    check(id + ": a metal key without a word gives " + (dumbbell ? "one note, as tr() takes it," : "no note") + " and no material line",
+      same(unknown.notes, dumbbell ? [NO_WORD] : []) && parts(unknown, "material").length === 0, unknown.notes);
+    check(id + ": a piece without a price gives one note, as tr() takes it, and no price line",
+      same(unpriced.notes, [NO_PRICE]) && parts(unpriced, "price").length === 0 && !words(unpriced, "label").includes("Цена"), unpriced.notes);
 
     const refused = [];
     for (const [what, code] of [["a wrong check digit", "200000000012"], ["11 digits", "20000000001"], ["no code", null]]) {
@@ -304,7 +315,7 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
   }
   check("enlarged four times, by zoom and by a transform, six tags have every text box, every letter and the QR four times as large and as far from the corner (to 0.05 mm of the true size)", unlike.length === 0, unlike);
 
-  // The kit has a class .tag of its own (a status chip) and the page sets its own font and colour: none of it reaches a tag.
+  // The page the tags stand on has the kit's stylesheet and sets its own font, colour and spacing: none of it reaches a tag.
   const before = [], after = [];
   const look = async () => { const out = []; for (const L of LAYOUTS) for (const p of SAMPLE) out.push(await page.evaluate(([pc, lid]) => { const m = measure(pc, lid); delete m.own; return m; }, [p.piece, L.id])); return out; };
   before.push(...await look());
@@ -321,7 +332,7 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
     return had;
   }, kit);
   after.push(...await look());
-  check("with the kit's stylesheet on the page (its own .tag is a chip with a 1px line and capitals) and a page that centres, spaces and slants its text, six tags are drawn exactly as without",
+  check("with the kit's stylesheet on the page (it is there: its chip .tag has a 1px line and capitals) and a page that centres, spaces and slants its text, six tags are drawn exactly as without",
     chip === "1px uppercase" && before.length === 6 && alike(before, after, 0.001), chip);
 
   // What the browser paints, read from a picture of the page: five points in every square of the QR, eight times enlarged.

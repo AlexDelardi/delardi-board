@@ -2,11 +2,13 @@
    How a tag is drawn, in its two layouts. A tag is printed as it is drawn here, so every length is in mm or pt.
    LAYOUTS                    → the layouts a person can choose: id, size in mm, printer dots per square of the QR, the name
                                 in both languages and the printer entry to pick in the print window.
-   tagNode(piece, layoutId)   → { node, notes } for a piece as the list gives it. node is a div.tag.<layoutId> of the
+   tagNode(piece, layoutId)   → { node, notes } for a piece as the list gives it. node is a div.lbl-tag.<layoutId> of the
                                 layout's size holding one div.tbox for every line of text (data-part says which) and one
                                 svg.qr. notes is what the preview should tell the person about this tag: a list of
                                 { text, vars } with text the English sentence as tr(text, vars) takes it. The sentences:
-                                  No word for the material "{m}".          (a key of metal_keys tagwords.js has no word for)
+                                  No price on file.                        (the tag then has no price line)
+                                  No word for the material "{m}".          (a key of metal_keys tagwords.js has no word for;
+                                                                            only on the dumbbell, which has a material line)
                                   Too long for the tag, cut short: "{t}".  (a line that fits nowhere even at its smallest)
                                 It throws Error("not a tag code") for a code that fails tagCodeOk, so such a code is
                                 never drawn, and Error("no such layout") for a layout that is not in LAYOUTS.
@@ -117,14 +119,14 @@ const tagNode = (() => {
     const under = { x: QR_X - 1, w: side + 2, mid: true };
     put("code", piece.tag_code, Object.assign({ base: 23.55, pt: 4 }, under));
     const barcode = said(piece.barcode);
-    if (barcode) put("barcode", barcode, Object.assign({ base: 28.4, pt: 3.6 }, under));
+    if (barcode) put("barcode", barcode, Object.assign({ base: 28.4, pt: FLOOR }, under));
   }
 
   // ------------------------------------------------------------------------------------- the dumbbell tag, 56 x 13 mm
   // Two ends of 22 mm and a neck of 12 mm between them, on which nothing is drawn. End 1: the QR, beside it the brand and
   // the code in three groups of four. End 2: serial, material, carats when the piece has them, and the price in millions
   // on the bottom line. Reference: end1() and end2() in build_tags_v3.py.
-  function dumbbell56x13(piece, put, qr) {
+  function dumbbell56x13(piece, put, qr, note) {
     const END = 22, NECK = 12, QR_X = 2, QR_Y = 2.5;           // the QR: 16 and 20 printer dots from the corner
     const x1 = QR_X + qr(QR_X, QR_Y) + CLEAR, w1 = END - x1 - 0.9;
     // The brand at 4.2 pt on one line when it fits, else on two; then as much smaller as it needs, down to 3.2 pt.
@@ -142,9 +144,10 @@ const tagNode = (() => {
       serialLines = splitSerial(serial);
       serialPt = sizeFor(serialLines, w2, 5.0, FLOOR, true);
     }
-    // The material at 4.5 pt on one line or two (no line when a key has no word: tagNode has said so in a note). Four lines
-    // at most stand above the price: a piece that would need five has its material on one line, as small as it then
-    // needs, down to 3.6 pt (three golds on one line do not fit at 3.8 pt).
+    // The material at 4.5 pt on one line or two (no line when a key has no word: a note says so). Four lines at most stand
+    // above the price: a piece that would need five has its material on one line, as small as it then needs, down to
+    // 3.6 pt (three golds on one line do not fit at 3.8 pt).
+    for (const key of piece.metal_keys || []) if (materialText([key]) === null) note("No word for the material \"{m}\".", { m: key });
     let material = materialLines(piece.metal_keys || [], (text) => fits(text, w2, 4.5, false)) || [], materialLeast = FLOOR;
     const carats = caratText(piece.carat);
     if (serialLines.length + material.length + (carats ? 1 : 0) > 4) {
@@ -169,11 +172,10 @@ const tagNode = (() => {
     if (!layout) throw new Error("no such layout");
     const squares = qrMatrix(piece.tag_code);   // throws for what is not a tag code: such a code is never drawn
     const node = document.createElement("div"), notes = [];
-    node.className = "tag " + layout.id;
+    node.className = "lbl-tag " + layout.id;
     Object.assign(node.style, { width: layout.w + "mm", height: layout.h + "mm", fontFamily: FONT });
-    for (const key of piece.metal_keys || []) {
-      if (materialText([key]) === null) notes.push({ text: "No word for the material \"{m}\".", vars: { m: key } });
-    }
+    const note = (text, vars) => { notes.push({ text, vars }); };
+    if (!priceFull(piece.price_uzs)) note("No price on file.", {});
 
     // One line of text in its place: `at` gives the left edge (x), the baseline (base) and the width (w) in mm, the size in
     // points (pt), the smallest size it may be set at to fit (least, when it may shrink), bold, and mid for a line centred
@@ -183,7 +185,7 @@ const tagNode = (() => {
       let shown = text;
       if (!fits(text, at.w, pt, at.bold)) {
         shown = cut(text, at.w, pt, at.bold);
-        notes.push({ text: "Too long for the tag, cut short: \"{t}\".", vars: { t: text } });
+        note("Too long for the tag, cut short: \"{t}\".", { t: text });
       }
       box.className = "tbox";
       box.dataset.part = part;
@@ -210,7 +212,7 @@ const tagNode = (() => {
       node.appendChild(svg);
       return side;
     }
-    DRAW[layout.id](piece, put, qr);
+    DRAW[layout.id](piece, put, qr, note);
     return { node, notes };
   };
 })();

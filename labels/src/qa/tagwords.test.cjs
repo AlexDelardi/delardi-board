@@ -89,15 +89,29 @@ group("materialLines, failing both: the break is at the most even space", [
   [[["steel", "ceramic", "carbon", "rubber"], 5], ["Сталь, керамика,", "карбон и каучук"]],
 ], lines);
 
-group("splitSerial: cut at the . - / or space nearest the middle, the sign staying on the first line; else in the middle", [
+group("splitSerial: cut at the . - / or space nearest the middle, the sign staying on the first line; in the middle when there is none", [
   ["AB.123-45/6789012345", ["AB.123-45/", "6789012345"]],
   ["ZZ00000000000011111111111199", ["ZZ000000000000", "11111111111199"]],
   ["ZZ000000111111", ["ZZ00000", "0111111"]],
   ["ZZ0000001111111", ["ZZ000000", "1111111"]],
   ["000.ZZ.0000.ZZ-ZZZ00.00.0000", ["000.ZZ.0000.ZZ-", "ZZZ00.00.0000"]],
   ["ZZ000000 11111111", ["ZZ000000", "11111111"]],
-  ["ZZ-0000000000", ["ZZ-", "0000000000"]],
+], W.splitSerial);
+group("splitSerial: a sign near one end is no place to cut, the serial is then cut in the middle", [
+  ["ZZ-0000000000", ["ZZ-0000", "000000"]],
+  ["0000000000-ZZ", ["0000000", "000-ZZ"]],
   ["ZZ0000000000-", ["ZZ00000", "00000-"]],
+  ["ZZ 0000000000", ["ZZ 0000", "000000"]],
+  ["Z-0000000000/Z", ["Z-00000", "00000/Z"]],
+  ["ZZ-WMZZ00AB00CD00EF00GH00KLMN", ["ZZ-WMZZ00AB00CD", "00EF00GH00KLMN"]],
+  ["A-00000000000011111111111111", ["A-000000000000", "11111111111111"]],
+], W.splitSerial);
+group("splitSerial: a sign at the very edge of the middle third is still taken (one line twice as long as the other), one character further out is not", [
+  ["ZZZZ-0000000000", ["ZZZZ-", "0000000000"]],
+  ["ZZZZ-00000000000", ["ZZZZ-000", "00000000"]],
+  ["000000000-ZZZZZ", ["000000000-", "ZZZZZ"]],
+  ["0000000000-ZZZZZ", ["00000000", "00-ZZZZZ"]],
+  ["ZZZZZ 0000000000", ["ZZZZZ", "0000000000"]],
 ], W.splitSerial);
 group("splitBrand: cut at the space, or after the hyphen, that leaves the two lines most even; one line when there is neither", [
   ["Stephen Webster", ["Stephen", "Webster"]],
