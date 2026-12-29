@@ -17,7 +17,12 @@ const COLOURS = { navy: '082966', 'navy-deep': '001A4A', slate: '5B6478', sky: '
 const WORDS = [['slate', ['white', 'card', 'mist']], ['navy', ['white', 'card', 'mist']], ['navy-deep', ['white', 'card', 'mist']], ['alert', ['white', 'card']],
   ['white', ['navy', 'navy-deep', 'alert']], ['sky', ['navy-deep']]];
 const LINES = [['slate', ['white', 'card']], ['navy', ['white', 'card']], ['alert', ['white']], ['sky', ['navy-deep']]];
-const PAGES = ['index.html', 'crm/index.html', 'catalogue/index.html', 'inventory/index.html', 'registry/index.html', 'tasks/index.html', 'performance/index.html', 'access/index.html'];
+const PAGES = ['index.html', 'crm/index.html', 'catalogue/index.html', 'inventory/index.html', 'registry/index.html', 'tasks/index.html', 'performance/index.html', 'labels/index.html', 'access/index.html'];
+
+// The one exception to the rule about the colours of words: the `color: #000` in the `.lbl-tag` rule of the Labels page
+// (labels/src/css/tags.css). A printed tag is black on white for the thermal printer; the house colours are for the screen.
+// It is taken out once, in that file, before the rule is read: any other black there, or this one in another page, still fails.
+const TAG_BLACK = { file: 'labels/index.html', declaration: /((?:^|[{}])\s*\.lbl-tag\s*\{(?:[^{}]*;)?\s*)color:\s*#000\s*(?=[;}])/ };
 
 // Findings that are real and known, waiting for a design decision (the owner's, not ours). Each is pinned to what was
 // accepted: the measured value and where it was measured. If the measurement differs (paler, darker, or fixed), the
@@ -55,8 +60,9 @@ function evaluate(read) {
       ok(r >= least, file + ' ' + what + ' in ' + ink + ' on ' + ground + ': ' + said + ':1, need ' + least + ':1', id, said, file + ': ' + what + ' in ' + ink + ' on ' + ground + ', ' + said + ':1, need ' + least + ':1');
     }
     // words in no other colour: what a rule gives as its text colour is one of these, by name or by its value
+    const words = file === TAG_BLACK.file ? css.replace(TAG_BLACK.declaration, '$1') : css;
     const names = Object.keys(COLOURS), values = Object.values(COLOURS);
-    const other = [...new Set([...css.matchAll(/[{;\s]color:\s*([^;}]+)/g)].map(m => m[1].replace(/!important/, '').trim()).filter(c => {
+    const other = [...new Set([...words.matchAll(/[{;\s]color:\s*([^;}]+)/g)].map(m => m[1].replace(/!important/, '').trim()).filter(c => {
       const v = /^var\(--([a-z0-9-]+)\)$/.exec(c), h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c), full = h && (h[1].length === 3 ? h[1].replace(/./g, '$&$&') : h[1]).toUpperCase();
       return v ? !names.includes(v[1]) : h ? !values.includes(full) : !/^(inherit|transparent|currentcolor)$/i.test(c); }))];
     ok(!other.length, file + ' gives words a colour that is not the guideline\'s: ' + other.join(', '));
