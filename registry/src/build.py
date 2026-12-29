@@ -27,7 +27,7 @@ t = t.replace('/*__TOOL_CSS__*/', (KIT / 'clients.css').read_text(encoding='utf-
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'sale.js', 'drafts.js', 'pay.js', 'outcome.js', 'outcome-view.js', 'attempt.js', 'comeback.js', 'sell.js', 'crmshim.js', '../../crm/src/addclient.js', '../../ui/clients.js', 'slot.js', 'client.js', 'tickets.js', 'admin.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'sale.js', 'drafts.js', 'pay.js', 'outcome.js', 'outcome-view.js', 'attempt.js', 'comeback.js', 'sell.js', 'vendor/jsQR.js', 'crmshim.js', '../../crm/src/addclient.js', '../../ui/clients.js', 'slot.js', 'client.js', 'tickets.js', 'admin.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':
@@ -38,7 +38,9 @@ for m in MODULES:
         assert 'ui/' not in m, m + ' is required'
         print('note: skipped', m, '(not there yet)')
         continue
-    parts.append(f.read_text(encoding='utf-8'))
+    # code from others (vendor/) is never edited: its licence line is put in front of it here, and the stripper keeps a /*! comment
+    head = '/*! jsQR 1.4.0, Apache-2.0, https://github.com/cozmo/jsQR */\n' if m == 'vendor/jsQR.js' else ''
+    parts.append(head + f.read_text(encoding='utf-8'))
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1, 'init marker must appear exactly once in app.js'
 js = js.replace(MARK, '\n'.join(parts) + '\n' + MARK)

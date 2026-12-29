@@ -45,6 +45,41 @@ function recordGates(html) {
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
+// A pretend camera in place of the iPad's, put in before the page's own script. opts.camera of setup() is
+// { mode, rows, delay, offCentre }: "qr" hands out (after delay ms) the stream of a 1280 x 720 canvas with the QR of rows
+// (qa/qr.js) in the middle, or with offCentre in the top left corner; "blank" the same with no QR; "deny", "none" and
+// "busy" reject as a browser does; "absent" has no navigator.mediaDevices. Every stream handed out is kept in
+// window.__camStreams (camOff).
+function fakeCamera({ mode, rows, delay, offCentre }) {
+  window.__camStreams = [];
+  if (mode === "absent") { Object.defineProperty(navigator, "mediaDevices", { configurable: true, get: () => undefined }); return; }
+  const refusals = { deny: "NotAllowedError", none: "NotFoundError", busy: "NotReadableError" };
+  const stream = () => {
+    const c = document.createElement("canvas");
+    c.width = 1280; c.height = 720;
+    const g = c.getContext("2d"), s = 4, quiet = 4;
+    const draw = () => {
+      g.fillStyle = "#666"; g.fillRect(0, 0, c.width, c.height);
+      if (mode !== "qr") return;
+      const w = (rows.length + 2 * quiet) * s, x0 = offCentre ? 0 : (c.width - w) / 2, y0 = offCentre ? 0 : (c.height - w) / 2;
+      g.fillStyle = "#fff"; g.fillRect(x0, y0, w, w); g.fillStyle = "#000";
+      rows.forEach((r, y) => [...r].forEach((b, x) => { if (b === "1") g.fillRect(x0 + (x + quiet) * s, y0 + (y + quiet) * s, s, s); }));
+    };
+    draw();
+    setInterval(draw, 100);   // a still canvas sends no frames
+    const out = c.captureStream(15);
+    window.__camStreams.push(out);
+    return out;
+  };
+  const getUserMedia = () => new Promise((resolve, reject) => setTimeout(() => {
+    if (refusals[mode]) reject(new DOMException("pretend camera: " + mode, refusals[mode]));
+    else resolve(stream());
+  }, delay || 0));
+  if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {} });
+  Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, value: getUserMedia });
+}
+// Every track of every stream the pretend camera handed out has ended (true also when none was handed out).
+const camOff = (page) => page.evaluate(() => (window.__camStreams || []).every((s) => s.getTracks().every((t) => t.readyState === "ended")));
 async function setup(browser, viewport, opts = {}) {
   mock.reset();
   if (opts.mode === "live") mock.switchModeBehind("live");
@@ -89,6 +124,7 @@ async function setup(browser, viewport, opts = {}) {
   });
   if (opts.hub) await ctx.addInitScript((s) => { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem("delardi_session", s); } }, hubSession());
   if (!opts.hub && opts.login !== false) await ctx.addInitScript((seed) => { try { if (!sessionStorage.getItem("__tool_seeded")) { sessionStorage.setItem("__tool_seeded", "1"); for (const k in seed) sessionStorage.setItem(k, seed[k]); } } catch (e) { /* ignore */ } }, toolSession(opts.pass || "demo"));
+  if (opts.camera) await ctx.addInitScript(fakeCamera, opts.camera);
   if (opts.clock) await page.clock.install(opts.clockTime ? { time: opts.clockTime } : undefined);
   await page.goto(PAGE_URL + (opts.hash || ""));
   if (opts.login !== false) await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref);
@@ -309,7 +345,7 @@ const openCompare = async (page, id) => {
 const diffKeys = (page) => page.$$eval("#oc-compare tr.diff", (rs) => rs.map((r) => r.getAttribute("data-key")).join());
 
 module.exports = { fs, path, mock, HTML_FILE, ROOT, PAGE_URL, API, CRM_API, PHOTOS, SHOTS, BUILT, results, check, norm, fmtN,
-  CF, yes, no, cfInfo, rowsAre, recordGates, setup, HUB_API, hubCalls, hubSession, toolSession, login, gates,
+  CF, yes, no, cfInfo, rowsAre, recordGates, setup, camOff, HUB_API, hubCalls, hubSession, toolSession, login, gates,
   handedOver, scan, addLine, lineText, valOf, toPay, addPay, postEnabled, toReview, post, outcomeText, waitOutcome,
   noHScroll, smallButtons, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, draftOf, openClientPanel,
   niceDay, openSokolova, holdNew, CORS, postTap, actionTap, errorSaid, lastTicket, cloneTicket, tid, unknownNow, checkDone, bandText,
