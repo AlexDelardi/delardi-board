@@ -8,7 +8,7 @@
    The camera never outlives the panel: every way out of it ends in scanEnd, or is seen by the next look (scanLook).
    ========================================================================= */
 Object.assign(RU, {
-  "Scan": "Сканировать",
+  "Scan": "Скан",
   "Scan a tag": "Сканировать бирку",
   "Starting the camera…": "Включаем камеру…",
   "Point the camera at the QR on the tag. The piece is added to the sale by itself.": "Наведите камеру на QR-код на бирке. Изделие добавится в продажу само.",
@@ -24,9 +24,10 @@ const SCAN_EVERY = 150;                            // ms between two looks at th
 const SCAN_PART = 0.6;                             // the square that is read: its side, of the picture's shorter side
 const SCAN_SIDE = 720;                             // px: a larger square is made smaller before it is read
 const SCAN_HINT = 10000;                           // ms without a read until the help line gives the hint
+const SCAN_FAILS = 5;                              // looks that fail one after another: the reader does not work here
 const SCAN_TEXT = 80;                              // characters: what the search takes (api/index.ts)
 const SCAN_CAMERA = { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } };
-let scanOn = null;                                 // the opening on screen: { host, video, square, help, stream, timer, since }
+let scanOn = null;                                 // the opening on screen: { host, video, square, help, stream, timer, since, fails, told }
 
 function scanButton() {
   return el("button", { type: "button", class: "btn", id: "scan-btn", onclick: openScan },
@@ -36,7 +37,7 @@ function scanButton() {
 const scanPanel = (body) => modal("scan", tr("Scan a tag"), body, [el("button", { type: "button", class: "btn", id: "scan-cancel", onclick: closeScan }, tr("Cancel"))]);
 async function openScan() {
   scanEnd(scanOn);
-  const me = scanOn = { stream: null, timer: 0, since: 0 };
+  const me = scanOn = { stream: null, timer: 0, since: 0, fails: 0, told: false };
   me.video = el("video", { playsinline: true, muted: true, autoplay: true });
   me.video.muted = true;                           // the attribute alone does not mute a video made by a script, and Safari plays only a mute one by itself
   me.square = el("span", { class: "scan-square", "aria-hidden": "true", hidden: true });
@@ -52,8 +53,14 @@ async function openScan() {
   }
   me.stream = stream;
   if (!scanLives(me)) { scanEnd(me); return; }     // allowed only after the panel was closed: never shown
+  // a camera that ends by itself (another app takes it, the permission is taken back) would leave a dead picture
+  stream.getTracks().forEach((t) => t.addEventListener("ended", () => { if (scanLives(me)) scanRefused(); }));
   me.video.srcObject = stream;
-  me.video.play().catch(() => { /* it plays by itself (autoplay), or the panel is closed already */ });
+  me.video.play().catch((e) => {                   // an AbortError is no failure: the panel is closed already, or the picture starts anew
+    if (!scanLives(me) || (e && e.name === "AbortError")) return;
+    scanFault(me, "the picture does not play", e);
+    scanRefused();
+  });
   me.help.textContent = tr("Point the camera at the QR on the tag. The piece is added to the sale by itself.");
   me.since = Date.now();
   scanLook(me);
@@ -68,17 +75,27 @@ function scanEnd(me) {
   me.video.srcObject = null;
   if (scanOn === me) scanOn = null;
 }
+// The one trace of what failed on an iPad that nobody can look into: in the console, once for each opening.
+function scanFault(me, what, e) {
+  if (me.told) return;
+  me.told = true;
+  console.error("Scan: " + what + ": " + String(e));
+}
+// The camera off, and in place of the picture why, with Try again. e: the refusal of getUserMedia; without it the camera was given and then failed.
 function scanRefused(e) {
   scanEnd(scanOn);
   const why = { NotAllowedError: "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.",
-    NotFoundError: "No camera was found on this device." }[e.name] || "The camera could not be started. Close other apps that use it and try again.";
+    NotFoundError: "No camera was found on this device." }[e && e.name] || "The camera could not be started. Close other apps that use it and try again.";
   scanPanel([el("p", { role: "alert", text: tr(why) }), el("div", {}, tryAgain("scan-again", openScan))]);
 }
 // One look at the picture, and the next one 150 ms after it is done.
 function scanLook(me) {
   if (!scanLives(me)) { scanEnd(me); return; }     // the panel is gone, whatever closed it
   let text = "";
-  try { text = scanRead(me); } catch (e) { /* a frame that cannot be read is no read: the next one is looked at */ }
+  try { text = scanRead(me); me.fails = 0; } catch (e) {               // one frame that cannot be read is no read: the next one is looked at
+    scanFault(me, "the picture could not be read", e);
+    if (++me.fails >= SCAN_FAILS) { scanRefused(); return; }
+  }
   if (text) { closeScan(); enterCode(text, "camera"); return; }
   if (Date.now() - me.since >= SCAN_HINT) {
     const hint = tr("Hold the tag about a hand's width from the camera, in good light.");
@@ -96,7 +113,7 @@ function scanRead(me) {
   if (me.canvas.width !== px) me.canvas.width = me.canvas.height = px;
   me.ctx.drawImage(v, (w - side) / 2, (h - side) / 2, side, side, 0, 0, px, px);
   const found = jsQR(me.ctx.getImageData(0, 0, px, px).data, px, px, { inversionAttempts: "dontInvert" });
-  return found ? found.data.trim().slice(0, SCAN_TEXT) : "";
+  return found ? found.data.trim().slice(0, SCAN_TEXT).replace(/[\uD800-\uDBFF]$/, "") : "";     // the cut leaves no half of a sign
 }
 // The square on the screen is that same part of the picture, which fills its box (object-fit: cover, css/scan.css). Set at
 // every look: the picture changes its shape when the iPad is turned.

@@ -462,10 +462,10 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .sale-find { position: relative; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
 .sale-find .search { flex: 1 1 248px; min-width: 0; }
 .sale-find #scan-btn { flex: none; }
-.sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
+.sale-find .field-stack { flex: 1000 1 160px; min-width: 0; max-width: 220px; }
 .sale-find .field-stack select { width: 100%; padding-right: 8px; }
 .sugg {
-  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  position: absolute; left: 0; right: 0; margin-top: 4px; z-index: 30;
   background: var(--white); border: 1px solid var(--sky); border-top: 2px solid var(--navy);
   padding: 0; max-height: min(480px, 70vh); overflow-y: auto;
 }
@@ -578,7 +578,6 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 }
 @media (min-width: 900px) and (max-width: 1023px) {
   .lines > .line { grid-template-areas: "thumb info net x" "ctl ctl list ."; }
-  .sale-find .field-stack { flex-basis: 160px; }
 }
 @media (max-width: 899px) {
   #sale-body { margin-bottom: 16px; }
@@ -597,7 +596,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 @media (max-width: 599px) {
   .sale-find { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
   .sale-find .search { flex: none; }
-  .sale-find .field-stack { flex: none; flex-direction: row; align-items: center; gap: 12px; }
+  .sale-find .field-stack { flex: none; max-width: none; flex-direction: row; align-items: center; gap: 12px; }
   .sale-find .field-stack select { flex: 1 1 auto; min-width: 0; }
   .lines > .line { grid-template-columns: 48px minmax(0, 1fr) var(--tap); grid-template-areas: "thumb info x" ". net net" "ctl ctl ctl"; }
   .l-net, .l-list { grid-area: net; text-align: left; }
@@ -3464,17 +3463,18 @@ function stateMark(p) {
 }
 
 let searchTimer = null, searchSeq = 0;
-async function runSearch(q) {
+async function runSearch(q, left) {
   const seq = ++searchSeq;
   S.search.busy = true;
   try {
     const r = await api("search", { q });
     if (seq !== searchSeq) return null;
+    if (left && left()) { S.search = { q: "", pieces: null, open: false, busy: false }; return null; }
     S.search = { q, pieces: r.pieces || [], open: true, busy: false };
     renderSugg();
     return S.search.pieces;
   } catch (e) {
-    if (seq === searchSeq) { S.search.busy = false; if (e.status !== 401) toast(e.message, true); }
+    if (seq === searchSeq) { S.search.busy = false; if (e.status !== 401 && !(left && left())) toast(e.message, true); }
     return null;
   }
 }
@@ -3496,18 +3496,23 @@ async function onSearchKey(ev) {
 async function enterCode(q, how) {
   const camera = how === "camera", box = $("#q");
   if (camera) { clearTimeout(searchTimer); if (box) box.value = q; }
-  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q);
+  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, camera ? leftSale : null);
+  if (camera && leftSale()) return "left";
   if (!pieces) return "failed";
   const sellable = pieces.filter((p) => p.sellable);
   if (sellable.length === 1) {
     const p = sellable[0];
-    if (inSale(p)) { toast(tr("Already in this sale.")); closeSugg(); return "already"; }
+    if (inSale(p)) { toast(tr("Already in this sale.")); closeSugg(); if (camera && box) box.value = ""; return "already"; }
     if (!addPiece(p, !camera)) return "list";
-    if (camera) toast(tr("Added: {what}", { what: [p.brand, [p.model_name, p.collection, p.article].find((x) => !blank(x)), p.serial].filter((x) => !blank(x)).join(" · ") }));
+    if (!camera) return "added";
+    const again = $("#scan-btn");
+    if (again) again.focus({ preventScroll: true });
+    toast(tr("Added: {what}", { what: [p.brand, [p.model_name, p.collection, p.article].find((x) => !blank(x)), p.serial].filter((x) => !blank(x)).join(" · ") }));
     return "added";
   }
   return pieces.length ? "list" : "none";
 }
+const leftSale = () => S.locked || route().name !== "sale";
 function closeSugg() {
   S.search.open = false;
   renderSugg();
@@ -3578,8 +3583,8 @@ function sellerSelect() {
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
 function sellerWords() {
-  const tight = saleWide.matches && window.innerWidth < 1024;
-  for (const o of $("#seller").options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
+  const sel = $("#seller"), tight = sel.offsetWidth < 220;
+  for (const o of sel.options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
 }
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
 const samePctText = () => (S.lastPct === null ? tr("Same % for all lines") : tr("{p}% for all lines", { p: pctText(S.lastPct) || "0" }));
@@ -15835,7 +15840,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
  ])["default"];
 });
 Object.assign(RU, {
-  "Scan": "Сканировать",
+  "Scan": "Скан",
   "Scan a tag": "Сканировать бирку",
   "Starting the camera…": "Включаем камеру…",
   "Point the camera at the QR on the tag. The piece is added to the sale by itself.": "Наведите камеру на QR-код на бирке. Изделие добавится в продажу само.",
@@ -15851,6 +15856,7 @@ const SCAN_EVERY = 150;
 const SCAN_PART = 0.6;
 const SCAN_SIDE = 720;
 const SCAN_HINT = 10000;
+const SCAN_FAILS = 5;
 const SCAN_TEXT = 80;
 const SCAN_CAMERA = { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } };
 let scanOn = null;
@@ -15862,7 +15868,7 @@ function scanButton() {
 const scanPanel = (body) => modal("scan", tr("Scan a tag"), body, [el("button", { type: "button", class: "btn", id: "scan-cancel", onclick: closeScan }, tr("Cancel"))]);
 async function openScan() {
   scanEnd(scanOn);
-  const me = scanOn = { stream: null, timer: 0, since: 0 };
+  const me = scanOn = { stream: null, timer: 0, since: 0, fails: 0, told: false };
   me.video = el("video", { playsinline: true, muted: true, autoplay: true });
   me.video.muted = true;
   me.square = el("span", { class: "scan-square", "aria-hidden": "true", hidden: true });
@@ -15878,8 +15884,13 @@ async function openScan() {
   }
   me.stream = stream;
   if (!scanLives(me)) { scanEnd(me); return; }
+  stream.getTracks().forEach((t) => t.addEventListener("ended", () => { if (scanLives(me)) scanRefused(); }));
   me.video.srcObject = stream;
-  me.video.play().catch(() => { });
+  me.video.play().catch((e) => {
+    if (!scanLives(me) || (e && e.name === "AbortError")) return;
+    scanFault(me, "the picture does not play", e);
+    scanRefused();
+  });
   me.help.textContent = tr("Point the camera at the QR on the tag. The piece is added to the sale by itself.");
   me.since = Date.now();
   scanLook(me);
@@ -15893,16 +15904,24 @@ function scanEnd(me) {
   me.video.srcObject = null;
   if (scanOn === me) scanOn = null;
 }
+function scanFault(me, what, e) {
+  if (me.told) return;
+  me.told = true;
+  console.error("Scan: " + what + ": " + String(e));
+}
 function scanRefused(e) {
   scanEnd(scanOn);
   const why = { NotAllowedError: "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.",
-    NotFoundError: "No camera was found on this device." }[e.name] || "The camera could not be started. Close other apps that use it and try again.";
+    NotFoundError: "No camera was found on this device." }[e && e.name] || "The camera could not be started. Close other apps that use it and try again.";
   scanPanel([el("p", { role: "alert", text: tr(why) }), el("div", {}, tryAgain("scan-again", openScan))]);
 }
 function scanLook(me) {
   if (!scanLives(me)) { scanEnd(me); return; }
   let text = "";
-  try { text = scanRead(me); } catch (e) { }
+  try { text = scanRead(me); me.fails = 0; } catch (e) {
+    scanFault(me, "the picture could not be read", e);
+    if (++me.fails >= SCAN_FAILS) { scanRefused(); return; }
+  }
   if (text) { closeScan(); enterCode(text, "camera"); return; }
   if (Date.now() - me.since >= SCAN_HINT) {
     const hint = tr("Hold the tag about a hand's width from the camera, in good light.");
@@ -15919,7 +15938,7 @@ function scanRead(me) {
   if (me.canvas.width !== px) me.canvas.width = me.canvas.height = px;
   me.ctx.drawImage(v, (w - side) / 2, (h - side) / 2, side, side, 0, 0, px, px);
   const found = jsQR(me.ctx.getImageData(0, 0, px, px).data, px, px, { inversionAttempts: "dontInvert" });
-  return found ? found.data.trim().slice(0, SCAN_TEXT) : "";
+  return found ? found.data.trim().slice(0, SCAN_TEXT).replace(/[\uD800-\uDBFF]$/, "") : "";
 }
 function scanSquare(me, side) {
   const v = me.video, shown = side * Math.max(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);

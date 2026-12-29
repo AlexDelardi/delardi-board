@@ -1,7 +1,7 @@
 // Scanning a QR with the camera of the iPad at the till: the reader in the page (vendor/jsQR.js, built in by build.py), the
 // Scan button, the camera panel and what a read does to the sale (scan.js, and enterCode of sale.js). The camera is a
 // pretend one (qa/lib.js, opts.camera). Alone:  node qa/test.js scan
-const { mock, check, norm, setup, camOff, scan, lineText, valOf, noHScroll, chooseLang, shot, actionTap, errorSaid, BUILT } = require("./lib");
+const { mock, check, norm, setup, camOff, scan, lineText, valOf, noHScroll, chooseLang, shot, actionTap, errorSaid, toPay, BUILT } = require("./lib");
 const { QR } = require("./qr");
 const V = { width: 1024, height: 768 };
 const IPAD = { width: 1180, height: 820 };
@@ -60,7 +60,7 @@ module.exports = async (run, browser) => {
     check("scan button: the camera is not asked for before it is pressed", (await s.page.evaluate(() => window.__camStreams.length)) === 0);
     await shot(s.page, "scan_button_1180");
     await chooseLang(s.page, "ru");
-    check("scan button: in Russian Сканировать", norm(await s.page.textContent("#scan-btn")) === "Сканировать");
+    check("scan button: in Russian Скан", norm(await s.page.textContent("#scan-btn")) === "Скан");
     // the row at every width: where the three do not fit on one line, the seller goes under, and the search box keeps room
     // for its short hint (from 900 px; under that the long one ends in dots, as it did)
     for (const w of [600, 768, 900, 1024, 1180]) {
@@ -83,8 +83,42 @@ module.exports = async (run, browser) => {
     await shot(s.page, "scan_panel_390");
     await done("scan button, phone", s);
     s = await setup(browser, IPAD, { pass: "look" });
+    await s.page.waitForFunction(() => document.body.textContent.includes("Your account cannot make sales."));
     check("scan button: not there for a login that cannot make sales", !(await s.page.$("#scan-btn")));
     await done("scan button, no right", s);
+  });
+
+  // The row of the search, Scan and the seller at the sizes of the iPads, and the list under the search box. The seller's box
+  // gives way (220 to 160 px) before the row breaks; the list hangs from the search box, not from the row.
+  await run("scan: the row", async () => {
+    for (const lang of ["en", "ru"]) {
+      const s = await open(IPAD, { mode: "blank" }), { page } = s;
+      if (lang === "ru") await chooseLang(page, "ru");
+      await scan(page, QR.shared.text);
+      await page.waitForFunction(() => document.querySelectorAll("#sugg:not([hidden]) .sg").length === 3);
+      for (const [w, h, kind] of [[768, 1024, "one"], [820, 1180, "one"], [1080, 810, "one"], [1180, 820, "one"], [1280, 800, "one"], [1366, 1024, "one"], [1024, 768, "any"], [900, 800, "any"], [390, 844, "phone"]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(150);
+        const m = await page.evaluate(() => {
+          const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width }; };
+          const text = (n, t) => { const cs = getComputedStyle(n), c = document.createElement("canvas").getContext("2d"); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            return n.getBoundingClientRect().width - 2 - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - c.measureText(t).width; };
+          const q = document.querySelector("#q"), sel = document.querySelector("#seller"), btn = document.querySelector("#scan-btn");
+          return { q: r("#q"), scan: r("#scan-btn"), seller: r("#seller"), box: r(".sale-find .field-stack"), row: r(".sale-find"), list: r("#sugg"),
+            hint: text(q, q.placeholder), words: text(sel, sel.selectedOptions[0].textContent) - 22, btn: btn.scrollWidth <= btn.clientWidth };   // the browser keeps up to 22 px for the arrow of a list
+        });
+        const at = `scan row ${lang} ${w} x ${h}: `, all = JSON.stringify(m), clear = (a, b) => a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t;
+        const level = Math.abs(m.q.b - m.scan.b) < 1 && m.q.r <= m.scan.l;
+        if (kind === "one") check(at + "the search, Scan and the seller on one line, in this order", level && Math.abs(m.q.b - m.seller.b) < 1 && m.scan.r <= m.seller.l, all);
+        if (kind === "any") check(at + "Scan on the line of the search box", level, all);
+        if (kind !== "phone") check(at + "the search box is at least 240 px wide", m.q.w >= 240, all);
+        // under 900 px and from 1280 px the hint is the long one: it ends in dots where it does not fit
+        check(at + "nothing overlaps, nothing is cut, no sideways scroll", clear(m.q, m.scan) && clear(m.q, m.box) && clear(m.scan, m.box) && m.box.r <= m.row.r + 0.5 && m.btn && m.words >= 0 && (w < 900 || w >= 1280 || m.hint >= 0) && await noHScroll(page), all);
+        check(at + "the list is 4 px under the search box and as wide as the row", Math.abs(m.list.t - m.q.b - 4) < 1 && Math.abs(m.list.l - m.row.l) < 1 && Math.abs(m.list.w - m.row.w) < 1, all);
+        if (w === 1180 || w === 1024 || w === 390) await shot(page, `scan_row_${lang}_${w}`);
+      }
+      await done("scan row " + lang, s);
+    }
   });
 
   await run("scan: one piece", async () => {
@@ -92,22 +126,31 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => { const was = navigator.mediaDevices.getUserMedia; window.__asked = [];
       navigator.mediaDevices.getUserMedia = (c) => { window.__asked.push(c); return was(c); }; });
     await page.tap("#scan-btn");
+    const v = await page.$eval("#scan video", (n) => ({ plays: n.hasAttribute("playsinline"), mutedAt: n.hasAttribute("muted"), muted: n.muted, auto: n.hasAttribute("autoplay") && n.autoplay }));
+    check("scan one: the video plays in its place, mute and by itself", v.plays && v.mutedAt && v.muted && v.auto, JSON.stringify(v));
     await page.waitForSelector("#lines .line", { timeout: 5000 });
     check("scan one: the piece of the QR is on the sale", (await lines(page)) === 1 && (await lineText(page, 1, ".l-serial")) === "ZZ.00.30001");
     check("scan one: the panel is gone and the camera is off", !(await page.$("#scan")) && await camOff(page));
     check("scan one: the till says what was added", (await toastText(page)) === "Added: Messika · Move Uno Pavé Ring · ZZ.00.30001", await toastText(page));
     check("scan one: the search box has no focus, so no keyboard opens", await page.evaluate(() => document.activeElement !== document.querySelector("#q")));
+    check("scan one: the focus is on the new Scan button", (await page.evaluate(() => document.activeElement.id)) === "scan-btn", await page.evaluate(() => document.activeElement.tagName));
     await page.waitForTimeout(600);
     check("scan one: one search, one line", searches().length === 1 && searches()[0].q === QR.one.text && (await lines(page)) === 1, JSON.stringify(searches().map((c) => c.q)));
     check("scan one: the back camera was asked for, once, without sound", JSON.stringify(await page.evaluate(() => window.__asked)) ===
       JSON.stringify([{ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }]));
-    // the same tag again
-    await page.waitForSelector("#toast.show", { state: "detached" }).catch(() => {});
+    await done("scan one", s);
+  });
+
+  await run("scan: same tag again", async () => {
+    const s = await open(IPAD, ONE), { page } = s;
+    await scan(page, "ZZ.00.30001");
+    await page.waitForSelector("#lines .line");
     await page.tap("#scan-btn");
     check("scan again: the same tag is refused in words", await said(page, "Already in this sale."), await toastText(page));
     check("scan again: still one line, the camera off", (await lines(page)) === 1 && !(await page.$("#scan")) && await camOff(page));
     check("scan again: the search box has no focus", await page.evaluate(() => document.activeElement !== document.querySelector("#q")));
-    await done("scan one", s);
+    check("scan again: the search box is empty for what is typed next, the list is shut", (await valOf(page, "#q")) === "" && !(await page.isVisible("#sugg")), await valOf(page, "#q"));
+    await done("scan again", s);
   });
 
   await run("scan: shared barcode", async () => {
@@ -160,6 +203,14 @@ module.exports = async (run, browser) => {
     check("scan link: an empty read is no read; HTML in a QR stays text", searches().length === 1 && searches()[0].q === "<img src=x id=bad>{q} $&" && !(await page.$("#bad")) &&
       norm(await page.textContent("#sugg")) === "Nothing found for “<img src=x id=bad>{q} $&”.", await page.textContent("#sugg"));
     await done("scan link, odd characters", s);
+    // the 80th and the 81st unit are the two halves of one sign: it is left out whole
+    s = await open(IPAD, { mode: "blank" }); page = s.page;
+    await page.evaluate(() => { window.jsQR = () => ({ data: "x".repeat(79) + "\u{1F600}" + "tail" }); });
+    await page.tap("#scan-btn");
+    await panelGone(page);
+    await page.waitForSelector("#sugg:not([hidden])");
+    check("scan link: the cut leaves no half of a sign", searches().length === 1 && searches()[0].q === "x".repeat(79), JSON.stringify(searches().map((c) => c.q)));
+    await done("scan link, cut in a sign", s);
   });
 
   await run("scan: outside the square", async () => {
@@ -226,6 +277,86 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#lines .line", { timeout: 5000 });
     check("scan second try: the camera opens and the piece is added", (await lines(page)) === 1 && await camOff(page));
     await done("scan second try", s);
+  });
+
+  // The camera is given, and then something fails: said in the panel, never a dead picture. What failed is in the console,
+  // once for each opening; the group expects exactly that.
+  const BUSY = "The camera could not be started. Close other apps that use it and try again.";
+  const failed = async (page, name, ms) => {
+    const shown = await page.waitForSelector("#scan-again", { timeout: ms }).then(() => true, () => false);
+    check(`scan ${name}: the panel says so and offers Try again`, shown && norm(await page.textContent("#scan .modal-body")) === BUSY + "Try again" && !(await page.$("#scan video")), norm(await page.textContent("#scan").catch(() => "no panel")));
+    check(`scan ${name}: the camera is off`, (await page.evaluate(() => window.__camStreams.length)) > 0 && await camOff(page));
+  };
+  const inConsole = (s, name, want) => { check(`scan ${name}: the console names it, once`, s.errors.join(" | ") === want, s.errors.join(" | ") || "nothing"); s.errors.length = 0; };
+
+  await run("scan: the reader fails", async () => {
+    let s = await open(IPAD, ONE), { page } = s;
+    await page.evaluate(() => { window.__was = jsQR; window.__looks = 0; window.jsQR = () => { window.__looks++; throw new Error("zz reader"); }; });
+    await page.tap("#scan-btn");
+    await failed(page, "reader fails", 2000);
+    await page.waitForTimeout(400);
+    check("scan reader fails: after five looks, and no more", (await page.evaluate(() => window.__looks)) === 5, await page.evaluate(() => window.__looks));
+    inConsole(s, "reader fails", "console: Scan: the picture could not be read: Error: zz reader");
+    await page.evaluate(() => { window.jsQR = window.__was; });
+    await page.tap("#scan-again");
+    await page.waitForSelector("#lines .line", { timeout: 5000 });
+    check("scan reader fails: Try again reads", (await lines(page)) === 1 && await camOff(page));
+    await done("scan reader fails", s);
+    // once, or now and then but never five in a row: the reading goes on
+    s = await open(IPAD, ONE); page = s.page;
+    await page.evaluate(() => { const was = jsQR; let n = 0; window.jsQR = (...a) => { n++; if (n <= 4 || (n > 5 && n <= 9)) throw new Error("zz reader"); return n === 5 ? null : was(...a); }; });
+    await page.tap("#scan-btn");
+    await page.waitForSelector("#lines .line", { timeout: 5000 });
+    check("scan reader fails at times: the piece is added all the same", (await lines(page)) === 1 && await camOff(page));
+    inConsole(s, "reader fails at times", "console: Scan: the picture could not be read: Error: zz reader");
+    await done("scan reader fails at times", s);
+    s = await open(IPAD, ONE); page = s.page;
+    await page.evaluate(() => { const was = jsQR; window.jsQR = () => { window.jsQR = was; throw new Error("zz reader"); }; });
+    await page.tap("#scan-btn");
+    await page.waitForSelector("#lines .line", { timeout: 5000 });
+    check("scan reader fails once: the piece is added", (await lines(page)) === 1 && await camOff(page));
+    inConsole(s, "reader fails once", "console: Scan: the picture could not be read: Error: zz reader");
+    await done("scan reader fails once", s);
+  });
+  await run("scan: the picture does not play", async () => {
+    const s = await open(IPAD, { mode: "blank" }), { page } = s;
+    const plays = (name) => page.evaluate((name) => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("zz play", name)); }, name);
+    await plays("NotAllowedError");
+    await page.tap("#scan-btn");
+    await failed(page, "play refused", 2000);
+    inConsole(s, "play refused", "console: Scan: the picture does not play: NotAllowedError: zz play");
+    await page.tap("#scan-cancel");
+    await plays("AbortError");
+    await page.tap("#scan-btn");
+    await page.waitForTimeout(500);
+    check("scan play interrupted: the panel stays with its picture", !!(await page.$("#scan video")) && !(await camOff(page)));
+    await page.tap("#scan-cancel");
+    await done("scan play", s);
+  });
+  await run("scan: the camera ends by itself", async () => {
+    const s = await open(IPAD, { mode: "blank" }), { page } = s;
+    await page.tap("#scan-btn");
+    await streamed(page);
+    await page.waitForFunction(() => document.querySelector("#scan video").videoWidth > 0);
+    await page.evaluate(() => window.__camStreams[0].getTracks().forEach((t) => { t.stop(); t.dispatchEvent(new Event("ended")); }));
+    await failed(page, "camera ended", 1000);
+    // that of an opening closed already says nothing in the one after it
+    await page.tap("#scan-cancel");
+    await page.tap("#scan-btn");
+    await page.waitForFunction(() => window.__camStreams.length === 2);
+    await page.evaluate(() => window.__camStreams[0].getTracks().forEach((t) => t.dispatchEvent(new Event("ended"))));
+    await page.waitForTimeout(200);
+    check("scan camera ended: an earlier camera does not close this one", !!(await page.$("#scan video")) && !(await camOff(page)));
+    await page.tap("#scan-cancel");
+    await done("scan camera ended", s);
+  });
+  await run("scan: refused without a reason", async () => {
+    const s = await open(IPAD, { mode: "blank" }), { page } = s;
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(undefined); });
+    await page.tap("#scan-btn");
+    const shown = await page.waitForSelector("#scan-again", { timeout: 1000 }).then(() => true, () => false);
+    check("scan refused without a reason: could not be started, Try again", shown && norm(await page.textContent("#scan .modal-body")) === BUSY + "Try again", norm(await page.textContent("#scan .modal-body")));
+    await done("scan refused without a reason", s);
   });
 
   await run("scan: ways out", async () => {
@@ -302,6 +433,40 @@ module.exports = async (run, browser) => {
     await done("scan fails", s);
   });
 
+  // the answer comes after the seller left the sale: nothing is added, nothing is said
+  await run("scan: left during the search", async () => {
+    const held = async (before) => {
+      const s = await open(IPAD, ONE), { page } = s;
+      if (before) { await scan(page, "2000000000048"); await page.waitForSelector("#lines .line"); }
+      const tap = await actionTap(page, "search", "hold", 1500);
+      await page.evaluate(() => { const was = enterCode; window.__ends = []; enterCode = async (...a) => { const r = await was(...a); window.__ends.push(r); return r; }; });
+      await page.tap("#scan-btn");
+      for (let i = 0; i < 100 && !tap.n; i++) await page.waitForTimeout(50);
+      return { s, page, tap };
+    };
+    const ended = (page) => page.waitForFunction(() => window.__ends.length > 0, null, { timeout: 4000 }).then(() => page.evaluate(() => window.__ends.join()), () => "no end");
+    let { s, page, tap } = await held(false);
+    check("scan left: the panel is gone and the camera off before the search answers", tap.n === 1 && tap.held.length === 1 && !(await page.$("#scan")) && (await page.evaluate(() => window.__camStreams.length)) === 1 && await camOff(page));
+    await page.evaluate(() => lockNow());
+    await tap.late();
+    let end = await ended(page);
+    await page.waitForTimeout(200);
+    check("scan left, locked: nothing is added and nothing said", end === "left" && (await page.evaluate(() => S.sale.lines.length)) === 0 && !/Added/.test(await toastText(page)), end + " / " + await toastText(page));
+    await done("scan left, locked", s);
+    for (const answer of ["comes", "does not come"]) {
+      ({ s, page, tap } = await held(true));
+      await toPay(page);
+      if (answer === "comes") await tap.late();
+      end = await ended(page);
+      await page.waitForTimeout(200);
+      check(`scan left, on the payment, the answer ${answer}: still one line, nothing said`, end === "left" && (await page.evaluate(() => S.sale.lines.length)) === 1 && !(await page.$("#toast.show")), end + " / " + await toastText(page));
+      await page.evaluate(() => { location.hash = "#/sale"; });
+      await page.waitForSelector("#scan-btn");
+      check(`scan left, on the payment, the answer ${answer}: back on the sale no list is open`, !(await page.isVisible("#sugg")) && (await lines(page)) === 1);
+      await done(`scan left, on the payment, the answer ${answer}`, s);
+    }
+  });
+
   await run("scan: hint", async () => {
     const s = await open(IPAD, { mode: "blank" }, { clock: true }), { page } = s;
     const help = () => page.textContent("#scan-help").then(norm);
@@ -324,7 +489,7 @@ module.exports = async (run, browser) => {
     const t = await page.evaluate(() => ["#scan-title", "#scan-help", "#scan-cancel"].map((q) => document.querySelector(q).textContent));
     check("scan Russian: the title, the help and Cancel", JSON.stringify(t) === JSON.stringify(["Сканировать бирку", "Наведите камеру на QR-код на бирке. Изделие добавится в продажу само.", "Отмена"]), t.join(" | "));
     // every line of the design's table, as written there
-    const ru = { "Scan": "Сканировать", "Starting the camera…": "Включаем камеру…",
+    const ru = { "Scan": "Скан", "Starting the camera…": "Включаем камеру…",
       [HINT]: "Держите бирку на расстоянии ладони от камеры, при хорошем свете.", "Added: {what}": "Добавлено: {what}",
       "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.": "Камера для этой страницы не разрешена. Разрешите камеру для этого сайта в настройках браузера и попробуйте ещё раз.",
       "No camera was found on this device.": "На этом устройстве камера не найдена.",
