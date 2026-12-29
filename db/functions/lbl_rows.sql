@@ -10,11 +10,14 @@ AS $function$
   -- The pieces a tag is printed for: in store, with a tag code. One row each: what its tag says (the article is the
   -- piece's own, else its design's, as Inventory shows it; the name, the materials and the carats are the Catalogue's),
   -- when it arrived (as stk_piece_arrived: the receipt's arrival date, else its invoice date, else the piece's own),
-  -- its newest recorded print and how many there are. It asks for no person: lbl_start, lbl_list and lbl_record
-  -- read it after they have asked lbl_me.
+  -- its newest recorded print and how many there are. The carats are the number on file; an Inventory upload stores the
+  -- text only, so without a number a text that is a plain number is read, as cat_fold_row reads it.
+  -- It asks for no person: lbl_start, lbl_list and lbl_record read it after they have asked lbl_me.
   select o.piece_id, o.store_id, o.tag_code, o.brand, coalesce(o.article, m.article), o.serial, o.size, o.state,
          o.price_uzs, o.barcode, m.name_ru, m.category, m.retail_category, coalesce(m.metal_keys, '{}'),
-         (select a.value_num from cat_attributes a where a.variant_id = o.variant_id and a.key = 'total_stone_carat'),
+         (select coalesce(a.value_num, case when a.value ~ '^\s*[0-9]+([.,][0-9]+)?\s*$'
+                                            then replace(substring(a.value from '[0-9]+(?:[.,][0-9]+)?'), ',', '.')::numeric end)
+            from cat_attributes a where a.variant_id = o.variant_id and a.key = 'total_stone_carat'),
          coalesce(r.arrival_date, r.invoice_date, o.arrived_on),
          l.printed_at, l.printed_by, l.layout, l.price_uzs,
          (select count(*) from lbl_prints c where c.piece_id = o.piece_id)

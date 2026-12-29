@@ -391,6 +391,38 @@ end $$;
 -- the prints of this part go: the record starts empty for the next
 delete from lbl_prints where piece_id in (select piece_id from ops_pieces where brand like 'Zz Lbl %');
 
+-- the carats, as the list gives them and lbl_rows reads them: the number on file; without one (an Inventory upload stores
+-- the text only) the text, when it is a plain number, as the Catalogue reads it (cat_fold_row); else none. One piece
+-- each, taken back after: the parts below count the pieces above
+savepoint zz_carat;
+insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order)
+select 'ZZ-LBL-A-C' || i, 'ZZ-LBL-A', 'ZZC' || i, false, 10 + i from generate_series(1, 8) i;
+insert into cat_attributes(variant_id, key, value, value_num, flag) values
+  ('ZZ-LBL-A-C1', 'total_stone_carat', '0,45',              null, 'unconfirmed'),
+  ('ZZ-LBL-A-C2', 'total_stone_carat', ' 1.20 ',            null, 'unconfirmed'),
+  ('ZZ-LBL-A-C3', 'total_stone_carat', '2',                 null, 'unconfirmed'),
+  ('ZZ-LBL-A-C4', 'total_stone_carat', '0.45 ct VS',        null, 'unconfirmed'),
+  ('ZZ-LBL-A-C5', 'total_stone_carat', '',                  null, 'unconfirmed'),
+  ('ZZ-LBL-A-C6', 'total_stone_carat', '0,45',              0.5,  'confirmed'),
+  ('ZZ-LBL-A-C7', 'total_stone_carat', '0.45 ct VS',        0.45, 'confirmed'),
+  -- a wide space, as a copied text can bring: a space to the pattern, but not to the reading of a number
+  ('ZZ-LBL-A-C8', 'total_stone_carat', U&'\2003' || '0,30', null, 'unconfirmed');
+insert into ops_pieces(store_id, brand, serial, model_id, variant_id, state, price_uzs)
+select 1, 'Zz Lbl Carat', 'ZZ.LBL.C' || i, 'ZZ-LBL-A', 'ZZ-LBL-A-C' || i, 'in_stock', 1000000 from generate_series(1, 8) i;
+do $$
+declare
+  v_want constant text := 'C1 0.45, C2 1.2, C3 2, C4 none, C5 none, C6 0.5, C7 0.45, C8 0.3'; v_list text; v_rows text;
+begin
+  select string_agg(replace(e->>'serial', 'ZZ.LBL.', '') || ' ' || coalesce(trim_scale((e->>'carat')::numeric)::text, 'none'), ', ' order by e->>'serial')
+    into v_list from jsonb_array_elements(lbl_list('Zz Lbl Printer', '{"which":"all","brand":"Zz Lbl Carat"}')->'pieces') x(e);
+  select string_agg(replace(r.serial, 'ZZ.LBL.', '') || ' ' || coalesce(trim_scale(r.carat)::text, 'none'), ', ' order by r.serial)
+    into v_rows from lbl_rows() r where r.brand = 'Zz Lbl Carat';
+  assert v_list = v_want, format('the carats in the list: %s, and not %s', v_list, v_want);
+  assert v_rows = v_want, format('the carats of lbl_rows: %s, and not %s', v_rows, v_want);
+end $$;
+rollback to savepoint zz_carat;
+release savepoint zz_carat;
+
 -- 501 pieces of one brand: all are counted, 500 are given
 insert into ops_pieces(store_id, brand, serial, state, price_uzs)
 select 1, 'Zz Lbl Many', 'ZZ.LBL.M' || lpad(i::text, 4, '0'), 'in_stock', 1000000 from generate_series(1, 501) i;

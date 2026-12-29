@@ -846,6 +846,7 @@ this step; until they are there, nothing calls the functions.
   to Labels." `lbl_start`, `lbl_list` and `lbl_record` ask it first.
 - **`lbl_rows()`**: the pieces a tag is printed for (a tag code, and in stock, reserved, booked out or damaged), each with
   what its tag says, its arrival date as Inventory shows it (`stk_piece_arrived`), its newest print and how many it has.
+  The carats are the number on file, else the text when it is a plain number (an Inventory upload stores the text only).
   The other three read it; it asks for no person and nothing else calls it.
 - **`lbl_start(actor)`**: who asks; how many pieces are in store, have no tag yet, or have a tag with another price than
   today's; the brands by name; the arrivals (brand and date) newest first, those without a date last. An arrival's `key` is
