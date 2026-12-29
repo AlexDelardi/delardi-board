@@ -383,12 +383,15 @@ module.exports = async (run, browser) => {
     check("look: no script errors", errors.length === 0, errors);
     await ctx.close();
     // as it is printed: one sheet for the rights and one for a short history, also for the longest texts
-    const sheets = {};
+    const sheets = {}, top = {};
     for (const lang of ["en", "ru"]) {
       const o = await T.open(browser, { tool: "access", state: S1.state("rights-paper"), lang, w: 1280, h: 800 });
       sheets[lang] = ((await o.page.pdf({ preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length;
+      await o.page.emulateMedia({ media: "print" }); await o.page.setViewportSize({ width: 718, height: 1032 });
+      top[lang] = await o.page.evaluate(() => { const f = document.querySelector("#rights-host"), y = f.getBoundingClientRect().top; return { head: f.querySelector(":scope > .phead").getBoundingClientRect().top - y, line: f.clientTop }; });
       await o.close();
     }
+    check("paper: the head of the rights sheet, white, starts below the navy line at the top of its frame, in both languages", ["en", "ru"].every((l) => top[l].line > 0 && top[l].head >= top[l].line), top);
     check("paper: printed, a long name and role, switched off, with every reason: two sheets, the rights whole on the first", sheets.en === 2 && sheets.ru === 2, sheets);
     // every width, both languages, 60 people, long names and roles
     for (const [name, lang, w] of [["rights-rich", "ru", 360], ["rights-rich", "ru", 720], ["rights-rich", "ru", 1099], ["rights-rich", "ru", 1100], ["rights-rich", "en", 1850], ["rights-unsure", "ru", 360], ["rights-unsure", "ru", 1100], ["rights-who", "ru", 390], ["rights-off", "ru", 390]]) {
