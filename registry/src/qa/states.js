@@ -6,6 +6,7 @@
 // scope: that thing. few: opened at the main sizes only (qa/lib/v4shell.cjs FEW). refuses: the server refuses the post,
 // so its answer of 409 is not an error of the page.
 "use strict";
+const { fakeCamera } = require("./lib");
 
 const wait = (sel) => (page) => page.waitForSelector(sel);
 const click = (sel) => (page) => page.evaluate((s) => { const n = document.querySelector(s); if (!n) throw new Error("no " + s + " to click"); n.click(); }, sel);
@@ -90,6 +91,9 @@ module.exports = [
   P('p-settotal', '#set-total-box .modal', steps(sale, click('#set-total'), wait('#set-total-in'))),
   P('p-settotal-err', '#set-total-box .modal', steps(sale, click('#set-total'), wait('#set-total-in'), async (p) => { await p.fill('#set-total-in', '999 999 999 999'); await p.click('#set-total-ok'); }, wait('#set-total-err:not([hidden])'))),
   P('p-drafts', '#drafts-panel .modal', steps(draftA, click('#suspended'), wait('.draft-resume'))),
+  // the camera's panel, on the pretend camera of qa/lib.js with no QR before it, so it stays open. The page asks for the camera only
+  // when Scan is pressed, so it is put in just before that
+  P('p-scan', '#scan .modal', steps((p) => p.evaluate(fakeCamera, { mode: 'blank' }), click('#scan-btn'), wait('#scan .scan-square:not([hidden])')), { here: ['#screen-sale', '#scan .modal', '#scan .scan-square'] }),
   P('p-client', '#client-panel .panel', findClient),
   P('p-client-card', '#client-panel .panel', steps(findClient, click('.cl-row'), wait('#use-client'))),
   P('p-newclient', '#addwrap .addbox', newForm),

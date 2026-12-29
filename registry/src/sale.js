@@ -361,6 +361,17 @@ function sellerWords() {
   const sel = $("#seller"), tight = sel.offsetWidth < 220;
   for (const o of sel.options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
 }
+/* The hint in the empty search box: the longest of three that it has room for, measured in the box's own letters (those of
+   an iPad are not those of a computer). Called by placeSale, as sellerWords is. The box keeps no room for its clear sign
+   while it is empty (css/sale.css), so its room is all that stands between its paddings. */
+function searchHint() {
+  const q = $("#q"), cs = getComputedStyle(q), px = (k) => parseFloat(cs[k]) || 0;
+  const room = q.getBoundingClientRect().width - px("borderLeftWidth") - px("borderRightWidth") - px("paddingLeft") - px("paddingRight");
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const words = ["Scan or type: barcode, serial, article, name…", "Scan or find a piece", "Find a piece"].map((k) => tr(k));
+  q.placeholder = words.find((t) => pen.measureText(t).width <= room) || words[2];
+}
 // The figures of the summary: what the pieces cost by the price list, and what the discounts take off.
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
 // The button says which discount it gives: the last one typed that could be read.
@@ -409,7 +420,7 @@ function placeSale() {
     page.dataset.cols = wide ? "2" : "1";
     if (held) at.focus({ preventScroll: true });
   }
-  $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  searchHint();
   sellerWords();
   sideHeight();
 }

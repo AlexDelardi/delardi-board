@@ -62,13 +62,13 @@ module.exports = async (run, browser) => {
     await chooseLang(s.page, "ru");
     check("scan button: in Russian Скан", norm(await s.page.textContent("#scan-btn")) === "Скан");
     // the row at every width: where the three do not fit on one line, the seller goes under, and the search box keeps room
-    // for its short hint (from 900 px; under that the long one ends in dots, as it did)
+    // for its hint ("scan: the search's hint" has which one)
     for (const w of [600, 768, 900, 1024, 1180]) {
       await s.page.setViewportSize({ width: w, height: 820 });
       await s.page.waitForTimeout(150);
       const f = await s.page.evaluate(() => { const n = document.querySelector("#q"), c = document.createElement("canvas").getContext("2d"), cs = getComputedStyle(n);
         c.font = cs.font; return { room: n.getBoundingClientRect().width - 2 - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), hint: n.placeholder, need: c.measureText(n.placeholder).width }; });
-      check(`scan button: at ${w} px in Russian the search box keeps its room, no sideways scroll`, f.room >= (w < 900 ? 190 : f.need) && await noHScroll(s.page), JSON.stringify(f));
+      check(`scan button: at ${w} px in Russian the search box keeps its room, no sideways scroll`, f.room >= Math.max(190, f.need) && await noHScroll(s.page), JSON.stringify(f));
     }
     await done("scan button", s);
     s = await open({ width: 390, height: 844 }, { mode: "blank" });
@@ -96,7 +96,7 @@ module.exports = async (run, browser) => {
       if (lang === "ru") await chooseLang(page, "ru");
       await scan(page, QR.shared.text);
       await page.waitForFunction(() => document.querySelectorAll("#sugg:not([hidden]) .sg").length === 3);
-      for (const [w, h, kind] of [[768, 1024, "one"], [820, 1180, "one"], [1080, 810, "one"], [1180, 820, "one"], [1280, 800, "one"], [1366, 1024, "one"], [1024, 768, "any"], [900, 800, "any"], [390, 844, "phone"]]) {
+      for (const [w, h, kind] of [[768, 1024, "one"], [820, 1180, "one"], [1080, 810, "one"], [1180, 820, "one"], [1280, 800, "one"], [1366, 1024, "one"], [1024, 768, "any"], [900, 800, "any"], [600, 900, "any"], [390, 844, "phone"]]) {
         await page.setViewportSize({ width: w, height: h });
         await page.waitForTimeout(150);
         const m = await page.evaluate(() => {
@@ -112,12 +112,49 @@ module.exports = async (run, browser) => {
         if (kind === "one") check(at + "the search, Scan and the seller on one line, in this order", level && Math.abs(m.q.b - m.seller.b) < 1 && m.scan.r <= m.seller.l, all);
         if (kind === "any") check(at + "Scan on the line of the search box", level, all);
         if (kind !== "phone") check(at + "the search box is at least 240 px wide", m.q.w >= 240, all);
-        // under 900 px and from 1280 px the hint is the long one: it ends in dots where it does not fit
-        check(at + "nothing overlaps, nothing is cut, no sideways scroll", clear(m.q, m.scan) && clear(m.q, m.box) && clear(m.scan, m.box) && m.box.r <= m.row.r + 0.5 && m.btn && m.words >= 0 && (w < 900 || w >= 1280 || m.hint >= 0) && await noHScroll(page), all);
+        check(at + "nothing overlaps, nothing is cut, no sideways scroll", clear(m.q, m.scan) && clear(m.q, m.box) && clear(m.scan, m.box) && m.box.r <= m.row.r + 0.5 && m.btn && m.words >= 0 && m.hint >= 0 && await noHScroll(page), all);
         check(at + "the list is 4 px under the search box and as wide as the row", Math.abs(m.list.t - m.q.b - 4) < 1 && Math.abs(m.list.l - m.row.l) < 1 && Math.abs(m.list.w - m.row.w) < 1, all);
         if (w === 1180 || w === 1024 || w === 390) await shot(page, `scan_row_${lang}_${w}`);
       }
       await done("scan row " + lang, s);
+    }
+  });
+
+  // The hint in the empty search box: the longest of three that the box has room for, never one that ends in dots. The browser
+  // itself is asked: the box it draws the hint in (closed to the page, open to the debugger) gets each of the three in turn.
+  await run("scan: the search's hint", async () => {
+    const HINTS = ["Scan or type: barcode, serial, article, name…", "Scan or find a piece", "Find a piece"];
+    const drawn = async (cdp, words) => {
+      const { result } = await cdp.send("Runtime.evaluate", { expression: 'document.querySelector("#q")' });
+      const { node } = await cdp.send("DOM.describeNode", { objectId: result.objectId, depth: -1, pierce: true });
+      const all = (n) => [n, ...(n.shadowRoots || []).flatMap(all), ...(n.children || []).flatMap(all)];
+      const hint = all(node).find((n) => (n.attributes || []).includes("-webkit-input-placeholder"));
+      const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: hint.backendNodeId });
+      return (await cdp.send("Runtime.callFunctionOn", { objectId: object.objectId, returnByValue: true, arguments: [{ value: words }], functionDeclaration: `function (words) {
+        const was = this.textContent, need = words.map((t) => { this.textContent = t; return this.scrollWidth; });
+        this.textContent = was;
+        const fits = need.map((n) => n <= this.clientWidth);
+        return { shown: was, room: this.clientWidth, need, want: words[fits.includes(true) ? fits.indexOf(true) : words.length - 1], cut: this.scrollWidth > this.clientWidth };
+      }` })).result.value;
+    };
+    for (const lang of ["en", "ru"]) {
+      const s = await open(IPAD, { mode: "blank" }), { page } = s;
+      if (lang === "ru") await chooseLang(page, "ru");
+      const words = await page.evaluate((h) => h.map((k) => tr(k)), HINTS), cdp = await s.ctx.newCDPSession(page);
+      for (const [w, h] of [[390, 844], [600, 900], [768, 1024], [820, 1180], [900, 800], [1024, 768], [1080, 810], [1180, 820], [1280, 800], [1366, 1024]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(150);
+        const m = await drawn(cdp, words), all = JSON.stringify(m);
+        check(`scan hint of the search, ${lang} ${w} x ${h}: not cut`, !m.cut, all);
+        check(`scan hint of the search, ${lang} ${w} x ${h}: the longest that fits`, m.shown === m.want, all);
+      }
+      // by the field's own font, not by the window: with wider letters the same box gets the shortest
+      await page.addStyleTag({ content: "#q { font-size: 23px !important; }" });
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.waitForTimeout(150);
+      const m = await drawn(cdp, words);
+      check(`scan hint of the search, ${lang}: in wider letters the shortest, whole`, m.shown === words[2] && m.want === words[2] && !m.cut, JSON.stringify(m));
+      await done("scan hint of the search " + lang, s);
     }
   });
 

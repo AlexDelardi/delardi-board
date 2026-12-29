@@ -347,7 +347,7 @@ const openCompare = async (page, id) => {
 const diffKeys = (page) => page.$$eval("#oc-compare tr.diff", (rs) => rs.map((r) => r.getAttribute("data-key")).join());
 
 module.exports = { fs, path, mock, HTML_FILE, ROOT, PAGE_URL, API, CRM_API, PHOTOS, SHOTS, BUILT, results, check, norm, fmtN,
-  CF, yes, no, cfInfo, rowsAre, recordGates, setup, camOff, HUB_API, hubCalls, hubSession, toolSession, login, gates,
+  CF, yes, no, cfInfo, rowsAre, recordGates, fakeCamera, setup, camOff, HUB_API, hubCalls, hubSession, toolSession, login, gates,
   handedOver, scan, addLine, lineText, valOf, toPay, addPay, postEnabled, toReview, post, outcomeText, waitOutcome,
   noHScroll, smallButtons, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, draftOf, openClientPanel,
   niceDay, openSokolova, holdNew, CORS, postTap, actionTap, errorSaid, lastTicket, cloneTicket, tid, unknownNow, checkDone, bandText,

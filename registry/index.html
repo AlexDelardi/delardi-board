@@ -464,6 +464,7 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .sale-find #scan-btn { flex: none; }
 .sale-find .field-stack { flex: 1000 1 160px; min-width: 0; max-width: 220px; }
 .sale-find .field-stack select { width: 100%; padding-right: 8px; }
+.sale-find #q:placeholder-shown::-webkit-search-cancel-button { display: none; }
 .sugg {
   position: absolute; left: 0; right: 0; margin-top: 4px; z-index: 30;
   background: var(--white); border: 1px solid var(--sky); border-top: 2px solid var(--navy);
@@ -3586,6 +3587,14 @@ function sellerWords() {
   const sel = $("#seller"), tight = sel.offsetWidth < 220;
   for (const o of sel.options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
 }
+function searchHint() {
+  const q = $("#q"), cs = getComputedStyle(q), px = (k) => parseFloat(cs[k]) || 0;
+  const room = q.getBoundingClientRect().width - px("borderLeftWidth") - px("borderRightWidth") - px("paddingLeft") - px("paddingRight");
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const words = ["Scan or type: barcode, serial, article, name…", "Scan or find a piece", "Find a piece"].map((k) => tr(k));
+  q.placeholder = words.find((t) => pen.measureText(t).width <= room) || words[2];
+}
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
 const samePctText = () => (S.lastPct === null ? tr("Same % for all lines") : tr("{p}% for all lines", { p: pctText(S.lastPct) || "0" }));
 const samePctTitle = () => (S.lastPct === null ? tr("Type a discount on a line first.") : tr("Gives every line {p}%", { p: pctText(S.lastPct) || "0" }));
@@ -3625,7 +3634,7 @@ function placeSale() {
     page.dataset.cols = wide ? "2" : "1";
     if (held) at.focus({ preventScroll: true });
   }
-  $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  searchHint();
   sellerWords();
   sideHeight();
 }
