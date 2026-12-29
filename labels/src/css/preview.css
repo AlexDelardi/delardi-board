@@ -1,0 +1,59 @@
+/* The preview of the tags and the question after a print (printing.js). The preview lies over the whole page: a head that
+   stays (its name, Back, Print) and under it what scrolls: how many tags, which printer, the notes, the tags. A tag is the
+   very node that is printed (css/tags.css), enlarged here by a transform and lying on white inside a line that shows where
+   its paper ends. The line is the screen's alone. */
+
+/* What waits for the paper is never on a screen (print.css shows it, and nothing else, on paper). */
+#print-sheet { display: none; }
+
+/* ---- the preview: under the kit's dialog (115) and its toast, over everything of the page */
+#print-view { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--white); color: var(--navy-deep); }
+.pv-head { flex: none; display: flex; align-items: center; gap: 12px; padding: max(12px, env(safe-area-inset-top, 0px)) 24px 12px; border-top: 2px solid var(--navy); border-bottom: 1px solid var(--mist); }
+.pv-head .h2 { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.pv-head .btn { flex: none; }
+.pv-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 24px max(24px, env(safe-area-inset-bottom, 0px)); }
+#print-count { margin: 0 0 4px; font: 700 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+/* the printer's name is read as it stands in the print window: its "58x31" keeps its letter x (the page's font would draw a
+   multiplication sign between the figures) */
+#print-printer { max-width: 720px; margin: 0 0 16px; color: var(--slate); font: 15px/1.5 var(--sans); font-variant-ligatures: no-contextual; overflow-wrap: anywhere; }
+#print-none { margin: 0; color: var(--slate); font: 15px/1.5 var(--sans); }
+
+/* ---- what a tag could not say: a line for each, the piece first */
+#print-notes { margin: 0 0 16px; }
+#print-notes ul { margin: 0; padding: 0; list-style: none; }
+#print-notes li { padding: 2px 0; overflow-wrap: anywhere; }
+.pv-who { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---- the tags, --k times their size: 2.5 where there is room, 2 on a tablet held upright, 1.4 on a phone, where a tag
+   of 58 mm still lies whole in a window of 360 px */
+#print-tags { --k: 2.5; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; padding: 24px; background: var(--card); border: 1px solid var(--mist); }
+.pv-paper { position: relative; flex: none; width: calc(var(--w) * var(--k)); height: calc(var(--h) * var(--k)); }
+.pv-paper > .lbl-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k)); }
+/* where the paper ends: the layout's rectangle, or the dumbbell's two ends and its neck */
+.pv-outline, .pv-outline svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.pv-outline svg { overflow: visible; }
+.pv-outline path { fill: #fff; stroke: var(--sky); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+@media (max-width: 899px) {
+  .pv-head { padding-left: 16px; padding-right: 16px; }
+  .pv-body { padding-left: 16px; padding-right: 16px; }
+  #print-tags { --k: 2; gap: 16px; padding: 16px; }
+}
+@media (max-width: 599px) {
+  .pv-head { gap: 8px; }
+  .pv-body { padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px)); }
+  #print-tags { --k: 1.4; gap: 12px; padding: 8px; }
+}
+
+/* ---- the question after a print, in the kit's dialog */
+#ask-status { margin: 0; }
+#ask-status:not(:empty) { padding: 0 0 4px; }
+.kit-dlg .err-box { margin: 4px 0 8px; }
+/* "Not all": the tags of the print, a tick for each; a line is its tick box's label, 44 px high */
+#ask-some ul { margin: 0 0 8px; padding: 0; list-style: none; border-top: 1px solid var(--mist); }
+#ask-some li { border-bottom: 1px solid var(--mist); }
+.ask-line { display: flex; align-items: center; gap: 12px; min-height: var(--tap); padding: 6px 0; cursor: pointer; }
+.ask-line input { flex: none; margin: 0 4px; cursor: pointer; }
+.ask-line input:disabled { cursor: not-allowed; }
+.ask-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ask-name { font: 700 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+.ask-who .small:empty { display: none; }

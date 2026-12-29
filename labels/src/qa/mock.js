@@ -30,7 +30,7 @@ function tagCode(n) {
 const SERIAL_28 = "000.ZZ.0000.ZZ-ZZZ00.00.0000";
 const NAME_110 = "Цепь Zz Brand Aurelle Rivière из белого и розового золота 18 карат с бриллиантами круглой огранки, длина 42 см";
 
-let pieces, prints, sessions, calls, failNext, expired, seq, printSeq;
+let pieces, prints, sessions, calls, posted, failNext, expired, seq, printSeq;
 const delay = {};
 // A piece on file (ops_pieces with what lbl_rows reads beside it). The first is number 1: its reference ends in 1, its serial
 // is ZZ.LBL.0001, its code is tagCode(9000000001).
@@ -55,7 +55,7 @@ function upTo(total) {
   for (let n = rows().filter((r) => r.prints === 0).length; n < total; n++) mk({ arrived: "2026-12-01", size: n % 3 ? null : String(48 + n % 9) });
 }
 function reset() {
-  pieces = []; prints = []; sessions = new Map(); calls = []; failNext = null; expired = false; seq = 0; printSeq = 0;
+  pieces = []; prints = []; sessions = new Map(); calls = []; posted = []; failNext = null; expired = false; seq = 0; printSeq = 0;
   for (const k of Object.keys(delay)) delete delay[k];
   for (const k of Object.keys(RIGHTS)) PASSCODES[k].print = RIGHTS[k];
   // Zz Brand, arrived 24 Dec 2026: nineteen pieces, none with a tag
@@ -213,6 +213,8 @@ function handle(body) {
 reset();
 module.exports = { handle, mk, print, upTo, signIn, reset, delay, tagCode, id, PASSCODES, SERIAL_28, NAME_110,
   get calls() { return calls; }, get pieces() { return pieces; }, get prints() { return prints; },
+  // every call as the page posted it, whatever became of it on its way (qa/lib.js writes it down); calls is what the service heard
+  get posted() { return posted; },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; },
   // the session ends; "Print tags" is taken from a person, and given back
   expire() { expired = true; }, revoke(pass) { PASSCODES[pass].print = false; }, restore(pass) { PASSCODES[pass].print = true; } };

@@ -77,7 +77,7 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked) return;
   const a = document.activeElement, back = a && a.id && app.contains(a) ? a.id : null, x = window.scrollX, y = window.scrollY;
-  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
+  if (!kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // the preview of the tags and an open kit dialog keep the page inert
   app.innerHTML = "";
   app.append(renderHeader(), el("main", { id: "main" }));
   renderScreen($("#main"));                         // list.js: the screen, and under it the line of what is chosen
@@ -98,7 +98,7 @@ function lockDown() {
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
-  forget();                                        // data.js: the start, the list, what is chosen, the filter, what is on its way
+  forget();                                        // data.js: the start, the list, what is chosen, the filter, what is on its way, the preview and its question
   kitMenuClose();                                  // the menu, and whatever the kit has open over the page
   $("#app").innerHTML = "";
   renderGate();

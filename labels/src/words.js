@@ -34,6 +34,25 @@ const RU = {
   "Chosen": "Выбрано", "Nothing chosen": "Ничего не выбрано", "{n} chosen": "Выбрано: {n}", "Clear": "Сбросить",
   "Preview and print": "Просмотр и печать", "Preview": "Просмотр",
   "Layout": "Макет",
+  // the preview and the print
+  "Back": "Назад", "Print": "Печать",
+  "Choose the printer \"{p}\" in the print window. Printing is done on the PC with the tag printer.": "В окне печати выберите принтер «{p}». Печать выполняется на компьютере с принтером бирок.",
+  "Notes": "Замечания", "No tag to print.": "Печатать нечего.",
+  "Too many tags": "Слишком много бирок", "A print takes up to 500 tags. {n} are chosen.": "За один раз печатается до 500 бирок. Выбрано: {n}.",
+  // what the drawing notes of a tag (tagdraw.js), and of a piece that is not drawn
+  "No word for the material \"{m}\".": "Нет слова для материала «{m}».",
+  "No price on file.": "Цена не указана.",
+  "Too long for the tag, cut short: \"{t}\".": "Не помещается на бирке, сокращено: «{t}».",
+  "Not a valid tag code, left out.": "Код бирки неверный, бирка пропущена.",
+  // the question after a print, and the record
+  "Did the tags print?": "Бирки напечатались?", "Only what you confirm is recorded.": "Записывается только то, что вы подтвердите.",
+  "Yes, all {n}": "Да, все {n}", "Yes": "Да", "Not all": "Не все", "No": "Нет",
+  "Which tags printed?": "Какие бирки напечатались?", "Untick the tags that did not print.": "Снимите отметку с бирок, которые не напечатались.",
+  "Record the ticked ones": "Записать отмеченные", "Recording…": "Записываем…", "{n} recorded.": "Записано: {n}.",
+  "Could not record the tags.": "Не удалось записать бирки.", "Try again. The same print is never recorded twice.": "Попробуйте ещё раз. Одна печать не записывается дважды.",
+  "Cancel": "Отмена",
+  "Go back to the list, then preview and print these tags again.": "Вернитесь к списку, затем откройте просмотр и напечатайте эти бирки заново.",
+  "Back to the list": "Вернуться к списку",
   // the rest of what the service can refuse with (qa/words.js reads the list from the database functions and labels-api)
   "That is not a tag layout.": "Такого макета бирки нет.",
   "A batch takes 1 to 500 tags.": "За один раз записывается от 1 до 500 бирок.",
@@ -54,6 +73,7 @@ const RU = {
 };
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
+  tag: { en: ["tag", "tags"], ru: ["бирка", "бирки", "бирок"] },
 };
 function initialLang() {
   try {

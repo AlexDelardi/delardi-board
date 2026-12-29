@@ -6,16 +6,19 @@ Who may use it: a login with the right "Print tags" (`can_print_tags`). The data
 
 The design, with the reasons for each rule: `Labels_Tool_QR_Tags_Design_29Dec2026.md` in the project's knowledge folder. The build plan for this page: `Labels_Part2_Labels_Page_Plan_29Dec2026.md` there.
 
-## What is built so far
+## What is built
 
-One screen, no tabs:
+One screen, no tabs, and the preview that opens over it:
 
 - **What to show:** "No tag yet" (the start), "Price changed", "All in store", each with its count; a brand; an arrival (brand and date, newest first, with how many pieces and how many without a tag; those without a date under "No arrival date"); a search by serial, article, tag code or Colibri barcode.
 - **The list:** a piece a row: a tick box, brand, article, serial, the Catalogue's Russian name, price, arrival, state, and the tag's state: "No tag yet", "Printed 12 Dec 2026" or "Price changed". The service gives 500 pieces at most and says how many there are.
 - **What is chosen:** a line at the bottom of the window with the count, "Clear" and "Preview and print". What is ticked stays ticked when the filter changes. The tick box in the head ticks, or unticks, the rows shown.
 - **Layout:** one of `LAYOUTS` (`tagdraw.js`), remembered on the device.
+- **Preview:** "Preview and print" opens the chosen tags over the page, drawn as they print and enlarged, each inside a line that shows where its paper ends (the dumbbell with its two ends and its neck). Above them: how many tags, which printer to choose in the print window, and what a tag could not say (no price, a material without a word, a line cut short, a code that is not valid), each note with the piece's serial.
+- **Print:** "Print" opens the browser's print window. On paper there is one tag a sheet, the sheet of the tag's own size, and nothing else. The page sends nothing to a printer by itself: the person picks the printer in that window, on the PC with the tag printer.
+- **The record:** when the print window has closed the page asks "Did the tags print?": "Yes, all N", "Not all" (the tags of the print, to untick those that did not) or "No". Only what the person confirms is recorded, and it is no longer ticked afterwards.
 
-Not built yet: the preview, the print and the record of it ("Preview and print" is drawn and does nothing). They come with the next step of the plan.
+There is no screen for the history of prints and none for settings.
 
 ## Files
 
@@ -25,13 +28,14 @@ Not built yet: the preview, the print and the record of it ("Preview and print" 
 | `words.js` | the Russian for every English sentence of the page, and how a day is written |
 | `data.js` | the state (`S`), the requests to `labels-api`, the start and the list, what is chosen, the layout |
 | `list.js` | the screen: the filters, the pieces, the line of what is chosen |
+| `printing.js` | the preview of the chosen tags, the print, the question after it and the record |
 | `qr.js`, `tagwords.js`, `tagdraw.js` | the tag: its QR, its words, its drawing in the two layouts |
-| `css/` | the styles around the shared kit (`ui/kit.css`): `base.css` the page, `list.css` the filters and the pieces, `tags.css` the drawn tag, `print.css` paper; `build.py` holds their order (STYLES) and the scripts' (MODULES) |
+| `css/` | the styles around the shared kit (`ui/kit.css`): `base.css` the page, `list.css` the filters and the pieces, `tags.css` the drawn tag, `preview.css` the preview and the question after a print, `print.css` paper; `build.py` holds their order (STYLES) and the scripts' (MODULES) |
 | `template.html` | the shell the build fills |
 | `build.py` | builds `../index.html`: `python3 build.py` |
 | `api/` | `labels-api`, the only route to the data (its own `README.md` says what it takes and answers) |
 | `qa/mock.js`, `qa/lib.js`, `qa/test.js` | a stand-in for the API on invented pieces, what the checks share, and their runner |
-| `qa/base.js`, `qa/list.js`, `qa/words.js` | the page's checks: the way in and the lock · the filters, the list and what is chosen · the two languages, the widths and paper |
+| `qa/base.js`, `qa/list.js`, `qa/printing.js`, `qa/words.js` | the page's checks: the way in and the lock · the filters, the list and what is chosen · the preview, the tags on paper, the question and the record · the two languages, the widths and paper |
 | `qa/states.js` | the screens by name with the steps that lead to them, for the checks shared by all tools |
 | `qa/*.test.cjs`, `qa/tagdraw.html`, `qa/fixtures/` | the checks of the QR, the tag's words, its drawing and the service |
 
@@ -41,13 +45,13 @@ From this folder:
 
 ```
 python3 build.py && node qa/test.js          # everything, with one count at the end
-node qa/test.js list                         # one part or several: base, list, words
+node qa/test.js list                         # one part or several: base, list, printing, words
 ONLY="search" node qa/test.js list           # only the groups whose name holds these words
 SHOTS=<folder> node qa/test.js               # pictures on the way
 node qa/qr.test.cjs && node qa/tagwords.test.cjs && node qa/tagdraw.test.cjs && node qa/api.test.cjs
 ```
 
-The checks need Playwright with its Chromium. They run against `qa/mock.js`: no database and no service is asked.
+The checks need Playwright with its Chromium. They run against `qa/mock.js`: no database and no service is asked, and nothing goes to a printer (the print window is replaced by a stand-in, and the paper is read from the PDF Chromium writes).
 
 ## How the page works
 
@@ -58,6 +62,18 @@ The checks need Playwright with its Chromium. They run against `qa/mock.js`: no 
 - **A lock** (the button, 15 minutes idle on a touch device, a session that ended, the right taken away: 401 and 403 from any request) drops the pieces, what was chosen and what was typed, and hands over to the home page's sign-in. The layout stays: it belongs to the device.
 - **The widths:** the list is a table from 1200 px, where its nine columns have room, and a block of lines for each piece below. On paper it is always a table, on A4.
 - **Text from the data** (a brand, an article, a serial, a name) is set as text, never as markup.
+
+## How a print works
+
+- **Before the tags are drawn** (`openPreview()` in `printing.js`) the page reads the start and the list again, so a piece that was re-priced since it was ticked is drawn with today's price. A chosen piece that the list no longer shows is drawn from what the page holds. If the list does not come, no preview opens and the list says why. A second press while it reads does nothing.
+- **What is left out:** a piece whose tag code fails its check is not drawn, not printed and not recorded; a note names it and it stays ticked. With no tag to draw, "Print" is off. A print takes 500 tags, as a record takes 500 pieces: with more chosen the page says so and opens no preview.
+- **The preview** is `#print-view`, a layer of the kit over the whole page (`kitLayer`): Escape and "Back" close it and keep the ticks. The same tags, at their true size, wait in `#print-sheet`, a child of `body` that no screen shows.
+- **On paper** (`css/print.css`): while the preview is open `body` has the class `printing-tags`, and everything but `#print-sheet` is left out. Each tag takes its layout's named page (`tag-58x31`: 58 x 31 mm, `dumbbell-56x13`: 56 x 13 mm, no margin) and ends its sheet. Without a preview the page prints its list on A4.
+- **The batch:** each press of "Print" (`printNow()`) makes a reference of its own (`crypto.randomUUID()`), kept through every try to record that print, so the database holds one row for a piece and a batch however often it is sent. A print started from the browser's own menu while the preview is open is asked about in the same way.
+- **The question** (`askPrinted(batch)`) is the kit's dialog. Escape and a tap beside it count as "No". From the moment the print window closes until the answer is on record or given up, leaving the page asks first (`kitUnsaved`).
+- **The record** (`recordPrinted(batch, pieces)`) sends the batch, the layout and of each piece its reference, its tag code and its price as they were drawn (`price_uzs` is null for a piece without a price). While it is on its way the question says "Recording…" and takes no answer. A press in the question's first 300 ms is taken for the second tap of a double tap and sends nothing.
+- **Afterwards:** on record, the pieces are unticked, the question and the preview close, the page says how many were recorded and reads the start and the list again. A record that did not get through (no connection, an error of the server) keeps the question open with what went wrong and "Try again", which sends the same batch and the same pieces. A record that the service refuses (a piece is not on file with that code) is not tried again: the page reads the list again and offers the way back to it, where the pieces are still ticked and the next preview draws them as they stand.
+- **A lock** takes the preview, what waits for the paper and an open question with it (`dropPreview()`, called by `forget()` in `data.js`); an answer still on its way finds nothing to finish.
 
 ## The tag rules, in short
 

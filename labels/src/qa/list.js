@@ -445,10 +445,11 @@ module.exports = async (run, browser) => {
     await page.evaluate(() => setLang("ru"));
     check("choose: in Russian, and a change of language takes no tick away", (await bar(page)).count === "Выбрано: 3" && (await words(page, "#chosen-clear")) === "Сбросить" && (await page.getAttribute("#to-print", "aria-label")) === "Просмотр и печать" && (await picked(page)).join() === "ZZ.LBL.0002,ZZ.LBL.0029", await bar(page));
     await page.evaluate(() => setLang("en"));
-    // "Preview and print" is drawn and does nothing yet
-    const before = mock.calls.length;
-    await page.click("#to-print"); await page.waitForTimeout(150);
-    check("choose: \"Preview and print\" is there and does nothing yet", mock.calls.length === before && !(await page.$(".kit-dlg-wrap, .lbl-tag")) && (await bar(page)).count === "3 chosen");
+    // "Preview and print" opens the tags of what is chosen (qa/printing.js has its checks); closed, the ticks are as before
+    await page.click("#to-print"); await page.waitForSelector("#print-view");
+    const shown = await page.$$eval("#print-view .lbl-tag", (ts) => ts.length);
+    await page.keyboard.press("Escape"); await page.waitForSelector("#print-view", { state: "detached" });
+    check("choose: \"Preview and print\" opens a tag for each chosen piece, and the ticks are as before once it is closed", shown === 3 && !(await page.$(".kit-dlg-wrap, .lbl-tag")) && (await bar(page)).count === "3 chosen" && (await picked(page)).join() === "ZZ.LBL.0002,ZZ.LBL.0029", [shown, await bar(page)]);
     // Clear
     await page.click("#chosen-clear");
     check("choose: Clear takes every tick off, also of the pieces not shown", JSON.stringify(await bar(page)) === JSON.stringify({ count: "Nothing chosen", clear: false, print: false, all: false, some: false, n: 0 }) && (await picked(page)).length === 0, await bar(page));
@@ -549,8 +550,9 @@ module.exports = async (run, browser) => {
 
   // The named states of qa/states.js (the shared suites of Task 8 open them): each one opens and draws what it says it does.
   await run("states", async () => {
-    check("states: the seven the shared suites ask for, by name", STATES.map((s) => s.name).join() === "list,list-all,list-price-changed,list-empty,list-many,list-error,menu" && STATES.state("list-many") === STATES[4], STATES.map((s) => s.name));
-    for (const st of STATES) {
+    const mine = STATES.filter((s) => s.kind !== "panel");           // what opens over the page (the preview, the question) is opened by qa/printing.js
+    check("states: the seven of the list that the shared suites ask for, by name", mine.map((s) => s.name).join() === "list,list-all,list-price-changed,list-empty,list-many,list-error,menu" && STATES.state("list-many") === STATES[4], STATES.map((s) => s.name));
+    for (const st of mine) {
       mock.reset();
       if (st.prep) st.prep(mock);
       const { ctx, page, errors } = await setup(browser, wide, { keep: true, wait: false });

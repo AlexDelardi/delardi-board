@@ -5,7 +5,7 @@ const { fs, path, mock, BUILT, check, setup, still, noHScroll, rowsOf, words, sh
 const ROOT = path.join(__dirname, "..", "..", "..");
 const SRC = path.join(__dirname, "..");
 const wide = { width: 1280, height: 800 };
-const OWN = ["app.js", "words.js", "data.js", "list.js"];                      // the page's own scripts (qr.js, tagwords.js and tagdraw.js draw the tag, whose words are Russian)
+const OWN = ["app.js", "words.js", "data.js", "list.js", "printing.js"];                      // the page's own scripts (qr.js, tagwords.js and tagdraw.js draw the tag, whose words are Russian)
 
 // Every sentence the service can refuse with, read where it is written: labels-api, and the database functions it calls
 // with whatever those call in turn.

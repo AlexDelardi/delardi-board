@@ -1,0 +1,911 @@
+// The Labels checks: the preview of the tags, what of it goes on paper, the question after the print window, and the record
+// of what was printed. (node qa/test.js printing)
+const zlib = require("zlib");
+const { mock, check, setup, still, callsOf, postedOf, rowsOf, words, toastText, gates, handedOver, noHScroll, shot } = require("./lib");
+const STATES = require("./states");
+
+const wide = { width: 1280, height: 800 };
+const MM = 96 / 25.4, PT = 72 / 25.4;                    // CSS pixels and points in a millimetre
+const SIZE = { tag_58x31: [58, 31], dumbbell_56x13: [56, 13] };
+const PRINTER = (name) => `Choose the printer "${name}" in the print window. Printing is done on the PC with the tag printer.`;
+const NOT_ON_FILE = "A piece in this batch is not on file with that code. Load the list again.";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const flat = (s) => String(s).replace(/\s+/g, "");
+// The day a print of this moment is recorded on, as the page writes a day (the boutique's day).
+function today() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", year: "numeric", month: "numeric", day: "numeric" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return Number(p.day) + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(p.month) - 1] + " " + p.year;
+}
+
+// ------------------------------------------------------------------------------------------------------------ the moves
+const idOf = (serial) => mock.pieces.find((p) => p.serial === serial).piece_id;
+const which = async (page, w) => { await page.click(`#which [data-which="${w}"]`); await still(page); };
+const layout = (page, id) => page.click(`#layout [data-layout="${id}"]`);
+// Ticks the first n rows of the list, or the rows of these serials.
+async function tick(page, what) {
+  const ids = typeof what === "number" ? (await rowsOf(page)).slice(0, what).map((r) => r.id) : what.map(idOf);
+  for (const id of ids) await page.click(`#pieces tbody tr[data-id="${id}"] .c-pick label`);
+}
+const picked = async (page) => (await rowsOf(page)).filter((r) => r.picked).map((r) => r.serial);
+const chosen = (page) => page.evaluate(() => chosenList().map((p) => p.serial));
+async function preview(page) { await page.click("#to-print"); await page.waitForSelector("#print-view"); }
+// window.print gets a stand-in: it counts its calls and fires afterprint, as the browser does when its print window is
+// closed: at once, or with held only when the check lets it go (window.__closePrint()).
+const standIn = (page, held) => page.evaluate((held) => {
+  window.__prints = 0;
+  window.__closePrint = () => window.dispatchEvent(new Event("afterprint"));
+  window.print = () => { window.__prints++; if (!held) window.__closePrint(); };
+}, !!held);
+// Print in the open preview, with the stand-in: the question is there.
+async function print(page) { await standIn(page); await page.click("#print-go"); await page.waitForSelector(".kit-dlg"); }
+// The kit's dialog as it stands: its title, its words and its buttons.
+const dlg = (page) => page.evaluate(() => { const d = document.querySelector(".kit-dlg"); return d ? { title: d.querySelector(".kit-dlg-title").textContent, body: d.querySelector(".kit-dlg-body").textContent.replace(/\s+/g, " ").trim(),
+  buttons: [...d.querySelectorAll(".kit-dlg-actions .btn")].map((b) => b.textContent) } : null; });
+// A press on one of the dialog's buttons, by its words. A button that records takes no press in the dialog's first 300 ms
+// (a double tap on what opened it), so the check waits them out unless it says soon.
+async function answer(page, label, soon) {
+  if (!soon) await page.waitForTimeout(340);
+  await page.locator(".kit-dlg-actions .btn").filter({ hasText: new RegExp("^" + esc(label) + "$") }).click();
+}
+const closed = (page) => page.waitForSelector("#print-view", { state: "detached" });
+// A record that was on its way has been answered, well or badly (or the question is gone with it).
+const settled = (page) => page.waitForFunction(() => !PV || !PV.ask || !PV.ask.sending);
+// The tags drawn under a root: of each its layout, some of its words, how many QR codes it holds and where it lies.
+const tagsIn = (page, root) => page.$$eval(root + " .lbl-tag", (tags) => tags.map((t) => {
+  const r = t.getBoundingClientRect(), part = (p) => [...t.querySelectorAll(`.tbox[data-part="${p}"]`)].map((n) => n.textContent).join("");
+  return { layout: t.className.replace("lbl-tag", "").trim(), serial: part("serial"), code: part("code"), price: part("price"), qr: t.querySelectorAll("svg.qr").length, x: r.left, y: r.top, w: r.width, h: r.height,
+    words: [...t.querySelectorAll(".tbox")].map((n) => n.textContent).join(""), html: t.outerHTML };
+}));
+const serialsIn = async (page, root) => (await tagsIn(page, root)).map((t) => t.serial);
+const notes = (page) => page.$$eval("#print-notes li", (ls) => ls.map((l) => l.textContent.replace(/\s+/g, " ").trim()));
+// What is left of a preview: on screen, for the paper, in the page's memory.
+const leftOf = (page) => page.evaluate(() => ({ view: !!document.querySelector("#print-view"), sheet: !!document.querySelector("#print-sheet"), paper: document.body.classList.contains("printing-tags"),
+  asked: !!document.querySelector(".kit-dlg-wrap"), tags: document.querySelectorAll(".lbl-tag").length, held: PV !== null }));
+const nothing = (l) => !l.view && !l.sheet && !l.paper && !l.asked && !l.tags && !l.held;
+const open = (l) => l.view && l.sheet && l.paper && l.held;
+const warned = (page) => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+// Every record the page sent, whether or not it reached the service.
+const records = () => postedOf("record");
+// What a record call holds besides the session: exactly these keys, and of each piece exactly these three.
+const shape = (c) => Object.keys(c).sort().join() + " / " + [...new Set(c.pieces.map((p) => Object.keys(p).sort().join()))].join(" | ");
+const SHAPE = "action,batch,layout,pieces,token / piece_id,price_uzs,tag_code";
+const sent = (c) => c.pieces.map((x) => mock.pieces.find((p) => p.piece_id === x.piece_id).serial + ":" + x.tag_code + ":" + x.price_uzs).join();
+const onFile = (serials) => serials.map((s) => { const p = mock.pieces.find((x) => x.serial === s); return s + ":" + p.tag_code + ":" + p.price_uzs; }).join();
+
+// ---------------------------------------------------------------------------------------------------------------- paper
+// The sheets of a PDF as Chromium writes it, in their order: of each its size in points and the text on it. The size is the
+// sheet's /MediaBox (its own, or the one it has from the list of sheets above it); streams are inflated. A font's letters
+// are read from its /ToUnicode table; where the PDF says what a run of signs stands for (/ActualText: digits set in
+// figures of one width), that is taken instead.
+function pdfSheets(pdf) {
+  const raw = pdf.toString("latin1"), objs = new Map();
+  for (const m of raw.matchAll(/(?:^|[\r\n])(\d+) 0 obj\b([\s\S]*?)endobj/g)) {
+    const at = m[2].search(/stream\r?\n/), dict = at < 0 ? m[2] : m[2].slice(0, at);
+    let body = null;
+    if (at >= 0) {
+      const from = m.index + m[0].indexOf(m[2]) + at + m[2].slice(at).match(/stream\r?\n/)[0].length, bytes = pdf.subarray(from, raw.indexOf("endstream", from));
+      try { body = /FlateDecode/.test(dict) ? zlib.inflateSync(bytes).toString("latin1") : bytes.toString("latin1"); } catch (e) { body = ""; }
+    }
+    objs.set(Number(m[1]), { dict, body });
+  }
+  // objects kept inside a compressed stream (/ObjStm): "number offset" pairs, then the objects themselves
+  for (const o of [...objs.values()]) {
+    if (!/\/Type\s*\/ObjStm\b/.test(o.dict) || !o.body) continue;
+    const first = Number((/\/First (\d+)/.exec(o.dict) || [0, 0])[1]), head = o.body.slice(0, first).trim().split(/\s+/).map(Number);
+    for (let i = 0; i + 1 < head.length; i += 2) if (!objs.has(head[i])) objs.set(head[i], { dict: o.body.slice(first + head[i + 1], i + 3 < head.length ? first + head[i + 3] : undefined), body: null });
+  }
+  const hex = (h) => { let s = ""; for (let i = 0; i + 4 <= h.length; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4), 16)); return s; };
+  const fonts = new Map();
+  for (const [n, o] of objs) {
+    const u = /\/ToUnicode (\d+) 0 R/.exec(o.dict), cmap = u && objs.get(Number(u[1])) ? objs.get(Number(u[1])).body || "" : null;
+    if (cmap === null) continue;
+    const map = new Map(), size = (/begincodespacerange\s*<([0-9A-Fa-f]+)>/.exec(cmap) || [0, "0000"])[1].length;
+    for (const part of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const c of part[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(parseInt(c[1], 16), hex(c[2]));
+    for (const part of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const c of part[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+      for (let k = parseInt(c[1], 16), d = parseInt(c[3], 16); k <= parseInt(c[2], 16); k++, d++) map.set(k, String.fromCharCode(d));
+    }
+    fonts.set(n, { map, size });
+  }
+  // a text as the PDF writes it: (plain, a bracket with \ before it) or <FEFF, then four hex digits a letter>
+  const said = (plain, hx) => (hx !== undefined ? hex(hx.replace(/^FEFF/i, "")) : plain.replace(/\\([()\\])/g, "$1"));
+  const textOf = (stream, names) => {
+    let font = null, out = "", actual = false;
+    for (const t of stream.matchAll(/\/(\w+) [\d.]+ Tf|\/ActualText\s*(?:\(((?:[^()\\]|\\.)*)\)|<([0-9A-Fa-f]*)>)|\bEMC\b|<([0-9A-Fa-f]+)>\s*Tj|\[([^\]]*)\]\s*TJ|\bET\b/g)) {
+      if (t[1]) { font = fonts.get(names.get(t[1])); continue; }
+      if (t[0] === "ET") { out += "\n"; continue; }
+      if (t[0] === "EMC") { actual = false; continue; }
+      if (t[2] !== undefined || t[3] !== undefined) { out += said(t[2], t[3]); actual = true; continue; }
+      if (actual) continue;                              // what is drawn here was said by the /ActualText before it
+      for (const s of (t[4] ? [t[4]] : [...t[5].matchAll(/<([0-9A-Fa-f]+)>/g)].map((x) => x[1]))) {
+        if (!font) { out += "?"; continue; }
+        for (let i = 0; i + font.size <= s.length; i += font.size) out += font.map.get(parseInt(s.slice(i, i + font.size), 16)) || "?";
+      }
+    }
+    return out;
+  };
+  const sheets = [], seen = new Set();
+  const walk = (n, box) => {
+    const o = objs.get(n);
+    if (!o || seen.has(n)) return;
+    seen.add(n);
+    const b = /\/MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(o.dict), mine = b ? [Number(b[3]) - Number(b[1]), Number(b[4]) - Number(b[2])] : box;
+    if (/\/Type\s*\/Pages\b/.test(o.dict)) { for (const k of (/\/Kids\s*\[([^\]]*)\]/.exec(o.dict) || [0, ""])[1].matchAll(/(\d+) 0 R/g)) walk(Number(k[1]), mine); return; }
+    if (!/\/Type\s*\/Page\b/.test(o.dict)) return;
+    const res = /\/Resources (\d+) 0 R/.exec(o.dict), where = res && objs.get(Number(res[1])) ? objs.get(Number(res[1])).dict : o.dict, names = new Map();
+    for (const f of where.matchAll(/\/(F\d+) (\d+) 0 R/g)) names.set(f[1], Number(f[2]));
+    const c = /\/Contents\s*(?:\[([^\]]*)\]|(\d+) 0 R)/.exec(o.dict), streams = !c ? [] : c[1] !== undefined ? [...c[1].matchAll(/(\d+) 0 R/g)].map((x) => Number(x[1])) : [Number(c[2])];
+    sheets.push({ w: mine ? mine[0] : 0, h: mine ? mine[1] : 0, text: streams.map((s) => (objs.get(s) && objs.get(s).body ? textOf(objs.get(s).body, names) : "")).join("") });
+  };
+  const root = [...objs.values()].find((o) => /\/Type\s*\/Catalog\b/.test(o.dict)), top = root && /\/Pages (\d+) 0 R/.exec(root.dict);
+  if (top) walk(Number(top[1]), null);
+  return sheets;
+}
+// Chromium tells the page of a print for a PDF too (beforeprint, afterprint): with the preview open the page then asks its
+// question, as after a print from the browser's own menu. A question that was not there before is answered "No" here.
+async function paper(page) {
+  const asked = await page.evaluate(() => !!(PV && PV.ask));
+  const sheets = pdfSheets(await page.pdf({ preferCSSPageSize: true }));
+  if (!asked && (await page.evaluate(() => !!(PV && PV.ask)))) { await answer(page, "No", true); await page.waitForFunction(() => !PV.ask && !document.querySelector(".kit-dlg")); }
+  return sheets;
+}
+// What the failed step of the question says: its sentences, one after the other.
+const failure = (page) => page.$$eval("#record-err p", (ps) => ps.map((p) => p.textContent.trim()).join(" "));
+// A sheet of the layout's size, within a point: Chromium brings a sheet to whole pixels.
+const sheetOf = (s, id) => Math.abs(s.w - SIZE[id][0] * PT) <= 1 && Math.abs(s.h - SIZE[id][1] * PT) <= 1;
+const a4 = (s) => Math.abs(s.w - 210 * PT) <= 1 && Math.abs(s.h - 297 * PT) <= 1;
+const sizesOf = (sheets) => sheets.map((s) => Math.round(s.w * 100) / 100 + " x " + Math.round(s.h * 100) / 100);
+// What of the page a sheet must never hold: the bar, the list, the preview's own words, a button.
+const OF_THE_PAGE = /Preview|Back|Print|Choose the printer|Notes|chosen|Clear|Zz Tessa|Lock|Layout|No tag yet|NO TAG YET|In stock|Did the tags|Yes, all|Not all|Loading/;
+
+// --------------------------------------------------------------------------------------------------------------- widths
+// What is drawn under a root (the preview, or the kit's dialog), one line for whatever is wrong: no sideways scroll bar of
+// the page or of a box; a control of 44 px each way (a tick box by its label) inside the window; no text under 11 px and
+// none outside the window; a tag whole inside the window. The words on a tag are the tag's own and are not measured here.
+const sizes = (page, root) => page.evaluate((root) => {
+  const out = [], vw = window.innerWidth, vh = window.innerHeight, box = document.querySelector(root);
+  if (!box) return ["no " + root];
+  const drawn = (n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== "hidden"; };
+  const name = (n) => n.localName + (n.id ? "#" + n.id : "") + (n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/).join(".") : "") + " \"" + (n.textContent || "").trim().slice(0, 24) + "\"";
+  if (document.documentElement.scrollWidth > vw + 1) out.push("a sideways scroll bar: " + document.documentElement.scrollWidth + " of " + vw);
+  const b = box.getBoundingClientRect();
+  if (b.left < -0.5 || b.right > vw + 0.5 || b.top < -0.5 || b.bottom > vh + 0.5) out.push("leaves the window: " + name(box));
+  for (const n of [box, ...box.querySelectorAll("*")]) {
+    if (!drawn(n) || n.closest(".lbl-tag, svg")) continue;
+    if (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible") out.push("scrolls sideways or is cut: " + name(n));
+    const r = n.getBoundingClientRect(), own = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+    if (own && parseFloat(getComputedStyle(n).fontSize) < 11) out.push("text of " + getComputedStyle(n).fontSize + ": " + name(n));
+    if (own && (r.left < -0.5 || r.right > vw + 0.5)) out.push("text outside the window: " + name(n));
+  }
+  for (const n of box.querySelectorAll("button, select, input, a[href], summary")) {
+    if (!drawn(n)) continue;
+    const held = n.type === "checkbox" ? n.closest("label") : n;
+    if (!held) { out.push("a tick box without a label: " + name(n)); continue; }
+    const r = held.getBoundingClientRect();
+    if (r.height < 43.5) out.push(Math.round(r.height * 10) / 10 + " px high: " + name(n));
+    if (r.width < 43.5) out.push(Math.round(r.width * 10) / 10 + " px wide: " + name(n));
+    if (r.left < -0.5 || r.right > vw + 0.5) out.push("outside the window: " + name(n));
+  }
+  for (const t of box.querySelectorAll(".lbl-tag")) { const r = t.getBoundingClientRect(); if (r.left < -0.5 || r.right > vw + 0.5) out.push("a tag leaves the window: " + Math.round(r.left) + ".." + Math.round(r.right) + " of " + vw); }
+  return out;
+}, root);
+// What is read under a root in Latin letters once the data, the tags themselves and the printer's own name are taken out.
+const latin = (page, root, data) => page.evaluate(([root, data]) => {
+  const out = [], box = document.querySelector(root);
+  if (!box) return ["no " + root];
+  const take = (s, where) => { let t = String(s || ""); for (const d of data) t = t.split(d).join(" "); if (/[A-Za-z]/.test(t)) out.push(where + ": " + String(s).trim().slice(0, 80)); };
+  const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim() && n.parentElement.getClientRects().length && !n.parentElement.closest(".lbl-tag, svg")) take(n.textContent, "text");
+  for (const n of [box, ...box.querySelectorAll("*")]) for (const a of ["aria-label", "title", "placeholder", "alt"]) if (n.hasAttribute(a)) take(n.getAttribute(a), a);
+  return out;
+}, [root, data]);
+const DATA = () => [...new Set(mock.pieces.flatMap((p) => [p.brand, p.article, p.serial, p.name_ru, p.size, p.barcode]).concat(["Godex tags 58x31", "Godex dumbbell 56x13", "bronze"]).filter(Boolean))].sort((a, b) => b.length - a.length);
+
+module.exports = async (run, browser) => {
+  // "Preview and print" opens the chosen tags over the page, drawn as they print and enlarged; Escape and Back close it.
+  await run("preview", async () => {
+    const { ctx, page, errors } = await setup(browser, wide);
+    await tick(page, 3);
+    await preview(page);
+    const view = await page.evaluate(() => { const v = document.querySelector("#print-view"), r = v.getBoundingClientRect(), t = document.getElementById(v.getAttribute("aria-labelledby"));
+      return { role: v.getAttribute("role"), modal: v.getAttribute("aria-modal"), title: t && t.textContent, parent: v.parentElement.localName, box: [r.left, r.top, r.width, r.height].map(Math.round).join(),
+        shut: document.querySelector("#app").inert, focus: document.activeElement.id }; });
+    check("preview: \"Preview and print\" opens the tags over the whole page, as a dialog named \"Preview\"", view.role === "dialog" && view.modal === "true" && view.title === "Preview" && view.parent === "body" && view.box === "0,0,1280,800", view);
+    check("preview: the page behind it is shut and the keyboard stands on Print", view.shut === true && view.focus === "print-go", view);
+    let tags = await tagsIn(page, "#print-view");
+    check("preview: one tag for each chosen piece, in the list's order", tags.map((t) => t.serial).join() === "ZZ.LBL.0001,ZZ.LBL.0002,ZZ.LBL.0003" && tags.map((t) => t.code).join() === [1, 2, 3].map((n) => mock.tagCode(9000000000 + n)).join(), tags.map((t) => [t.serial, t.code]));
+    check("preview: in the chosen layout, each with its QR and its price", tags.every((t) => t.layout === "tag_58x31" && t.qr === 1) && tags.map((t) => t.price).join() === "115 171 875,20 500 000,20 750 000", tags.map((t) => [t.layout, t.qr, t.price]));
+    check("preview: it says how many tags and in which layout", (await words(page, "#print-count")) === "3 tags · Tag 58 × 31 mm", await words(page, "#print-count"));
+    check("preview: and which printer to choose, and where printing is done", (await words(page, "#print-printer")) === PRINTER("Godex tags 58x31"), await words(page, "#print-printer"));
+    const k = tags.map((t) => [t.w / (58 * MM), t.h / (31 * MM)]);
+    check("preview: a tag is enlarged on screen, by the same measure each way", k.every(([a, b]) => a >= 2 && a <= 4 && Math.abs(a - b) < 0.005) && new Set(k.map(([a]) => a.toFixed(3))).size === 1, k);
+    const apart = tags.every((a, i) => tags.every((b, j) => i === j || a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5));
+    check("preview: no tag lies over another, none leaves the window sideways, and the page has no sideways scroll bar", apart && tags.every((t) => t.x >= 0 && t.x + t.w <= 1280) && (await noHScroll(page)), tags.map((t) => [t.x, t.y, t.w, t.h].map(Math.round)));
+    const lines = await page.$$eval("#print-view .pv-paper", (ps) => ps.map((p) => { const o = p.querySelector(".pv-outline path"), t = p.querySelector(".lbl-tag"); if (!o || !t) return null; const a = o.getBoundingClientRect(), b = t.getBoundingClientRect();
+      return { off: Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.right - b.right), Math.abs(a.bottom - b.bottom)), stroke: getComputedStyle(o).stroke, fill: getComputedStyle(o).fill }; }));
+    check("preview: each tag lies on white inside a line that shows where the paper ends", lines.length === 3 && lines.every((l) => l && l.off <= 1.5 && l.fill === "rgb(255, 255, 255)" && l.stroke !== "none" && l.stroke !== "rgb(255, 255, 255)"), lines);
+    check("preview: no notes, when no tag has any", !(await page.$("#print-notes")));
+    const sheet = await page.evaluate(() => { const s = document.querySelector("#print-sheet"); return s && { parent: s.parentElement.localName, kids: [...s.children].map((c) => c.className).join(), seen: s.getClientRects().length, cls: document.body.classList.contains("printing-tags") }; });
+    check("preview: the same tags wait at their true size in #print-sheet, a child of body that the screen does not show", !!sheet && sheet.parent === "body" && sheet.kids === Array(3).fill("lbl-tag tag_58x31").join() && sheet.seen === 0 && sheet.cls === true, sheet);
+    const onPaper = await tagsIn(page, "#print-sheet");
+    check("preview: what waits for the paper is what the preview shows, sign for sign", onPaper.length === 3 && onPaper.every((t, i) => t.html === tags[i].html), onPaper.map((t, i) => t.html === tags[i].html));
+    await page.keyboard.press("Tab"); await page.keyboard.press("Tab"); await page.keyboard.press("Tab");
+    check("preview: Tab stays inside it", await page.evaluate(() => !!document.activeElement.closest("#print-view")));
+    await page.keyboard.press("Escape");
+    await closed(page);
+    check("preview: Escape closes it, and nothing of it is left", nothing(await leftOf(page)), await leftOf(page));
+    check("preview: the ticks are kept, and the keyboard is back on \"Preview and print\"", (await picked(page)).join() === "ZZ.LBL.0001,ZZ.LBL.0002,ZZ.LBL.0003" && (await words(page, "#chosen-count")) === "3 chosen"
+      && (await page.evaluate(() => document.activeElement.id === "to-print" && !document.querySelector("#app").inert)), [await picked(page), await page.evaluate(() => document.activeElement.id)]);
+    await preview(page);
+    check("preview: it opens again as before", open(await leftOf(page)) && (await serialsIn(page, "#print-view")).join() === "ZZ.LBL.0001,ZZ.LBL.0002,ZZ.LBL.0003");
+    await page.click("#print-back");
+    await closed(page);
+    check("preview: \"Back\" closes it and keeps the ticks", nothing(await leftOf(page)) && (await picked(page)).length === 3 && (await words(page, "#print-back")) === null, [await leftOf(page), await picked(page)]);
+    check("preview: looking at tags records nothing", records().length === 0, records());
+
+    // the other layout
+    await layout(page, "dumbbell_56x13");
+    await tick(page, ["ZZ.LBL.0006"]);
+    await preview(page);
+    tags = await tagsIn(page, "#print-view");
+    check("preview: the dumbbell layout: four tags in the list's order, with the price in millions", tags.map((t) => t.serial).join() === "ZZ.LBL.0001,ZZ.LBL.0002,ZZ.LBL.0003,ZZ.LBL.0006" && tags.every((t) => t.layout === "dumbbell_56x13" && t.qr === 1)
+      && tags[0].price === "115,17 млн сум" && tags[3].price === "1 250,00 млн сум", tags.map((t) => [t.serial, t.layout, t.price]));
+    check("preview: it names the dumbbell's layout and its printer", (await words(page, "#print-count")) === "4 tags · Dumbbell 56 × 13 mm" && (await words(page, "#print-printer")) === PRINTER("Godex dumbbell 56x13"), [await words(page, "#print-count"), await words(page, "#print-printer")]);
+    const kd = tags.map((t) => [t.w / (56 * MM), t.h / (13 * MM)]);
+    check("preview: the dumbbell is enlarged too", kd.every(([a, b]) => a >= 2 && a <= 4 && Math.abs(a - b) < 0.005), kd);
+    // its outline: two ends of 22 x 13 mm and a neck of 12 x 6 mm between them
+    const shape = await page.$$eval("#print-view .pv-paper .pv-outline", (os) => os.map((o) => { const s = o.querySelector("svg"), p = o.querySelector("path"), at = (x, y) => p.isPointInFill(new DOMPoint(x, y)), r = p.getBoundingClientRect(), t = o.parentElement.querySelector(".lbl-tag").getBoundingClientRect();
+      return { box: s.getAttribute("viewBox"), ends: at(1, 1) && at(21, 12) && at(35, 1) && at(55, 12), neck: at(28, 6.5) && at(23, 4) && at(33, 9), cut: !at(28, 1) && !at(23, 3) && !at(33, 10) && !at(28, 12),
+        off: Math.max(Math.abs(r.left - t.left), Math.abs(r.top - t.top), Math.abs(r.right - t.right), Math.abs(r.bottom - t.bottom)), stroke: getComputedStyle(p).stroke }; }));
+    check("preview: the dumbbell is shown with its outline: two ends and the neck between them", shape.length === 4 && shape.every((s) => s.box === "0 0 56 13" && s.ends && s.neck && s.cut && s.off <= 1.5 && s.stroke !== "none"), shape);
+    const bare = await page.evaluate(() => ({ kids: [...document.querySelector("#print-sheet").children].map((c) => c.className).join(), lines: document.querySelectorAll("#print-sheet .pv-outline, #print-sheet svg:not(.qr)").length }));
+    check("preview: the outline is not among what waits for the paper", bare.kids === Array(4).fill("lbl-tag dumbbell_56x13").join() && bare.lines === 0, bare);
+    await page.keyboard.press("Escape"); await closed(page);
+    check("preview: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // What a tag could not say is listed above the tags, each with its serial, in the page's language.
+  await run("notes", async () => {
+    const LONG = "ZZ-" + "MW".repeat(30);
+    const NOTES = ["No word for the material \"{m}\".", "No price on file.", "Too long for the tag, cut short: \"{t}\".", "Not a valid tag code, left out."];
+    for (const lang of ["en", "ru"]) {
+      mock.reset();
+      mock.mk({ arrived: "2026-12-24", article: "ZZ-A-0000", serial: LONG });
+      const { ctx, page, errors } = await setup(browser, wide, { keep: true, lang });
+      await layout(page, "dumbbell_56x13");
+      await tick(page, [LONG, "ZZ.LBL.0001", "ZZ.LBL.0005", "ZZ.LBL.0010"]);
+      await preview(page);
+      const got = await notes(page);
+      const drawn = await page.evaluate(() => chosenList().flatMap((p) => tagNode(p, S.layout).notes.map((n) => p.serial + " " + tr(n.text, n.vars))));
+      check(`notes: ${lang}: what the drawing notes of each tag is listed with the tag's serial`, got.length >= 3 && got.join("\n") === drawn.join("\n"), [got, drawn]);
+      const cut = lang === "ru" ? /^ZZ-(MW)+ Не помещается на бирке, сокращено: «.+»\.$/ : /^ZZ-(MW)+ Too long for the tag, cut short: ".+"\.$/;
+      check(`notes: ${lang}: no price, a material without a word and a line cut short, in the page's language`, got.includes(lang === "ru" ? "ZZ.LBL.0005 Цена не указана." : "ZZ.LBL.0005 No price on file.")
+        && got.includes(lang === "ru" ? "ZZ.LBL.0010 Нет слова для материала «bronze»." : "ZZ.LBL.0010 No word for the material \"bronze\".") && got.some((n) => cut.test(n)) && !got.some((n) => /^ZZ\.LBL\.0001 /.test(n)), got);
+      const above = await page.evaluate(() => { const n = document.querySelector("#print-notes").getBoundingClientRect(), t = document.querySelector("#print-view .pv-paper").getBoundingClientRect(); return n.height > 0 && n.bottom <= t.top; });
+      check(`notes: ${lang}: they stand above the tags`, above);
+      check(`notes: ${lang}: a tag with a note is drawn all the same`, (await serialsIn(page, "#print-view")).length === 4 && (await words(page, "#print-count")) === (lang === "ru" ? "4 бирки · Гантель 56 × 13 мм" : "4 tags · Dumbbell 56 × 13 mm"), await words(page, "#print-count"));
+      if (lang === "ru") {
+        check("notes: ru: each sentence of a note has its Russian", (await page.evaluate((list) => list.filter((s) => !Object.prototype.hasOwnProperty.call(RU, s) || !/[а-яё]/i.test(RU[s])), NOTES)).length === 0);
+        check("notes: ru: the preview in Russian", (await words(page, "#print-title")) === "Просмотр" && (await words(page, "#print-back")) === "Назад" && (await words(page, "#print-go")) === "Печать"
+          && (await words(page, "#print-printer")) === "В окне печати выберите принтер «Godex dumbbell 56x13». Печать выполняется на компьютере с принтером бирок.", [await words(page, "#print-title"), await words(page, "#print-printer")]);
+        // a note that a line was cut short quotes what is left of it: data too
+        const quoted = await page.evaluate(() => chosenList().flatMap((p) => tagNode(p, S.layout).notes.flatMap((n) => Object.values(n.vars || {}).map(String))));
+        const en = await latin(page, "#print-view", DATA().concat(quoted).sort((a, b) => b.length - a.length));
+        check("notes: ru: nothing of the preview is left in English", en.length === 0, en);
+      }
+      check(`notes: ${lang}: no script errors`, errors.length === 0, errors);
+      await ctx.close();
+    }
+    // what comes from the data is text, in a note too
+    mock.reset();
+    const BRAND = '<img src=x onerror="window.__x=1">', SERIAL = "<b>ZZ</b>&amp;<img src=x onerror=window.__x=2>";
+    mock.mk({ brand: BRAND, arrived: "2026-12-26", serial: SERIAL, article: "<i>ZZ</i>", price_uzs: null, name_ru: '<script>window.__x=3</script>' });
+    const { ctx, page, errors, foreign } = await setup(browser, wide, { keep: true });
+    await tick(page, 2);
+    await preview(page);
+    check("notes: a serial of <b>…</b> is named as text", (await notes(page)).join() === SERIAL + " No price on file.", await notes(page));
+    await print(page);
+    await answer(page, "Not all");
+    await page.waitForSelector("#ask-some");
+    check("notes: and so it is in the list of the batch", (await words(page, "#ask-some li")).includes(SERIAL), await words(page, "#ask-some li"));
+    const made = await page.evaluate(() => ({ x: window.__x, made: document.querySelectorAll("#print-view :is(img, b, i, script), #print-sheet :is(img, b, i, script), .kit-dlg :is(img, b, i, script)").length }));
+    check("notes: nothing of the data became markup, nothing ran, nothing was asked of another site", JSON.stringify(made) === '{"made":0}' && foreign.length === 0, [made, foreign]);
+    check("notes: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    mock.reset();
+  });
+
+  // The list is read again before the tags are drawn: what changed since a piece was ticked is on the tag.
+  await run("stale", async () => {
+    const { ctx, page, errors, net } = await setup(browser, wide);
+    await tick(page, 2);
+    mock.pieces[0].price_uzs = 99000000;                               // re-priced since it was ticked
+    const before = [callsOf("start").length, callsOf("list").length];
+    await preview(page);
+    const tags = await tagsIn(page, "#print-view");
+    check("stale: the page reads the start and the list again before it draws", callsOf("start").length === before[0] + 1 && callsOf("list").length === before[1] + 1, [before, callsOf("start").length, callsOf("list").length]);
+    check("stale: a piece re-priced since it was ticked is drawn with today's price", tags.map((t) => t.price).join() === "99 000 000,20 500 000", tags.map((t) => t.price));
+    await print(page);
+    await answer(page, "Yes, all 2");
+    await closed(page);
+    check("stale: and that price is the one recorded", records().length === 1 && sent(records()[0]) === "ZZ.LBL.0001:" + mock.tagCode(9000000001) + ":99000000,ZZ.LBL.0002:" + mock.tagCode(9000000002) + ":20500000", records().map(sent));
+    await still(page);
+
+    // the reading fails: no preview, and the list says why
+    await tick(page, 2);
+    net.list = ["refused"];
+    await page.click("#to-print");
+    await page.waitForSelector("#list-err");
+    check("stale: when the list cannot be read again the preview does not open, and the list's own error shows", nothing(await leftOf(page)) && (await words(page, "#list-err p")) === "Could not load the list.", [await leftOf(page), await words(page, "#list-err")]);
+    check("stale: what was ticked stays chosen", (await words(page, "#chosen-count")) === "2 chosen" && (await page.evaluate(() => S.chosen.size)) === 2, await words(page, "#chosen-count"));
+    await page.click("#list-err .btn"); await still(page);
+    // the counts fail and the list comes: the tags are drawn from the list
+    net.start = ["refused"];
+    await preview(page);
+    check("stale: counts that did not come do not stop a preview whose list did", (await serialsIn(page, "#print-view")).length === 2, await leftOf(page));
+    await page.keyboard.press("Escape"); await closed(page);
+
+    // a second press while the list is being read
+    net.list = [500];
+    const asked = [callsOf("start").length, callsOf("list").length];
+    await page.click("#to-print");
+    await page.click("#to-print");
+    await page.evaluate(() => { document.querySelector("#to-print").click(); openPreview(); });
+    await page.waitForSelector("#print-view");
+    check("stale: a second press while the list is being read asks nothing more and opens one preview", callsOf("start").length === asked[0] + 1 && callsOf("list").length === asked[1] + 1
+      && (await page.evaluate(() => document.querySelectorAll("#print-view").length + "/" + document.querySelectorAll("#print-sheet").length)) === "1/1", [asked, callsOf("start").length, callsOf("list").length]);
+    await page.evaluate(() => openPreview());
+    await page.waitForTimeout(150);
+    check("stale: and with the preview open another is not opened", callsOf("list").length === asked[1] + 1 && (await page.evaluate(() => document.querySelectorAll("#print-view").length)) === 1);
+    await page.keyboard.press("Escape"); await closed(page);
+
+    // a chosen piece that the list no longer holds is drawn from what the page holds
+    mock.print(mock.pieces.find((p) => p.serial === "ZZ.LBL.0003"), { printed_at: new Date().toISOString() });      // somebody else printed its tag
+    await preview(page);
+    check("stale: a chosen piece that the list no longer shows is drawn all the same", (await serialsIn(page, "#print-view")).join() === "ZZ.LBL.0003,ZZ.LBL.0005" && !(await picked(page)).includes("ZZ.LBL.0003"), [await serialsIn(page, "#print-view"), await picked(page)]);
+    await page.keyboard.press("Escape"); await closed(page);
+
+    // the session ends while the list is read again
+    mock.expire();
+    await page.click("#to-print");
+    await handedOver(page);
+    check("stale: a session that ended locks the page instead of a preview", (await gates(page)).join() === "labels" && nothing(await leftOf(page)) && (await page.evaluate(() => S.chosen.size === 0 && document.querySelector("#app").children.length === 0)), await leftOf(page));
+    check("stale: no script errors", errors.every((e) => /500|401/.test(e)), errors);
+    await ctx.close();
+    mock.reset();
+  });
+
+  // A code that fails its check digit is never drawn: its piece is left out of the preview, of the paper and of the record.
+  await run("bad code", async () => {
+    mock.reset();
+    const BAD = mock.tagCode(9000000777).slice(0, 11) + (Number(mock.tagCode(9000000777)[11]) + 1) % 10;
+    mock.mk({ arrived: "2026-12-24", article: "ZZ-A-0000", serial: "ZZ.LBL.BAD", tag_code: BAD });
+    const { ctx, page, errors } = await setup(browser, wide, { keep: true });
+    check("bad code: (the stand-in hands out a piece whose code fails its check digit)", (await rowsOf(page))[0].serial === "ZZ.LBL.BAD" && (await page.evaluate((c) => !tagCodeOk(c) && /^2[0-9]{11}$/.test(c), BAD)));
+    await tick(page, 3);
+    await preview(page);
+    const tags = await tagsIn(page, "#print-view");
+    check("bad code: the piece is left out of the preview and of what waits for the paper", tags.map((t) => t.serial).join() === "ZZ.LBL.0001,ZZ.LBL.0002" && (await serialsIn(page, "#print-sheet")).join() === "ZZ.LBL.0001,ZZ.LBL.0002"
+      && (await page.evaluate((c) => !document.body.textContent.includes(c) || ![...document.querySelectorAll(".lbl-tag")].some((t) => t.textContent.includes(c)), BAD)), tags.map((t) => t.serial));
+    check("bad code: a note above the tags names it by its serial", (await notes(page)).join() === "ZZ.LBL.BAD Not a valid tag code, left out.", await notes(page));
+    check("bad code: the count is of the tags drawn", (await words(page, "#print-count")) === "2 tags · Tag 58 × 31 mm", await words(page, "#print-count"));
+    const sheets = await paper(page);
+    check("bad code: two sheets of paper", sheets.length === 2 && sheets.every((s) => sheetOf(s, "tag_58x31")) && !sheets.some((s) => flat(s.text).includes("ZZ.LBL.BAD")), sizesOf(sheets));
+    await print(page);
+    check("bad code: the question counts the tags drawn", (await dlg(page)).buttons.join() === "No,Not all,Yes, all 2", await dlg(page));
+    await answer(page, "Yes, all 2");
+    await closed(page);
+    check("bad code: the record holds the two, not the piece left out", records().length === 1 && sent(records()[0]) === onFile(["ZZ.LBL.0001", "ZZ.LBL.0002"]) && !mock.prints.some((r) => r.tag_code === BAD), records().map(sent));
+    await still(page);
+    check("bad code: the piece stays ticked", (await chosen(page)).join() === "ZZ.LBL.BAD" && (await picked(page)).join() === "ZZ.LBL.BAD" && (await toastText(page)) === "2 tags recorded.", [await chosen(page), await toastText(page)]);
+
+    // nothing but the bad one is chosen
+    await preview(page);
+    const none = await page.evaluate(() => ({ tags: document.querySelectorAll(".lbl-tag").length, qr: document.querySelectorAll("#print-view svg.qr, #print-sheet svg.qr").length, go: document.querySelector("#print-go").disabled, focus: document.activeElement.id }));
+    check("bad code: when no chosen piece can be drawn the preview shows the note, no tag and no QR", none.tags === 0 && none.qr === 0 && (await notes(page)).join() === "ZZ.LBL.BAD Not a valid tag code, left out.", [none, await notes(page)]);
+    check("bad code: and Print is not available", none.go === true && none.focus === "print-back", none);
+    await standIn(page);
+    await page.evaluate(() => { document.querySelector("#print-go").click(); printNow(); window.__closePrint(); });
+    await page.waitForTimeout(100);
+    check("bad code: nothing goes to the printer and nothing is asked", (await page.evaluate(() => window.__prints)) === 0 && !(await page.$(".kit-dlg")) && records().length === 1);
+    const ru = await page.evaluate(() => { const was = LANG; LANG = "ru"; const s = tr("Not a valid tag code, left out."); LANG = was; return s; });
+    check("bad code: the note in Russian", ru === "Код бирки неверный, бирка пропущена.", ru);
+    await page.click("#print-back"); await closed(page);
+    check("bad code: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    mock.reset();
+  });
+
+  // A record takes 500 pieces, and a refusal would come after the tags are on paper: more than 500 chosen open no preview.
+  await run("over 500", async () => {
+    mock.reset(); mock.upTo(612);
+    const { ctx, page, errors } = await setup(browser, wide, { keep: true });
+    await page.click("#pieces thead .c-pick label");                   // the 500 shown
+    await which(page, "all");
+    await page.selectOption("#brand", "Zz Other"); await still(page);
+    await page.click("#pieces thead .c-pick label");                   // and five of another brand
+    const before = [callsOf("start").length, callsOf("list").length];
+    await page.click("#to-print");
+    await page.waitForSelector(".kit-dlg");
+    const d = await dlg(page);
+    check("over 500: with 505 chosen the kit's dialog says that a print takes up to 500", d.body === "A print takes up to 500 tags. 505 are chosen." && d.buttons.join() === "Close", d);
+    check("over 500: no preview opens and nothing is read", !(await page.$("#print-view")) && !(await page.$("#print-sheet")) && callsOf("start").length === before[0] && callsOf("list").length === before[1], await leftOf(page));
+    const ru = await page.evaluate(() => { const was = LANG; LANG = "ru"; const s = tr("A print takes up to 500 tags. {n} are chosen.", { n: 505 }); LANG = was; return s; });
+    check("over 500: the sentence in Russian", ru === "За один раз печатается до 500 бирок. Выбрано: 505.", ru);
+    await answer(page, "Close", true);
+    await page.waitForSelector(".kit-dlg", { state: "detached" });
+    check("over 500: closed, everything is still chosen", nothing(await leftOf(page)) && (await words(page, "#chosen-count")) === "505 chosen", [await leftOf(page), await words(page, "#chosen-count")]);
+    await page.click("#pieces thead .c-pick label");                   // the five off again
+    check("over 500: (500 are chosen now)", (await words(page, "#chosen-count")) === "500 chosen");
+    await page.click("#to-print");
+    await page.waitForSelector("#print-view", { timeout: 30000 });
+    check("over 500: 500 chosen open the preview, with 500 tags", (await page.evaluate(() => document.querySelectorAll("#print-view .lbl-tag").length + "/" + document.querySelectorAll("#print-sheet .lbl-tag").length)) === "500/500"
+      && (await words(page, "#print-count")) === "500 tags · Tag 58 × 31 mm", await words(page, "#print-count"));
+    await print(page);
+    await answer(page, "Yes, all 500");
+    await closed(page);
+    check("over 500: and the 500 are recorded in one batch", records().length === 1 && records()[0].pieces.length === 500 && mock.prints.filter((r) => r.batch_id === records()[0].batch).length === 500 && (await toastText(page)) === "500 tags recorded.", [records().length, await toastText(page)]);
+    check("over 500: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    mock.reset();
+  });
+
+  // On paper: with the preview open nothing but the tags, one a sheet, each sheet the tag's own size; without it the list on A4.
+  await run("tag paper", async () => {
+    const { ctx, page, errors } = await setup(browser, wide);
+    await which(page, "all");
+    await tick(page, 3);
+    let sheets = await paper(page);
+    const listed = sheets.map((s) => s.text).join(" "), list = flat(listed);
+    check("paper: before a preview the PDF is A4", sheets.length >= 1 && sheets.every(a4), sizesOf(sheets));
+    check("paper: and holds the list", ["Tags", "31pieces", "ZZ.LBL.0001", "ZZ-A-0002", "115171875", "ZZ.LBL.O-3"].every((w) => list.includes(w)) && !/Артикул|Цена|DELARDI/.test(list), list.slice(0, 300));
+    await preview(page);
+    sheets = await paper(page);
+    const drawn = await tagsIn(page, "#print-sheet");
+    check("paper: with the preview open the PDF has as many sheets as tags", sheets.length === 3, sizesOf(sheets));
+    check("paper: each sheet is 58 x 31 mm (164.41 x 87.87 pt, within a point)", sheets.length > 0 && sheets.every((s) => sheetOf(s, "tag_58x31")), sizesOf(sheets));
+    check("paper: each sheet holds its tag, in the list's order", sheets.length === 3 && sheets.every((s, i) => flat(s.text).includes(drawn[i].serial) && flat(s.text).includes(drawn[i].code) && !sheets.some((o, j) => j !== i && flat(o.text).includes(drawn[i].code))), sheets.map((s) => flat(s.text).slice(0, 80)));
+    check("paper: and nothing else: its text is the tag's own words, sign for sign", sheets.length === 3 && sheets.every((s, i) => flat(s.text) === flat(drawn[i].words)), sheets.map((s, i) => [flat(s.text), flat(drawn[i].words)]));
+    check("paper: no word of the bar, the list, the preview or a button", !sheets.some((s) => OF_THE_PAGE.test(s.text)) && OF_THE_PAGE.test(listed) && OF_THE_PAGE.test(await page.evaluate(() => document.querySelector("#print-view").innerText)), sheets.map((s) => (OF_THE_PAGE.exec(s.text) || [""])[0]));
+    // the same, as the page is laid out for paper
+    await page.emulateMedia({ media: "print" });
+    const laid = await page.evaluate(() => ({ other: [...document.body.querySelectorAll("*")].filter((n) => n.getClientRects().length && !n.closest("#print-sheet")).map((n) => n.localName + (n.id ? "#" + n.id : "")).slice(0, 6),
+      tags: [...document.querySelectorAll("#print-sheet .lbl-tag")].map((t) => { const r = t.getBoundingClientRect(); return [r.width, r.height]; }), view: document.querySelectorAll("#print-view .lbl-tag").length }));
+    check("paper: laid out for paper, nothing but #print-sheet is drawn", laid.other.length === 0 && laid.view === 3, laid.other);
+    check("paper: and each tag has its true size", laid.tags.length === 3 && laid.tags.every(([w, h]) => Math.abs(w - 58 * MM) < 0.1 && Math.abs(h - 31 * MM) < 0.1), laid.tags);
+    await page.emulateMedia({ media: null });
+    // the question is open: an iPad draws its print preview late, and must still find the tags alone
+    await print(page);
+    sheets = await paper(page);
+    check("paper: while the question is open the paper still holds the tags alone", sheets.length === 3 && sheets.every((s, i) => sheetOf(s, "tag_58x31") && flat(s.text) === flat(drawn[i].words)), sizesOf(sheets));
+    await answer(page, "No");
+    await page.click("#print-back"); await closed(page);
+    sheets = await paper(page);
+    check("paper: with the preview closed the PDF is A4 again and holds the list", sheets.length >= 1 && sheets.every(a4) && flat(sheets.map((s) => s.text).join("")).includes("ZZ.LBL.0001") && !/Артикул|DELARDI/.test(sheets.map((s) => s.text).join("")), sizesOf(sheets));
+
+    // the dumbbell
+    await layout(page, "dumbbell_56x13");
+    await tick(page, ["ZZ.LBL.0006"]);
+    await preview(page);
+    sheets = await paper(page);
+    const bells = await tagsIn(page, "#print-sheet");
+    check("paper: four dumbbell tags give four sheets of 56 x 13 mm (158.74 x 36.85 pt, within a point)", sheets.length === 4 && sheets.every((s) => sheetOf(s, "dumbbell_56x13")), sizesOf(sheets));
+    check("paper: each with its own tag and nothing else", sheets.length === 4 && sheets.every((s, i) => flat(s.text) === flat(bells[i].words)) && !sheets.some((s) => OF_THE_PAGE.test(s.text)), sheets.map((s, i) => [flat(s.text), flat(bells[i].words)]));
+    await page.emulateMedia({ media: "print" });
+    const bell = await page.evaluate(() => [...document.querySelectorAll("#print-sheet .lbl-tag")].map((t) => { const r = t.getBoundingClientRect(); return [r.width, r.height]; }));
+    check("paper: a dumbbell tag has its true size, and its outline is not on paper", bell.length === 4 && bell.every(([w, h]) => Math.abs(w - 56 * MM) < 0.1 && Math.abs(h - 13 * MM) < 0.1)
+      && (await page.evaluate(() => [...document.querySelectorAll(".pv-outline")].every((o) => o.getClientRects().length === 0))), bell);
+    await page.emulateMedia({ media: null });
+    await page.keyboard.press("Escape"); await closed(page);
+    check("paper: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // After the print window closes the page asks what printed, and records what the person confirms: nothing else.
+  await run("asking", async () => {
+    const { ctx, page, errors } = await setup(browser, wide);
+    await which(page, "all");
+    await tick(page, 3);
+    await preview(page);
+    await standIn(page, true);
+    await page.click("#print-go");
+    check("asking: Print opens the browser's print window, once", (await page.evaluate(() => window.__prints)) === 1 && !(await page.$(".kit-dlg")), await page.evaluate(() => window.__prints));
+    check("asking: while it is open nothing is asked and nothing is recorded", records().length === 0 && !(await warned(page)));
+    await page.evaluate(() => window.__closePrint());
+    await page.waitForSelector(".kit-dlg");
+    let d = await dlg(page);
+    check("asking: when it closes the page asks \"Did the tags print?\"", d.title === "Did the tags print?" && !!(await page.$("#ask-printed")), d);
+    check("asking: with \"No\", \"Not all\" and \"Yes, all 3\"", d.buttons.join("|") === "No|Not all|Yes, all 3" && (await page.evaluate(() => document.activeElement.textContent)) === "Yes, all 3", d.buttons);
+    check("asking: the question alone records nothing", records().length === 0);
+    check("asking: leaving the page now asks first", await warned(page));
+    await answer(page, "Yes, all 3", true);
+    await page.waitForTimeout(150);
+    check("asking: a press in the question's first 300 ms is taken for a double tap: nothing is sent", records().length === 0 && !!(await page.$("#ask-printed")));
+    await answer(page, "Yes, all 3");
+    await closed(page);
+    const first = records();
+    check("asking: \"Yes\" sends one record", first.length === 1, first.length);
+    check("asking: with a batch reference, the layout, and of each piece its reference, its code and its price, and nothing more", first.length === 1 && shape(first[0]) === SHAPE && UUID.test(first[0].batch) && first[0].layout === "tag_58x31", first.map(shape));
+    check("asking: the three pieces as they were drawn, in the list's order", first.length === 1 && sent(first[0]) === onFile(["ZZ.LBL.0001", "ZZ.LBL.0002", "ZZ.LBL.0003"]), first.map(sent));
+    check("asking: the preview and the question are closed and nothing of them is left", nothing(await leftOf(page)), await leftOf(page));
+    check("asking: it says \"3 tags recorded.\"", (await toastText(page)) === "3 tags recorded.", await toastText(page));
+    await still(page);
+    await page.waitForFunction(() => S.start && S.start.counts.no_tag === 20);
+    check("asking: what was recorded is unticked", (await page.evaluate(() => S.chosen.size)) === 0 && (await picked(page)).length === 0 && (await words(page, "#chosen-count")) === "Nothing chosen", await words(page, "#chosen-count"));
+    const rows = (await rowsOf(page)).slice(0, 4).map((r) => r.serial + ": " + r.tag);
+    check("asking: their rows read \"Printed\" with today's date, the next one as before", rows.join(" | ") === ["ZZ.LBL.0001", "ZZ.LBL.0002", "ZZ.LBL.0003"].map((s) => s + ": Printed " + today()).join(" | ") + " | ZZ.LBL.0005: No tag yet", rows);
+    check("asking: and the counts are read again", (await words(page, '#which [data-which="no_tag"]')) === "No tag yet 20", await words(page, "#which"));
+    const mine = mock.prints.filter((r) => r.batch_id === first[0].batch);
+    check("asking: the record: one row a piece, by the person, in the layout, none a reprint", mine.length === 3 && mine.every((r) => r.printed_by === "Zz Tessa Boss" && r.layout === "tag_58x31" && r.reprint === false), mine);
+    check("asking: once it is recorded, leaving the page asks nothing", !(await warned(page)));
+
+    // "No": nothing is sent, the ticks stay, the preview stays
+    await tick(page, ["ZZ.LBL.0005", "ZZ.LBL.0006", "ZZ.LBL.0007"]);
+    await preview(page);
+    await print(page);
+    await answer(page, "No");
+    await page.waitForSelector(".kit-dlg", { state: "detached" });
+    check("asking: \"No\" sends nothing, keeps the ticks and leaves the preview open", records().length === 1 && open(await leftOf(page)) && !(await leftOf(page)).asked && (await page.evaluate(() => S.chosen.size)) === 3, await leftOf(page));
+    check("asking: the keyboard is back on Print, and leaving asks nothing", (await page.evaluate(() => document.activeElement.id)) === "print-go" && !(await warned(page)));
+    // Escape is "No"
+    await print(page);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".kit-dlg", { state: "detached" });
+    check("asking: Escape on the question is \"No\"", records().length === 1 && open(await leftOf(page)) && !(await warned(page)) && (await page.evaluate(() => S.chosen.size)) === 3);
+
+    // "Not all": the batch with every piece ticked; only the ticked ones are recorded
+    await print(page);
+    await answer(page, "Not all");
+    await page.waitForSelector("#ask-some");
+    d = await dlg(page);
+    const boxes = () => page.$$eval("#ask-some li", (ls) => ls.map((l) => l.textContent.replace(/\s+/g, " ").trim().split(" ")[0] + ":" + l.querySelector("input").checked));
+    check("asking: \"Not all\" lists the batch with every piece ticked", (await boxes()).join() === "ZZ.LBL.0005:true,ZZ.LBL.0006:true,ZZ.LBL.0007:true", await boxes());
+    check("asking: with \"Back\" and \"Record the ticked ones\"", d.buttons.join("|") === "Back|Record the ticked ones" && d.title === "Which tags printed?", d);
+    check("asking: a tick box is named by its piece", (await page.$$eval("#ask-some input", (is) => is.map((i) => i.closest("label").textContent.replace(/\s+/g, " ").trim()))).every((t, i) => t.startsWith(["ZZ.LBL.0005", "ZZ.LBL.0006", "ZZ.LBL.0007"][i]) && /Zz Brand/.test(t)));
+    await answer(page, "Back", true);
+    await page.waitForSelector("#ask-printed");
+    check("asking: \"Back\" returns to the question, nothing sent", (await dlg(page)).buttons.join("|") === "No|Not all|Yes, all 3" && records().length === 1);
+    await answer(page, "Not all");
+    await page.waitForSelector("#ask-some");
+    await page.click("#ask-some li:nth-child(2) label");
+    check("asking: a piece is unticked there", (await boxes()).join() === "ZZ.LBL.0005:true,ZZ.LBL.0006:false,ZZ.LBL.0007:true", await boxes());
+    await answer(page, "Record the ticked ones");
+    await closed(page);
+    const some = records();
+    check("asking: \"Record the ticked ones\" sends only those", some.length === 2 && sent(some[1]) === onFile(["ZZ.LBL.0005", "ZZ.LBL.0007"]) && shape(some[1]) === SHAPE, some.map(sent));
+    check("asking: a piece without a price is sent with price_uzs null, the key in place", some.length === 2 && "price_uzs" in some[1].pieces[0] && some[1].pieces[0].price_uzs === null, some[1] && some[1].pieces[0]);
+    check("asking: each press of Print has a batch reference of its own", some.length === 2 && UUID.test(some[1].batch) && some[1].batch !== some[0].batch, some.map((c) => c.batch));
+    await still(page);
+    check("asking: the one that did not print stays ticked in the list, and it says \"2 tags recorded.\"", (await chosen(page)).join() === "ZZ.LBL.0006" && (await picked(page)).join() === "ZZ.LBL.0006" && (await words(page, "#chosen-count")) === "1 chosen"
+      && (await toastText(page)) === "2 tags recorded." && nothing(await leftOf(page)), [await chosen(page), await toastText(page)]);
+
+    // none ticked: nothing to record
+    await tick(page, ["ZZ.LBL.0008"]);
+    await preview(page);
+    await print(page);
+    await answer(page, "Not all");
+    await page.waitForSelector("#ask-some");
+    await page.click("#ask-some li:nth-child(1) label"); await page.click("#ask-some li:nth-child(2) label");
+    const off = await page.evaluate(() => { const b = document.querySelector(".kit-dlg-actions .btn.primary"); b.click(); return b.disabled; });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector(".kit-dlg-actions .btn.primary").click());
+    check("asking: with no piece ticked \"Record the ticked ones\" is not available and sends nothing", off === true && records().length === 2 && !!(await page.$("#ask-some")));
+    await page.click("#ask-some li:nth-child(2) label");
+    check("asking: and is available again with one ticked", (await page.evaluate(() => document.querySelector(".kit-dlg-actions .btn.primary").disabled)) === false);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".kit-dlg", { state: "detached" });
+    check("asking: Escape there records nothing and leaves the preview open", records().length === 2 && open(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 2);
+
+    // a print started from the browser's own menu, with the preview open
+    await page.evaluate(() => window.__closePrint());
+    await page.waitForSelector("#ask-printed");
+    check("asking: a print from the browser's own menu, with the preview open, is asked about too", (await dlg(page)).buttons.join("|") === "No|Not all|Yes, all 2");
+    await page.evaluate(() => window.__closePrint());
+    check("asking: a second print window while the question stands asks no second question", (await page.$$(".kit-dlg")).length === 1);
+    await answer(page, "Yes, all 2");
+    await closed(page);
+    check("asking: and is recorded with a batch reference of its own", records().length === 3 && UUID.test(records()[2].batch) && new Set(records().map((c) => c.batch)).size === 3 && sent(records()[2]) === onFile(["ZZ.LBL.0006", "ZZ.LBL.0008"]), records().map((c) => c.batch));
+    await still(page);
+    // the list printed with no preview open asks nothing
+    await page.evaluate(() => window.__closePrint());
+    await page.waitForTimeout(100);
+    check("asking: printing the list, with no preview open, asks nothing", !(await page.$(".kit-dlg")) && records().length === 3);
+
+    // one tag: yes or no
+    await tick(page, ["ZZ.LBL.0009"]);
+    await layout(page, "dumbbell_56x13");
+    await preview(page);
+    await print(page);
+    check("asking: for one tag the answers are \"No\" and \"Yes\"", (await dlg(page)).buttons.join("|") === "No|Yes", await dlg(page));
+    await answer(page, "Yes");
+    await closed(page);
+    check("asking: the dumbbell's layout is the one recorded, and it says \"1 tag recorded.\"", records().length === 4 && records()[3].layout === "dumbbell_56x13" && sent(records()[3]) === onFile(["ZZ.LBL.0009"]) && (await toastText(page)) === "1 tag recorded."
+      && mock.prints.filter((r) => r.batch_id === records()[3].batch).map((r) => r.layout).join() === "dumbbell_56x13", [records().length, await toastText(page)]);
+    check("asking: no script errors", errors.length === 0, errors);
+    await ctx.close();
+
+    // in Russian
+    const ru = await setup(browser, wide, { lang: "ru" });
+    await tick(ru.page, 3);
+    await preview(ru.page);
+    await print(ru.page);
+    d = await dlg(ru.page);
+    check("asking: ru: the question", d.title === "Бирки напечатались?" && d.buttons.join("|") === "Нет|Не все|Да, все 3", d);
+    check("asking: ru: nothing of it is left in English", (await latin(ru.page, ".kit-dlg", DATA())).length === 0, await latin(ru.page, ".kit-dlg", DATA()));
+    await answer(ru.page, "Не все");
+    await ru.page.waitForSelector("#ask-some");
+    d = await dlg(ru.page);
+    check("asking: ru: the list of the batch", d.title === "Какие бирки напечатались?" && d.buttons.join("|") === "Назад|Записать отмеченные" && (await latin(ru.page, ".kit-dlg", DATA())).length === 0, [d, await latin(ru.page, ".kit-dlg", DATA())]);
+    await answer(ru.page, "Записать отмеченные");
+    await closed(ru.page);
+    check("asking: ru: it says how many were recorded", (await toastText(ru.page)) === "Записано: 3 бирки.", await toastText(ru.page));
+    check("asking: ru: the count of tags in its three forms", (await ru.page.evaluate(() => [1, 2, 5, 21, 500].map((n) => pl(n, "tag")).join())) === "1 бирка,2 бирки,5 бирок,21 бирка,500 бирок");
+    check("asking: ru: no script errors", ru.errors.length === 0, ru.errors);
+    await ru.ctx.close();
+    mock.reset();
+  });
+
+  // A record that fails, is refused or is sent twice: one row for a piece and a batch, and never a record nobody confirmed.
+  await run("failing", async () => {
+    const { ctx, page, errors, net } = await setup(browser, wide);
+    await tick(page, 3);
+    await preview(page);
+    await print(page);
+    net.record = ["refused"];
+    await answer(page, "Yes, all 3");
+    await page.waitForSelector("#record-err");
+    let d = await dlg(page);
+    check("failing: a record that fails keeps the question open, with what went wrong", d.title === "Did the tags print?" && (await failure(page)) === "Could not record the tags. Something went wrong on the server. Try again. The same print is never recorded twice."
+      && (await page.getAttribute("#record-err", "role")) === "alert", [d, await failure(page)]);
+    check("failing: with \"Cancel\" and \"Try again\"", d.buttons.join("|") === "Cancel|Try again" && (await page.evaluate(() => document.activeElement.textContent)) === "Try again", d.buttons);
+    check("failing: nothing is recorded, the ticks and the preview stay, and leaving the page still asks first", mock.prints.every((r) => r.batch_id !== records()[0].batch) && open(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 3 && (await warned(page)));
+    net.record = ["abort"];
+    await answer(page, "Try again");
+    await settled(page);
+    check("failing: tried again without a connection, it says so", (await failure(page)) === "Could not record the tags. No connection. Check the Wi-Fi and try again. Try again. The same print is never recorded twice.", await failure(page));
+    // the service records it and its answer is lost
+    net.record = ["lost"];
+    await answer(page, "Try again");
+    await settled(page);
+    const lost = records();
+    check("failing: (the service has recorded the three, and its answer was lost)", lost.length === 3 && mock.prints.filter((r) => r.batch_id === lost[0].batch).length === 3, [lost.length, mock.prints.length]);
+    net.record = [];
+    await answer(page, "Try again");
+    await closed(page);
+    const all = records();
+    check("failing: every try sends the same batch reference and the same pieces", all.length === 4 && new Set(all.map((c) => c.batch)).size === 1 && UUID.test(all[0].batch) && new Set(all.map(sent)).size === 1 && all.every((c) => shape(c) === SHAPE && c.layout === "tag_58x31"), all.map((c) => c.batch));
+    check("failing: so there is one row for a piece and a batch, however often it was sent", mock.prints.filter((r) => r.batch_id === all[0].batch).length === 3 && mock.prints.filter((r) => r.batch_id === all[0].batch).every((r) => r.reprint === false), mock.prints.filter((r) => r.batch_id === all[0].batch).length);
+    check("failing: and the page says what the person confirmed: \"3 tags recorded.\"", (await toastText(page)) === "3 tags recorded." && nothing(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 0 && !(await warned(page)), await toastText(page));
+    await still(page);
+
+    // a second press while the first is on its way
+    await tick(page, 2);
+    await preview(page);
+    await print(page);
+    net.record = [700];
+    const n0 = records().length;
+    await answer(page, "Yes, all 2");
+    await page.waitForFunction(() => /Recording/.test(document.querySelector(".kit-dlg").textContent));
+    const busy = await page.evaluate(() => ({ off: [...document.querySelectorAll(".kit-dlg-actions .btn")].every((b) => b.disabled || b.getAttribute("aria-disabled") === "true"), said: document.querySelector(".kit-dlg [role=status]").textContent }));
+    await page.evaluate(() => { for (const b of document.querySelectorAll(".kit-dlg-actions .btn")) b.click(); recordPrinted(PV.batch, PV.tags.map((t) => t.piece)); printNow(); });
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(100);
+    check("failing: while a record is on its way the question says so and its buttons take nothing", busy.off && busy.said === "Recording…" && !!(await page.$(".kit-dlg")) && open(await leftOf(page)) && (await page.evaluate(() => window.__prints)) === 1, busy);
+    await closed(page);
+    check("failing: a second press while the first is on its way sends nothing", records().length === n0 + 1 && mock.prints.filter((r) => r.batch_id === records()[n0].batch).length === 2 && (await toastText(page)) === "2 tags recorded.", records().length - n0);
+    await still(page);
+
+    // "Not all", failed and tried again: the same pieces
+    await tick(page, 3);
+    await preview(page);
+    await print(page);
+    await answer(page, "Not all");
+    await page.waitForSelector("#ask-some");
+    await page.click("#ask-some li:nth-child(1) label");
+    net.record = ["refused"];
+    const n1 = records().length;
+    await answer(page, "Record the ticked ones");
+    await page.waitForSelector("#record-err");
+    await answer(page, "Try again");
+    await closed(page);
+    check("failing: after \"Not all\", \"Try again\" sends the same batch and the same ticked pieces", records().length === n1 + 2 && records()[n1].batch === records()[n1 + 1].batch && sent(records()[n1]) === sent(records()[n1 + 1]) && records()[n1 + 1].pieces.length === 2, records().slice(n1).map(sent));
+    await still(page);
+    check("failing: and the one not ticked stays chosen", (await page.evaluate(() => S.chosen.size)) === 1);
+
+    // "Cancel" after a failure; an answer that is not the service's (a 404 from somewhere on the way) is a failure, not a refusal
+    await preview(page);
+    await print(page);
+    net.record = [{ foreign: "<html>Not here</html>", status: 404 }];
+    const n2 = records().length;
+    await answer(page, "Yes");
+    await page.waitForSelector("#record-err");
+    check("failing: an answer that is not the service's can be tried again", (await dlg(page)).buttons.join("|") === "Cancel|Try again" && (await failure(page)) === "Could not record the tags. Request failed (404) Try again. The same print is never recorded twice.", [await dlg(page), await failure(page)]);
+    await answer(page, "Cancel", true);
+    await page.waitForSelector(".kit-dlg", { state: "detached" });
+    check("failing: \"Cancel\" after a failure sends nothing more and leaves the preview and the tick", records().length === n2 + 1 && open(await leftOf(page)) && !(await leftOf(page)).asked && (await page.evaluate(() => S.chosen.size)) === 1 && !(await warned(page)));
+    await page.click("#print-back"); await closed(page);
+
+    // refused by the database: the piece is not on file with that code
+    await preview(page);
+    const p = mock.pieces.find((x) => x.piece_id === records()[n2].pieces[0].piece_id), was = p.tag_code;
+    p.tag_code = mock.tagCode(9000000888);                              // its code is another by now
+    await print(page);
+    const asked = [callsOf("start").length, callsOf("list").length], n3 = records().length;
+    net.record = [];
+    await answer(page, "Yes");
+    await page.waitForSelector("#record-err");
+    check("failing: a record refused with 409 shows the database's sentence", (await failure(page)).includes(NOT_ON_FILE) && records().length === n3 + 1 && records()[n3].pieces[0].tag_code === was, await failure(page));
+    await page.waitForFunction(() => !S.loading);
+    await page.waitForTimeout(100);
+    check("failing: and the list is read again, with its counts", callsOf("start").length === asked[0] + 1 && callsOf("list").length === asked[1] + 1, [asked, callsOf("start").length, callsOf("list").length]);
+    check("failing: nothing is recorded, and the question stands over the page, which stays shut", mock.prints.every((r) => r.batch_id !== records()[n3].batch) && !!(await page.$(".kit-dlg")) && open(await leftOf(page)) && (await page.evaluate(() => document.querySelector("#app").inert)));
+    // the same pieces would be refused again: no second try, only the way back to the list
+    d = await dlg(page);
+    check("failing: a refusal offers no second try: it says to print the tags again, with \"Back to the list\" alone", d.buttons.join("|") === "Back to the list" && (await failure(page)) === "Could not record the tags. " + NOT_ON_FILE + " Go back to the list, then preview and print these tags again.", [d.buttons, await failure(page)]);
+    await answer(page, "Back to the list", true);
+    await closed(page);
+    await still(page);
+    check("failing: \"Back to the list\" closes the question and the preview, sends nothing more and keeps the tick", nothing(await leftOf(page)) && records().length === n3 + 1 && (await page.evaluate(() => S.chosen.size)) === 1 && !(await warned(page))
+      && (await page.evaluate(() => document.activeElement.id === "to-print" && !document.querySelector("#app").inert)), [await leftOf(page), await page.evaluate(() => document.activeElement.id)]);
+    // the next preview draws the piece as it is on file by now, and that is recorded
+    await preview(page);
+    check("failing: the next preview draws the piece with the code that is on file now", (await tagsIn(page, "#print-view")).map((t) => t.code).join() === p.tag_code && p.tag_code !== was, (await tagsIn(page, "#print-view")).map((t) => t.code));
+    p.tag_code = mock.tagCode(9000000889);                              // and it changes once more under the open preview
+    await print(page);
+    await answer(page, "Yes");
+    await page.waitForSelector("#record-err");
+    await page.keyboard.press("Escape");
+    await closed(page);
+    await still(page);
+    check("failing: Escape on a refusal goes back to the list too", nothing(await leftOf(page)) && (await page.evaluate(() => S.chosen.size)) === 1 && !mock.prints.some((r) => r.piece_id === p.piece_id) && (await page.evaluate(() => document.activeElement.id)) === "to-print", [await leftOf(page), await page.evaluate(() => document.activeElement.id)]);
+    await preview(page);
+    await print(page);
+    await answer(page, "Yes");
+    await closed(page);
+    check("failing: printed again from the list as it stands, the tag is recorded", mock.prints.some((r) => r.piece_id === p.piece_id && r.tag_code === p.tag_code) && (await toastText(page)) === "1 tag recorded.", await toastText(page));
+    check("failing: no script errors but the refusals", errors.every((e) => /500|409|404/.test(e)), errors);
+    await ctx.close();
+    mock.reset();
+  });
+
+  // A lock leaves nothing of a tag: not on screen, not for the paper, not in memory, and no open question.
+  await run("locking", async () => {
+    for (const [why, lose, status] of [["the right taken away (403)", () => mock.revoke("demo"), 403], ["a session that ended (401)", () => mock.expire(), 401]]) {
+      mock.reset();
+      const { ctx, page, errors } = await setup(browser, wide, { keep: true });
+      await tick(page, 3);
+      await preview(page);
+      await print(page);
+      lose();
+      await answer(page, "Yes, all 3");
+      await handedOver(page);
+      check(`locking: ${why} at the record locks the page`, (await gates(page)).join() === "labels" && records().length === 1 && mock.prints.every((r) => r.batch_id !== records()[0].batch), await gates(page));
+      check(`locking: ${why}: nothing of the preview, the paper or the question is left`, nothing(await leftOf(page)), await leftOf(page));
+      const mem = await page.evaluate(() => ({ app: document.querySelector("#app").children.length, chosen: S.chosen.size, list: S.list, token: S.token, text: /ZZ\.LBL|20000/.test(document.body.innerText) }));
+      check(`locking: ${why}: no piece on screen or in memory`, mem.app === 0 && mem.chosen === 0 && mem.list === null && mem.token === null && !mem.text, mem);
+      const sheets = await paper(page);
+      check(`locking: ${why}: and none on paper`, sheets.every((s) => a4(s) && !/ZZ\.LBL|DELARDI|Артикул/.test(s.text)), sizesOf(sheets));
+      check(`locking: ${why}: leaving the page asks nothing`, !(await warned(page)));
+      check(`locking: ${why}: no script errors but the refusal`, errors.every((e) => new RegExp(String(status)).test(e)), errors);
+      await ctx.close();
+    }
+    // the page's own lock (the idle lock of a touch device), in every state of the preview
+    const STEPS = [
+      ["the preview", async () => {}],
+      ["the question", async (page) => { await print(page); }],
+      ["the list of the batch", async (page) => { await print(page); await answer(page, "Not all"); await page.waitForSelector("#ask-some"); }],
+      ["a record on its way", async (page, net) => { await print(page); net.record = [600]; await answer(page, "Yes, all 3"); await page.waitForFunction(() => /Recording/.test(document.querySelector(".kit-dlg").textContent)); }],
+      ["a record that failed", async (page, net) => { await print(page); net.record = ["refused"]; await answer(page, "Yes, all 3"); await page.waitForSelector("#record-err"); }],
+    ];
+    for (const [name, go] of STEPS) {
+      mock.reset();
+      const { ctx, page, errors, net } = await setup(browser, wide, { keep: true });
+      await tick(page, 3);
+      await preview(page);
+      await go(page, net);
+      await page.evaluate(() => lockDown());
+      await handedOver(page);
+      check(`locking: a lock with ${name} open leaves nothing of it`, nothing(await leftOf(page)) && (await page.evaluate(() => document.querySelector("#app").children.length === 0 && S.chosen.size === 0 && !/ZZ\.LBL/.test(document.body.textContent))), await leftOf(page));
+      await page.waitForTimeout(name === "a record on its way" ? 800 : 50);
+      check(`locking: ${name}: nothing comes back afterwards, and leaving asks nothing`, nothing(await leftOf(page)) && !(await warned(page)) && (await page.evaluate(() => document.querySelector("#toast").textContent)) === "" && (await page.evaluate(() => S.chosen.size === 0 && S.list === null)), await leftOf(page));
+      check(`locking: ${name}: no script errors`, errors.every((e) => /500|401/.test(e)), errors);
+      await ctx.close();
+    }
+    // the word that a print takes 500 goes with a lock too
+    mock.reset(); mock.upTo(612);
+    const many = await setup(browser, wide, { keep: true });
+    await many.page.click("#pieces thead .c-pick label");
+    await which(many.page, "all"); await many.page.selectOption("#brand", "Zz Other"); await still(many.page);
+    await many.page.click("#pieces thead .c-pick label");
+    await many.page.click("#to-print");
+    await many.page.waitForSelector(".kit-dlg");
+    await many.page.evaluate(() => lockDown());
+    check("locking: the word that a print takes 500 is closed by a lock", nothing(await leftOf(many.page)));
+    await many.ctx.close();
+    mock.reset();
+  });
+
+  // A piece ticked here and recorded by somebody else meanwhile: the page sends it all the same, and the record calls it a reprint.
+  await run("reprint", async () => {
+    const { ctx, page, errors } = await setup(browser, wide);
+    await tick(page, 2);
+    mock.print(mock.pieces[0], { printed_at: new Date().toISOString(), printed_by: "Zz Rita Rep" });
+    await preview(page);
+    check("reprint: a piece somebody else has printed meanwhile is still drawn", (await serialsIn(page, "#print-view")).join() === "ZZ.LBL.0001,ZZ.LBL.0002");
+    await print(page);
+    await answer(page, "Yes, all 2");
+    await closed(page);
+    const mine = mock.prints.filter((r) => r.batch_id === records()[0].batch).map((r) => mock.pieces.find((p) => p.piece_id === r.piece_id).serial + ":" + r.reprint);
+    check("reprint: the page sends it all the same, and the record marks it a reprint and the other not", records().length === 1 && sent(records()[0]) === onFile(["ZZ.LBL.0001", "ZZ.LBL.0002"]) && mine.join() === "ZZ.LBL.0001:true,ZZ.LBL.0002:false", mine);
+    await still(page);
+    // a tag printed again from "All in store"
+    await which(page, "all");
+    await tick(page, ["ZZ.LBL.0001"]);
+    await preview(page); await print(page);
+    await answer(page, "Yes");
+    await closed(page);
+    check("reprint: a tag printed again is a reprint with a batch of its own", records().length === 2 && records()[1].batch !== records()[0].batch && mock.prints.filter((r) => r.batch_id === records()[1].batch).map((r) => r.reprint).join() === "true");
+    check("reprint: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    mock.reset();
+  });
+
+  // Both languages at 360, 768 and 1280 px: the preview in both layouts, the question, the list of the batch, a failure.
+  await run("preview sizes", async () => {
+    const VIEWS = [
+      ["58 with a note", "tag_58x31", "#print-view", async () => {}],
+      ["58", "tag_58x31", "#print-view", async () => {}, 3],
+      ["dumbbell with notes", "dumbbell_56x13", "#print-view", async () => {}],
+      ["dumbbell", "dumbbell_56x13", "#print-view", async () => {}, 3],
+      ["the question", "tag_58x31", ".kit-dlg", async (page) => { await print(page); }],
+      ["not all", "tag_58x31", ".kit-dlg", async (page) => { await print(page); await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn:nth-child(2)"); await page.waitForSelector("#ask-some"); }],
+      ["a failure", "tag_58x31", ".kit-dlg", async (page, net) => { await print(page); net.record = ["refused"]; await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#record-err"); }],
+      ["a refusal", "tag_58x31", ".kit-dlg", async (page, net) => { await print(page); net.record = [{ say: [409, NOT_ON_FILE] }]; await page.waitForTimeout(340); await page.click(".kit-dlg-actions .btn.primary"); await page.waitForSelector("#record-err"); }],
+    ];
+    for (const lang of ["en", "ru"]) for (const w of [360, 768, 1280]) for (const [name, lay, root, go, few] of VIEWS) {
+      mock.reset();
+      const { ctx, page, errors, net } = await setup(browser, { width: w, height: w === 1280 ? 800 : w === 768 ? 1024 : 740 }, { lang, keep: true });
+      await layout(page, lay);
+      await tick(page, few || 9);                                      // nine: the long name, the long price, no price, a material without a word
+      await preview(page);
+      await go(page, net);
+      const bad = await sizes(page, root);
+      check(`sizes: ${lang} ${w} px, ${name}: no sideways scroll bar, controls of 44 px, no text under 11 px, nothing outside the window`, bad.length === 0 && (await noHScroll(page)), bad.slice(0, 8));
+      if (root === "#print-view") {
+        const head = await page.evaluate(() => { const h = document.querySelector("#print-view .pv-head").getBoundingClientRect(), b = [...document.querySelectorAll("#print-back, #print-go")].map((n) => n.getBoundingClientRect()), body = document.querySelector("#print-view .pv-body");
+          const before = h.top; body.scrollTop = body.scrollHeight; const tags = [...document.querySelectorAll("#print-view .lbl-tag")].map((t) => t.getBoundingClientRect()), last = tags[tags.length - 1];
+          return { row: Math.abs(b[0].top - b[1].top) < 1, high: h.height, stays: Math.abs(document.querySelector("#print-view .pv-head").getBoundingClientRect().top - before) < 0.5, end: last.bottom <= window.innerHeight + 0.5 && last.top >= h.bottom - 0.5, k: tags[0].width / (parseFloat(document.querySelector("#print-view .lbl-tag").style.width) * 96 / 25.4), vh: window.innerHeight }; });
+        check(`sizes: ${lang} ${w} px, ${name}: Back and Print stand in one row at the top, which stays while the tags scroll and takes under a fifth of the window`, head.row && head.stays && head.high < head.vh / 5 && head.high <= 96, head);
+        check(`sizes: ${lang} ${w} px, ${name}: the last tag can be scrolled into sight, and the tags are enlarged`, head.end && head.k >= 1.3, head);
+        if (few) check(`sizes: ${lang} ${w} px, ${name}: no notes`, !(await page.$("#print-notes")));
+        else check(`sizes: ${lang} ${w} px, ${name}: the notes are there`, (await notes(page)).length >= (lay === "dumbbell_56x13" ? 2 : 1), await notes(page));
+        await page.evaluate(() => { document.querySelector("#print-view .pv-body").scrollTop = 0; });
+      }
+      await shot(page, `p-${lang}-${w}-${name.replace(/\W+/g, "-")}`);
+      if (lang === "ru") { const en = await latin(page, root, DATA()); check(`sizes: ru ${w} px, ${name}: nothing is left in English`, en.length === 0, en); }
+      check(`sizes: ${lang} ${w} px, ${name}: no script errors`, name === "a failure" ? errors.every((e) => /500/.test(e)) : name === "a refusal" ? errors.every((e) => /409/.test(e)) : errors.length === 0, errors);
+      await ctx.close();
+    }
+    mock.reset();
+  });
+
+  // The named states of qa/states.js that belong to the preview (the shared suites of Task 8 open them).
+  await run("preview states", async () => {
+    const mine = STATES.filter((s) => s.kind === "panel");
+    check("states: the six of the preview and the question, by name", mine.map((s) => s.name).join() === "preview-58,preview-dumbbell,preview-notes,ask-printed,ask-some,record-failed", mine.map((s) => s.name));
+    for (const st of mine) {
+      mock.reset();
+      if (st.prep) st.prep(mock);
+      const { ctx, page, errors } = await setup(browser, wide, { keep: true, wait: false });
+      await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && !!document.querySelector("main") && !document.querySelector("main [aria-busy=true]"));
+      if (st.act) await st.act(page, mock);
+      for (const sel of st.here) await page.waitForSelector(sel, { timeout: 3000 }).catch(() => {});
+      const there = await page.evaluate((sels) => sels.filter((s) => !document.querySelector(s)), st.here.concat(st.scope));
+      check(`states: ${st.name} opens and draws ${st.here.join(", ")} in ${st.scope}`, there.length === 0 && (st.errs ? errors.every((e) => /500/.test(e)) : errors.length === 0) && (await page.evaluate((s) => !!document.querySelector(s).querySelector("*"), st.scope)), [there, errors]);
+      await ctx.close();
+    }
+    mock.reset();
+  });
+};

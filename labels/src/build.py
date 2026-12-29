@@ -19,17 +19,18 @@ assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # The page's own styles: css/, a file per part, joined in this order at the marker. The list and the folder must agree, as
 # MODULES and the folder must: a file nobody lists would be a style that never reaches the page.
-# tags.css is the drawn tag's (tagdraw.js); print.css comes last.
-STYLES = ['base.css', 'list.css', 'tags.css', 'print.css']
+# tags.css is the drawn tag's (tagdraw.js), preview.css the preview of the tags and the question after a print (printing.js);
+# print.css comes last.
+STYLES = ['base.css', 'list.css', 'tags.css', 'preview.css', 'print.css']
 assert sorted(f.name for f in (HERE / 'css').glob('*.css')) == sorted(STYLES), 'STYLES in build.py and the files in css/ differ'
 assert t.count('/*__TOOL_CSS__*/') == 1, 'the styles marker must appear exactly once in template.html'
 t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8').removesuffix('\n') for f in STYLES))
 # In this order, before the init marker of app.js: the kit, what draws a tag (the QR, its words, the drawing), then the
-# page's own: the words, the state and the calls, the screen.
+# page's own: the words, the state and the calls, the screen, the preview with the print and its record.
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/season.js', 'qr.js', 'tagwords.js', 'tagdraw.js', 'words.js', 'data.js', 'list.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/season.js', 'qr.js', 'tagwords.js', 'tagdraw.js', 'words.js', 'data.js', 'list.js', 'printing.js']
 assert sorted(m for m in MODULES if '/' not in m) == sorted(f.name for f in HERE.glob('*.js') if f.name != 'app.js'), 'MODULES in build.py and the scripts of the folder differ'
 parts = []
 for m in MODULES:

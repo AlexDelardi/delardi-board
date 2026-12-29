@@ -403,8 +403,61 @@ body:has(#pick-bar) .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px
 .lbl-tag > .tbox { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
 
 .lbl-tag > .qr { position: absolute; left: 0; top: 0; width: 1in; height: 1in; transform-origin: 0 0; display: block; fill: #000; shape-rendering: crispEdges; }
+
+#print-sheet { display: none; }
+
+#print-view { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--white); color: var(--navy-deep); }
+.pv-head { flex: none; display: flex; align-items: center; gap: 12px; padding: max(12px, env(safe-area-inset-top, 0px)) 24px 12px; border-top: 2px solid var(--navy); border-bottom: 1px solid var(--mist); }
+.pv-head .h2 { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.pv-head .btn { flex: none; }
+.pv-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 24px max(24px, env(safe-area-inset-bottom, 0px)); }
+#print-count { margin: 0 0 4px; font: 700 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+#print-printer { max-width: 720px; margin: 0 0 16px; color: var(--slate); font: 15px/1.5 var(--sans); font-variant-ligatures: no-contextual; overflow-wrap: anywhere; }
+#print-none { margin: 0; color: var(--slate); font: 15px/1.5 var(--sans); }
+
+#print-notes { margin: 0 0 16px; }
+#print-notes ul { margin: 0; padding: 0; list-style: none; }
+#print-notes li { padding: 2px 0; overflow-wrap: anywhere; }
+.pv-who { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+#print-tags { --k: 2.5; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; padding: 24px; background: var(--card); border: 1px solid var(--mist); }
+.pv-paper { position: relative; flex: none; width: calc(var(--w) * var(--k)); height: calc(var(--h) * var(--k)); }
+.pv-paper > .lbl-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k)); }
+.pv-outline, .pv-outline svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.pv-outline svg { overflow: visible; }
+.pv-outline path { fill: #fff; stroke: var(--sky); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+@media (max-width: 899px) {
+  .pv-head { padding-left: 16px; padding-right: 16px; }
+  .pv-body { padding-left: 16px; padding-right: 16px; }
+  #print-tags { --k: 2; gap: 16px; padding: 16px; }
+}
+@media (max-width: 599px) {
+  .pv-head { gap: 8px; }
+  .pv-body { padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px)); }
+  #print-tags { --k: 1.4; gap: 12px; padding: 8px; }
+}
+
+#ask-status { margin: 0; }
+#ask-status:not(:empty) { padding: 0 0 4px; }
+.kit-dlg .err-box { margin: 4px 0 8px; }
+#ask-some ul { margin: 0 0 8px; padding: 0; list-style: none; border-top: 1px solid var(--mist); }
+#ask-some li { border-bottom: 1px solid var(--mist); }
+.ask-line { display: flex; align-items: center; gap: 12px; min-height: var(--tap); padding: 6px 0; cursor: pointer; }
+.ask-line input { flex: none; margin: 0 4px; cursor: pointer; }
+.ask-line input:disabled { cursor: not-allowed; }
+.ask-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ask-name { font: 700 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
+.ask-who .small:empty { display: none; }
 @page { size: A4; margin: 12mm; }
+@page tag-58x31 { size: 58mm 31mm; margin: 0; }
+@page dumbbell-56x13 { size: 56mm 13mm; margin: 0; }
 @media print {
+  body.printing-tags > :not(#print-sheet) { display: none !important; }
+  body.printing-tags #print-sheet { display: block; }
+  #print-sheet .lbl-tag { break-after: page; break-inside: avoid; }
+  #print-sheet .lbl-tag.tag_58x31 { page: tag-58x31; }
+  #print-sheet .lbl-tag.dumbbell_56x13 { page: dumbbell-56x13; }
+  #print-sheet .lbl-tag:last-child { break-after: auto; }
   #app { display: block; min-height: 0; }
   main { padding: 0; }
   .frame { padding: 12px; }
@@ -480,7 +533,7 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked) return;
   const a = document.activeElement, back = a && a.id && app.contains(a) ? a.id : null, x = window.scrollX, y = window.scrollY;
-  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (!kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   app.innerHTML = "";
   app.append(renderHeader(), el("main", { id: "main" }));
   renderScreen($("#main"));
@@ -2559,6 +2612,22 @@ const RU = {
   "Chosen": "Выбрано", "Nothing chosen": "Ничего не выбрано", "{n} chosen": "Выбрано: {n}", "Clear": "Сбросить",
   "Preview and print": "Просмотр и печать", "Preview": "Просмотр",
   "Layout": "Макет",
+  "Back": "Назад", "Print": "Печать",
+  "Choose the printer \"{p}\" in the print window. Printing is done on the PC with the tag printer.": "В окне печати выберите принтер «{p}». Печать выполняется на компьютере с принтером бирок.",
+  "Notes": "Замечания", "No tag to print.": "Печатать нечего.",
+  "Too many tags": "Слишком много бирок", "A print takes up to 500 tags. {n} are chosen.": "За один раз печатается до 500 бирок. Выбрано: {n}.",
+  "No word for the material \"{m}\".": "Нет слова для материала «{m}».",
+  "No price on file.": "Цена не указана.",
+  "Too long for the tag, cut short: \"{t}\".": "Не помещается на бирке, сокращено: «{t}».",
+  "Not a valid tag code, left out.": "Код бирки неверный, бирка пропущена.",
+  "Did the tags print?": "Бирки напечатались?", "Only what you confirm is recorded.": "Записывается только то, что вы подтвердите.",
+  "Yes, all {n}": "Да, все {n}", "Yes": "Да", "Not all": "Не все", "No": "Нет",
+  "Which tags printed?": "Какие бирки напечатались?", "Untick the tags that did not print.": "Снимите отметку с бирок, которые не напечатались.",
+  "Record the ticked ones": "Записать отмеченные", "Recording…": "Записываем…", "{n} recorded.": "Записано: {n}.",
+  "Could not record the tags.": "Не удалось записать бирки.", "Try again. The same print is never recorded twice.": "Попробуйте ещё раз. Одна печать не записывается дважды.",
+  "Cancel": "Отмена",
+  "Go back to the list, then preview and print these tags again.": "Вернитесь к списку, затем откройте просмотр и напечатайте эти бирки заново.",
+  "Back to the list": "Вернуться к списку",
   "That is not a tag layout.": "Такого макета бирки нет.",
   "A batch takes 1 to 500 tags.": "За один раз записывается от 1 до 500 бирок.",
   "A tag code is 12 digits.": "Код бирки состоит из 12 цифр.",
@@ -2578,6 +2647,7 @@ const RU = {
 };
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
+  tag: { en: ["tag", "tags"], ru: ["бирка", "бирки", "бирок"] },
 };
 function initialLang() {
   try {
@@ -2646,6 +2716,7 @@ const S = {
 let startSeq = 0, listSeq = 0;
 let qTimer = null;
 function forget() {
+  dropPreview();
   startSeq++; listSeq++;
   clearTimeout(qTimer); qTimer = null;
   S.start = null; S.err = null; S.list = null; S.listErr = null; S.loading = false;
@@ -2849,7 +2920,7 @@ function renderScreen(main) {
   main.after(el("div", { id: "pick-bar", role: "group", "aria-label": tr("Chosen") },
     el("p", { id: "chosen-count", "aria-live": "polite" }),
     el("button", { type: "button", class: "btn", id: "chosen-clear", onclick: clearChosen, text: tr("Clear") }),
-    el("button", { type: "button", class: "btn primary", id: "to-print", "aria-label": tr("Preview and print") }, el("span", { class: "full", text: tr("Preview and print") }), el("span", { class: "short", text: tr("Preview") }))));
+    el("button", { type: "button", class: "btn primary", id: "to-print", "aria-label": tr("Preview and print"), onclick: openPreview }, el("span", { class: "full", text: tr("Preview and print") }), el("span", { class: "short", text: tr("Preview") }))));
   drawLayout();
   drawBrands();
   drawArrivals();
@@ -2940,6 +3011,161 @@ function drawChosen() {
   $("#chosen-clear").hidden = !n;
   $("#to-print").disabled = !n;
 }
+
+const PRINT_MOST = 500;
+let PV = null;
+let pvReading = false;
+let pvSaid = null;
+
+const pieceSaid = (p) => String([p.serial, p.article, p.tag_code].find((v) => !blank(v)) || "—");
+function tagOutline(l) {
+  if (l.id !== "dumbbell_56x13") return "M0 0h" + l.w + "v" + l.h + "H0z";
+  const end = 22, neck = l.w - 2 * end, edge = (l.h - 6) / 2;
+  return "M0 0h" + end + "v" + edge + "h" + neck + "V0h" + end + "v" + l.h + "h-" + end + "v-" + edge + "h-" + neck + "v" + edge + "H0z";
+}
+function tagPaper(node, l) {
+  return el("div", { class: "pv-paper " + l.id, style: "--w: " + l.w + "mm; --h: " + l.h + "mm" },
+    el("span", { class: "pv-outline", "aria-hidden": "true", html: '<svg viewBox="0 0 ' + l.w + " " + l.h + '"><path d="' + tagOutline(l) + '"/></svg>' }), node);
+}
+
+function tooMany() {
+  const n = S.chosen.size;
+  if (n <= PRINT_MOST) return false;
+  const d = pvSaid = kitDialog({ title: tr("Too many tags"), lang: LANG, onClose: () => { if (pvSaid === d) pvSaid = null; },
+    body: el("p", { class: "kit-calm", id: "print-many", text: tr("A print takes up to 500 tags. {n} are chosen.", { n }) }) });
+  return true;
+}
+async function openPreview() {
+  if (pvReading || PV || S.locked || !S.chosen.size || tooMany()) return;
+  pvReading = true;
+  try { await loadStart(); if (!S.locked) await loadList(); } finally { pvReading = false; }
+  if (S.locked || S.loading || S.listErr || !S.list || !S.chosen.size || tooMany()) return;
+  const l = LAYOUTS.find((x) => x.id === S.layout), tags = [], notes = [];
+  for (const p of chosenList()) {
+    if (!tagCodeOk(p.tag_code)) { notes.push([p, tr("Not a valid tag code, left out.")]); continue; }
+    const t = tagNode(p, l.id);
+    tags.push({ piece: p, node: t.node });
+    for (const n of t.notes) notes.push([p, tr(n.text, n.vars)]);
+  }
+  const view = el("div", { id: "print-view", role: "dialog", "aria-modal": "true", "aria-labelledby": "print-title" },
+    el("div", { class: "pv-head" },
+      el("h2", { class: "h2", id: "print-title", text: tr("Preview") }),
+      el("button", { type: "button", class: "btn", id: "print-back", onclick: () => { if (PV) PV.layer.leave(); }, text: tr("Back") }),
+      el("button", { type: "button", class: "btn primary", id: "print-go", disabled: !tags.length, onclick: printNow, text: tr("Print") })),
+    el("div", { class: "pv-body" },
+      el("p", { id: "print-count", text: pl(tags.length, "tag") + " · " + l.name[LANG === "ru" ? "ru" : "en"] }),
+      el("p", { id: "print-printer", text: tr("Choose the printer \"{p}\" in the print window. Printing is done on the PC with the tag printer.", { p: l.printer }) }),
+      notes.length ? el("div", { class: "notice", id: "print-notes" }, el("p", { class: "lbl", text: tr("Notes") }),
+        el("ul", {}, notes.map(([p, text]) => el("li", {}, el("span", { class: "pv-who", text: pieceSaid(p) }), " ", text)))) : null,
+      tags.length ? el("div", { id: "print-tags" }, tags.map((t) => tagPaper(t.node, l))) : el("p", { id: "print-none", text: tr("No tag to print.") })));
+  const sheet = el("div", { id: "print-sheet", "aria-hidden": "true" }, tags.map((t) => t.node.cloneNode(true)));
+  const pv = PV = { layout: l.id, tags: tags.map((t) => ({ piece: t.piece })), batch: null, ask: null, layer: null };
+  document.body.append(view, sheet);
+  document.body.classList.add("printing-tags");
+  pv.layer = kitLayer(view, { focus: tags.length ? "#print-go" : "#print-back", opener: $("#to-print"), fallback: () => $("#pick-all:enabled") || $("#q"),
+    onClose: () => { sheet.remove(); document.body.classList.remove("printing-tags"); if (PV === pv) PV = null; } });
+}
+function dropPreview() {
+  const pv = PV, d = pvSaid;
+  PV = null; pvSaid = null;
+  if (d) d.close(false);
+  if (pv && pv.layer) pv.layer.close(false);
+}
+
+function printNow() {
+  if (!PV || PV.ask || !PV.tags.length) return;
+  PV.batch = crypto.randomUUID();
+  window.print();
+}
+window.addEventListener("afterprint", () => { if (PV && !PV.ask && PV.tags.length) askPrinted(PV.batch || crypto.randomUUID()); });
+
+function askPrinted(batch) {
+  if (!PV || PV.ask || !PV.tags.length) return;
+  PV.batch = batch;
+  PV.ask = { batch, view: "ask", ticked: new Set(PV.tags.map((t) => t.piece.piece_id)), sent: null, sending: false, err: null, refused: false, cur: null };
+  askShow("ask");
+}
+function askOver(pv, a) {
+  if (pv.ask !== a) return;
+  pv.ask = null; pv.batch = null;
+  if (!a.refused) return;
+  if (pvSaid) pvSaid.close(false);
+  pv.layer.close();
+}
+function askTicks() {
+  const a = PV && PV.ask, b = pvSaid && pvSaid.el.querySelector(".kit-dlg-actions .btn.primary");
+  if (a && b && a.view === "some") b.disabled = !a.ticked.size;
+}
+function askBusy() {
+  if (!pvSaid) return;
+  for (const b of pvSaid.el.querySelectorAll(".kit-dlg-actions .btn")) b.setAttribute("aria-disabled", "true");
+  for (const b of pvSaid.el.querySelectorAll("#ask-some input")) b.disabled = true;
+  pvSaid.el.querySelector("#ask-status").textContent = tr("Recording…");
+}
+function askShow(view) {
+  const pv = PV, a = pv.ask, all = pv.tags.map((t) => t.piece), n = all.length, me = a.cur = {}, opened = performance.now();
+  a.view = view;
+  const idle = (fn) => () => (a.sending ? false : fn());
+  const record = (pieces) => idle(() => { if (performance.now() - opened >= 300) recordPrinted(a.batch, pieces()); return false; });
+  const to = (step) => idle(() => { askShow(step); return false; });
+  const over = idle(() => { askOver(pv, a); });
+  let title = tr("Did the tags print?"), body, actions;
+  if (view === "some") {
+    title = tr("Which tags printed?");
+    body = el("div", { id: "ask-some" }, el("p", { class: "kit-calm", text: tr("Untick the tags that did not print.") }),
+      el("ul", {}, all.map((p) => {
+        const box = el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) a.ticked.add(p.piece_id); else a.ticked.delete(p.piece_id); askTicks(); } });
+        box.checked = a.ticked.has(p.piece_id);
+        return el("li", {}, el("label", { class: "ask-line" }, box, el("span", { class: "ask-who" }, el("span", { class: "ask-name", text: pieceSaid(p) }), " ",
+          el("span", { class: "small", text: [p.brand, p.article].filter((v) => !blank(v) && String(v) !== pieceSaid(p)).join(" · ") }))));
+      })));
+    actions = [{ label: tr("Back"), cancel: true, onClick: to("ask") }, { label: tr("Record the ticked ones"), primary: true, onClick: record(() => all.filter((p) => a.ticked.has(p.piece_id))) }];
+  } else if (view === "failed") {
+    body = el("div", { class: "err-box", id: "record-err", role: "alert" }, el("p", { text: tr("Could not record the tags.") }), el("p", { text: a.err.say() }),
+      el("p", { text: a.refused ? tr("Go back to the list, then preview and print these tags again.") : tr("Try again. The same print is never recorded twice.") }));
+    actions = a.refused ? [{ label: tr("Back to the list"), primary: true, onClick: over }]
+      : [{ label: tr("Cancel"), cancel: true, onClick: over }, { label: tr("Try again"), primary: true, onClick: record(() => a.sent) }];
+  } else {
+    body = el("p", { class: "kit-calm", id: "ask-printed", text: tr("Only what you confirm is recorded.") });
+    actions = [{ label: tr("No"), cancel: true, onClick: over }].concat(n > 1 ? [{ label: tr("Not all"), onClick: to("some") }] : [],
+      [{ label: n > 1 ? tr("Yes, all {n}", { n }) : tr("Yes"), primary: true, onClick: record(() => all) }]);
+  }
+  const d = pvSaid = kitDialog({ title, lang: LANG, actions, body: el("div", {}, body, el("p", { class: "small", id: "ask-status", role: "status" })), onClose: () => {
+    if (pvSaid === d) pvSaid = null;
+    if (PV !== pv || pv.ask !== a || a.cur !== me) return;
+    if (a.sending) askShow(a.view); else askOver(pv, a);
+  } });
+  d.el.querySelector(".kit-dlg").classList.add("kit-confirm");
+  askTicks();
+  if (a.sending) askBusy();
+}
+
+async function recordPrinted(batch, pieces) {
+  const pv = PV, a = pv && pv.ask;
+  if (!a || a.sending || !pieces || !pieces.length) return;
+  a.sending = true; a.sent = pieces;
+  askBusy();
+  try {
+    await api("record", { batch, layout: pv.layout, pieces: pieces.map((p) => ({ piece_id: p.piece_id, tag_code: p.tag_code, price_uzs: blank(p.price_uzs) ? null : p.price_uzs })) });
+  } catch (e) {
+    if (PV !== pv || pv.ask !== a) return;
+    a.sending = false; a.err = e;
+    a.refused = e.status === 400 || e.status === 409;
+    askShow("failed");
+    if (e.status === 409) { loadStart(); loadList(); }
+    return;
+  }
+  if (PV !== pv || pv.ask !== a) return;
+  for (const p of pieces) S.chosen.delete(p.piece_id);
+  drawChosen();
+  pv.ask = null;
+  if (pvSaid) pvSaid.close(false);
+  pv.layer.close();
+  toast(tr("{n} recorded.", { n: pl(pieces.length, "tag") }));
+  loadStart();
+  loadList();
+}
+kitUnsaved(() => !!(PV && PV.ask));
 
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });

@@ -24,8 +24,9 @@ function recordGates(html) {
 }
 // opts: pass (whose session), query, now (the browser's date stands still there), touch, lang, login: false, keep (the
 //   stand-in's data stays), wait: false (the list is not waited for: it is not to come), net[action]: how the next call goes:
-//   "abort" (never reaches the service), "refused" (an error 500, nothing done), "401", a number (ms late), { ms, then: "abort" |
-//   "refused" } (the same, ms late), { say: [status, sentence] }, { foreign: text, status } (an answer that is not the
+//   "abort" (never reaches the service), "lost" (the service does it and its answer never arrives), "refused" (an error 500,
+//   nothing done), "401", a number (ms late), { ms, then: "abort" | "lost" | "refused" } (the same, ms late),
+//   { say: [status, sentence] }, { foreign: text, status } (an answer that is not the
 //   service's, which hears nothing: the sign-in page of a public Wi-Fi); an array is used up one call after the other,
 //   anything else goes for every call. It is given back as net, so a check can change it on the way.
 async function setup(browser, viewport, opts = {}) {
@@ -50,10 +51,12 @@ async function setup(browser, viewport, opts = {}) {
   async function serve(r, body) {
     const answer = (status, data) => r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) }).catch(() => { /* the page is gone */ });
     const late = (ms) => (ms ? new Promise((res) => setTimeout(res, ms)) : null);
+    mock.posted.push(JSON.parse(JSON.stringify(body)));              // as the page posted it, whatever becomes of it
     let how = net[body.action];
     if (Array.isArray(how)) how = how.shift();                       // one call after the other
     const then = how && typeof how === "object" ? how.then : typeof how === "string" ? how : null, ms = typeof how === "number" ? how : (how && how.ms) || 0;
     if (then === "abort") { await late(ms); return r.abort(); }
+    if (then === "lost") { mock.handle(body); await late(ms); return r.abort(); }
     if (then === "refused") { await late(ms); return answer(500, { error: "Something went wrong on the server." }); }
     if (then === "401") { await late(ms); return answer(401, { error: "Your session has expired. Enter your passcode again." }); }
     if (how && how.say) { await late(ms); return answer(how.say[0], { error: how.say[1] }); }
@@ -90,6 +93,8 @@ const loaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && 
 const still = (page) => page.waitForFunction(() => typeof S !== "undefined" && !S.loading && !qTimer);
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const callsOf = (a) => mock.calls.filter((c) => c.action === a);
+// The calls the page posted, whether or not they reached the service (callsOf: those it heard).
+const postedOf = (a) => mock.posted.filter((c) => c.action === a);
 const lastFilter = () => { const c = callsOf("list").pop(); return c ? JSON.stringify(c.filter) : "no list was asked for"; };
 // The rows on screen: of each its cells' words by column. And one column of all rows.
 const COLS = ["brand", "article", "serial", "name", "price", "arrived", "state", "tag"];
@@ -127,5 +132,5 @@ async function shot(page, name, full) {
 const counts = () => ({ pass, fail });
 module.exports = {
   fs, path, mock, HTML_FILE, PAGE_URL, API, SHOTS, BUILT, results, check, recordGates, setup, SESSION_KEY, sessionFor, login, gates, handedOver, loaded, still,
-  noHScroll, callsOf, lastFilter, COLS, rowsOf, column, words, toastText, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, counts,
+  noHScroll, callsOf, postedOf, lastFilter, COLS, rowsOf, column, words, toastText, barParts, barTitle, openMenu, closeMenu, chooseLang, shot, counts,
 };

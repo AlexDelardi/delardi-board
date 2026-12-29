@@ -119,11 +119,11 @@ function renderScreen(main) {
           el("input", { type: "checkbox", id: "pick-all", "aria-label": tr("All shown"), onchange: (e) => pickAll(e.target.checked) }), el("span", { class: "pick-word", "aria-hidden": "true", text: tr("All shown") }))),
         COLS.map(([cls, label, right]) => el("th", { scope: "col", class: cls + (right ? " r" : ""), text: tr(label) })))),
       el("tbody")));
-  // the line of what is chosen: after main, at the bottom of the window (css/base.css)
+  // the line of what is chosen: after main, at the bottom of the window (css/base.css); its button opens the preview (printing.js)
   main.after(el("div", { id: "pick-bar", role: "group", "aria-label": tr("Chosen") },
     el("p", { id: "chosen-count", "aria-live": "polite" }),
     el("button", { type: "button", class: "btn", id: "chosen-clear", onclick: clearChosen, text: tr("Clear") }),
-    el("button", { type: "button", class: "btn primary", id: "to-print", "aria-label": tr("Preview and print") }, el("span", { class: "full", text: tr("Preview and print") }), el("span", { class: "short", text: tr("Preview") }))));
+    el("button", { type: "button", class: "btn primary", id: "to-print", "aria-label": tr("Preview and print"), onclick: openPreview }, el("span", { class: "full", text: tr("Preview and print") }), el("span", { class: "short", text: tr("Preview") }))));
   drawLayout();
   drawBrands();
   drawArrivals();
