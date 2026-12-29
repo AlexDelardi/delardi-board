@@ -3275,6 +3275,8 @@ Object.assign(RU, {
   "Searching…": "Ищем…",
   "Nothing found for “{q}”.": "По запросу «{q}» ничего не найдено.",
   "Already in this sale.": "Уже в этой продаже.",
+  "The scanned piece was not added: the sale on screen changed. Scan it again.":
+    "Отсканированное изделие не добавлено: продажа на экране сменилась. Отсканируйте ещё раз.",
   "Already in this sale": "Уже в этой продаже",
   "in suspended sale #{n}": "в отложенной продаже №{n}",
   "In stock": "В наличии",
@@ -3496,10 +3498,16 @@ async function onSearchKey(ev) {
   if (await enterCode(q, "key") === "already") ev.target.select();
 }
 async function enterCode(q, how) {
-  const camera = how === "camera", box = $("#q");
+  const camera = how === "camera", box = $("#q"), sale = S.sale;
   if (camera) { clearTimeout(searchTimer); if (box) box.value = q; }
-  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, camera ? leftSale : null);
+  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, camera ? () => leftSale() || S.sale !== sale : null);
   if (camera && leftSale()) return "left";
+  if (camera && S.sale !== sale) {
+    const now = $("#q");
+    if (now && now.value.trim() === q) now.value = "";
+    toast(tr("The scanned piece was not added: the sale on screen changed. Scan it again."), true);
+    return "changed";
+  }
   if (!pieces) return "failed";
   const sellable = pieces.filter((p) => p.sellable);
   if (sellable.length === 1) {

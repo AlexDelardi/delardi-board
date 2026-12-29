@@ -572,6 +572,68 @@ module.exports = async (run, browser) => {
     }
   });
 
+  // the answer comes after the sale it was scanned for has gone from the screen: the piece never joins the next client's sale
+  await run("scan: the sale changes before the answer", async () => {
+    const PIECE = "Messika · Move Uno Pavé Ring · ZZ.00.30001", FIRST = "2000000000048";
+    const NOT_ADDED = { en: "The scanned piece was not added: the sale on screen changed. Scan it again.",
+      ru: "Отсканированное изделие не добавлено: продажа на экране сменилась. Отсканируйте ещё раз." };
+    const serials = (page) => page.evaluate(() => S.sale.lines.map((l) => l.serial).join());
+    // a sale with one line, and the search for the next piece (ask) asked and not answered yet
+    const held = async (ask, lang) => {
+      const s = await open(IPAD, ONE), { page } = s;
+      if (lang) await chooseLang(page, lang);
+      await scan(page, FIRST);
+      await page.waitForSelector("#lines .line");
+      const first = await serials(page), tap = await actionTap(page, "search", "hold");
+      await page.evaluate(() => { const was = enterCode; window.__ends = []; window.__sale = S.sale; enterCode = async (...a) => { const r = await was(...a); window.__ends.push(r); return r; }; });
+      await ask(page);
+      for (let i = 0; i < 100 && !tap.n; i++) await page.waitForTimeout(50);
+      return { s, page, tap, first };
+    };
+    const camera = (page) => page.tap("#scan-btn");
+    const suspended = async (page, words) => {
+      await page.tap("#suspend");
+      return await said(page, words) && (await lines(page)) === 0 && await page.evaluate(() => S.sale !== window.__sale);
+    };
+    const answered = async (page, tap) => {
+      await tap.late();
+      await page.waitForFunction(() => window.__ends.length > 0, null, { timeout: 4000 });
+      await page.waitForTimeout(200);
+      return page.evaluate(() => window.__ends.join());
+    };
+    const draft = () => { const d = mock.state.drafts[mock.state.drafts.length - 1], id = d.lines.map((l) => l.piece_id); return mock.state.pieces.filter((p) => id.includes(p.piece_id)).map((p) => p.serial).join(); };
+    for (const [lang, set] of [["en", "Sale suspended as #"], ["ru", "Продажа отложена"]]) {
+      const n = `scan, sale changed, ${lang}: `, { s, page, tap, first } = await held(camera, lang === "ru" && lang);
+      check(n + "the sale is suspended before the search answers", tap.held.length === 1 && await suspended(page, set), await toastText(page));
+      const end = await answered(page, tap);
+      check(n + "the new sale has no line", (await lines(page)) === 0 && (await serials(page)) === "", await serials(page));
+      const err = await page.$("#toast.err.show .toast-text"), words = err ? await err.textContent() : "no error: " + await toastText(page);
+      check(n + "the till says so, as an error that stays", words === NOT_ADDED[lang] && end === "changed", end + " / " + words);
+      check(n + "no list is open and the search box is empty", !(await page.isVisible("#sugg")) && (await valOf(page, "#q")) === "", await valOf(page, "#q"));
+      check(n + "the suspended sale holds only the first piece", !!first && draft() === first, draft());
+      await done(n.slice(0, -2), s);
+    }
+    // away and back to the same sale: the piece was scanned for it, and joins it
+    {
+      const n = "scan, back on the same sale: ", { s, page, tap, first } = await held(camera);
+      await page.evaluate(() => { location.hash = "#/tickets"; });
+      await page.waitForSelector("#screen-tickets");
+      await page.evaluate(() => { location.hash = "#/sale"; });
+      await page.waitForSelector("#scan-btn");
+      const same = tap.held.length === 1 && await page.evaluate(() => S.sale === window.__sale), end = await answered(page, tap);
+      check(n + "the piece is added to it once", same && end === "added" && (await serials(page)) === first + ",ZZ.00.30001" && (await lines(page)) === 2, end + " / " + await serials(page));
+      check(n + "it is said, with no error", (await toastText(page)) === "Added: " + PIECE && !(await page.$("#toast.err")), await toastText(page));
+      await done(n.slice(0, -2), s);
+    }
+    // the typed path has no such guard: pinned as it is
+    {
+      const n = "typed: the late answer joins the sale then on screen (known, as on main)", { s, page, tap } = await held((page) => scan(page, "2000000000031"));
+      const gone = tap.held.length === 1 && await suspended(page, "Sale suspended as #"), end = await answered(page, tap);
+      check(n, gone && end === "added" && (await serials(page)) === "ZZ.00.30001" && !(await page.$("#toast.err")), end + " / " + await serials(page));
+      await done(n, s);
+    }
+  });
+
   // "Sell this" of the Catalogue shows the sale too while its piece is looked up (sell.js onSale): a read then is taken
   await run("scan: during Sell this", async () => {
     const s = await open(IPAD, ONE), { page } = s;

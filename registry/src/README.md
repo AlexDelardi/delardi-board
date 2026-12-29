@@ -161,11 +161,14 @@ The brand marks (`brand/`) are substituted as data URIs.
     camera that accepts only such a code.
   - **The camera goes off** with Cancel, ✕, Escape, a tap beside the panel, another screen, Lock, and when the page goes to the
     background. An answer of the search that comes after the seller left the sale adds nothing and says nothing.
+    One that comes after the sale on screen was replaced (suspended, resumed, posted, a new sale) adds nothing, and the till
+    says so; one that finds the seller back on the same sale is added to it.
     A read while "Sell this" of the Catalogue still looks its piece up (`#/sell/…`) is taken when its own answer comes
     first: that is the sale too. When the answer of "Sell this" comes first, the read is dropped without a word, as a
     typed code would be (a piece added to the sale ends every search that is still open): the seller scans again.
   - **Limits:** the camera has no time limit of its own: with the panel left open, the idle lock or the iPad's sleep closes it.
-    Between a read and the answer of the search only the code in the box shows.
+    Between a read and the answer of the search only the code in the box shows. A typed code has no guard against a changed
+    sale (as before the camera): its late answer joins the sale then on screen.
   - **No camera, not allowed, or it fails:** the panel says why, with "Try again"; the search box works as before. A camera
     that was given but sends no picture within 6 seconds has failed too; until the first picture the line says "Starting the
     camera…". 10 seconds after the first picture, without a read, the line under it says how to hold the tag.
