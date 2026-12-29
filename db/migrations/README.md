@@ -795,3 +795,13 @@ after this is live.
 Undo: `db/rollback/lbl_01_tag_code_rollback.sql`, and only before any tag is printed: the codes are lost, and a later run
 numbers the pieces from 1 again. Test: `db/tests/lbl_t1_tag_code.sql`; `ops_t5_freeze_copy.sql` undoes this step first and
 applies it again.
+
+Once tags are printed the undo is not run. What to do instead:
+
+- **To stop new codes for a while** and lose none: `alter table public.ops_pieces disable trigger ops_pieces_tag_code;` keeps
+  every code. After `enable trigger`, running the migration again gives codes to the pieces that came into store meanwhile.
+- **A piece row put back from a backup** is put back with the trigger disabled, so that it keeps its old code. With the
+  trigger on, a row carrying a code is refused, and a row without one gets a new number that no longer matches its printed tag.
+- **The sequence is never set back.** If `lbl_tag_code_seq` is behind the highest running number on a piece, a write that
+  needs a new code fails on the unique index `ops_pieces_tag_code_key` (and a caller such as `ops_edit_state` may report
+  that as a duplicate serial).

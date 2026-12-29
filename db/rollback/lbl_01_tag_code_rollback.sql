@@ -6,6 +6,14 @@
 -- used once tags have been printed. It is for the time before that only.
 -- Whatever reads tag_code by then (the till's search, the Labels page) has to go back first: it would fail without the column.
 -- A lock not free within 5 seconds stops it with nothing changed: run it again. Safe to run twice.
+-- ONCE TAGS ARE PRINTED this file is not run. What to do instead:
+--   To stop new codes for a while and lose none: "alter table public.ops_pieces disable trigger ops_pieces_tag_code;"
+--   keeps every code. After "enable trigger", run the migration again: the pieces that came into store meanwhile get theirs.
+--   A piece row put back from a backup is put back with the trigger disabled, so that it keeps its old code: with the
+--   trigger on, a row carrying a code is refused, and a row without one gets a new number that no longer matches its tag.
+--   The sequence is never set back: if lbl_tag_code_seq is behind the highest running number on a piece, a write that
+--   needs a new code fails on the unique index ops_pieces_tag_code_key (and a caller such as ops_edit_state may report
+--   that as a duplicate serial).
 begin;
 set local lock_timeout = '5s';
 

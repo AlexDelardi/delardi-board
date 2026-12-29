@@ -1,8 +1,8 @@
 -- Labels, part 1 (20270127_lbl_01_tag_code.sql): the 12-digit tag code of a piece. The two plain functions; which pieces
--- get a code, and when; that a code stays and that nobody writes one; the rights; the pieces from before the step and
--- the step run twice; the undo and the step once more.
--- Invented fixtures (brand "Zz Tag", design ZZ-TAG-A, serials ZZ.TAG.*, shipment ZZ-TAG-SHIP-1). Rolled back: nothing
--- here commits.
+-- get a code, and when; that a code stays and that nobody writes one; the Colibri sync; the rights; the pieces from
+-- before the step and the step run twice; the step's own check at its end; the undo and the step once more.
+-- Invented fixtures (brand "Zz Tag", design ZZ-TAG-A, serials ZZ.TAG.*, shipments ZZ-TAG-SHIP-1 and -2, ticket
+-- ZZ-TAG-D-1). Rolled back: nothing here commits.
 \set QUIET on
 -- the rollback file without its own "begin;", "commit;" and notify, and the migration as the paste holds it (its
 -- include lines replaced by the function files), so that both run inside this test's transaction
@@ -176,6 +176,152 @@ begin
   assert not exists (select 1 from ops_pieces where tag_code is null and state in ('in_stock', 'reserved', 'booked_out', 'damaged')), 'no piece in store without';
 end $$;
 
+-- ---- the Colibri sync (ops_sync_pieces) writes pieces too. It is driven as db/tests/upl_t6a_sync.sql drives it: rows
+-- in cat_pieces (what Colibri has in stock) and in cat_incoming (its in-transit list), then the call. A piece the sync
+-- creates in store or brings into store gets a code; one it creates or leaves in transit gets none; a code it finds
+-- stays, whatever else it writes on the row; and the code is in neither list of changes.
+do $$
+declare res jsonb; v_run bigint; v_wait1 uuid; v_wait2 uuid; v_hand uuid; v_till uuid; v_tid uuid; v_line uuid;
+  v_before jsonb; v_first jsonb; v_old text; v_s text;
+  rw constant jsonb := '{"Бренд":"Zz Tag","Артикул":"ZZ-TAG-A","Код цвета":"WG"}'::jsonb;
+  tr constant jsonb := '{"status":"В пути","shipment":"ZZ-TAG-SHIP-2"}'::jsonb;
+begin
+  -- the register before the sync. Two pieces the stock upload left in transit without their serials (sizes 19 and 20)
+  res := stk_import(jsonb_build_object('file_name', 'lbl t1 b.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', rw || '{"Размер":"19"}'::jsonb, 'extra', tr),
+    jsonb_build_object('row', 3, 'colibri', rw || '{"Размер":"20"}'::jsonb, 'extra', tr))), 'Alex', true);
+  assert (res->'summary'->>'create')::int = 2, format('setup: %s', res->'summary');
+  select piece_id into v_wait1 from ops_pieces where shipment = 'ZZ-TAG-SHIP-2' and size = '19' and serial_pending;
+  select piece_id into v_wait2 from ops_pieces where shipment = 'ZZ-TAG-SHIP-2' and size = '20' and serial_pending;
+  assert v_wait1 is not null and v_wait2 is not null, 'setup: two pieces wait for their serials';
+  -- a piece on its way; one a person set back to "in transit"; one in stock; and three sold: through our till, sold
+  -- without ever having had a code, and sold after its time in store (so with a code)
+  insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state) values
+    (1, 'Zz Tag', 'ZZ.TAG.CB.ARRIVE', 'ZZ-TAG-A', 'ZZ-TAG-A', 'ZZ-TAG-A-WG', 'in_transit'),
+    (1, 'Zz Tag', 'ZZ.TAG.CB.HAND',   'ZZ-TAG-A', 'ZZ-TAG-A', 'ZZ-TAG-A-WG', 'in_transit'),
+    (1, 'Zz Tag', 'ZZ.TAG.CB.HELD',   'ZZ-TAG-A', 'ZZ-TAG-A', 'ZZ-TAG-A-WG', 'in_stock'),
+    (1, 'Zz Tag', 'ZZ.TAG.CB.TILL',   'ZZ-TAG-A', 'ZZ-TAG-A', 'ZZ-TAG-A-WG', 'sold'),
+    (1, 'Zz Tag', 'ZZ.TAG.CB.SOLD0',  'ZZ-TAG-A', 'ZZ-TAG-A', 'ZZ-TAG-A-WG', 'sold'),
+    (1, 'Zz Tag', 'ZZ.TAG.CB.SOLD1',  'ZZ-TAG-A', 'ZZ-TAG-A', 'ZZ-TAG-A-WG', 'in_stock');
+  select piece_id into v_hand from ops_pieces where serial = 'ZZ.TAG.CB.HAND';
+  perform ops_edit_state(v_hand, 'not_received', 'Zz Tag Editor', 'not in the parcel');
+  perform ops_edit_state(v_hand, 'in_transit', 'Zz Tag Editor', 'it is coming after all');
+  select piece_id into v_till from ops_pieces where serial = 'ZZ.TAG.CB.TILL';
+  insert into ops_tickets(store_id, source, ticket_no, sold_at) values (1, 'delardi', 'ZZ-TAG-D-1', date '2030-05-01') returning ticket_id into v_tid;
+  insert into ops_ticket_lines(ticket_id, line_no, kind, serial_raw, brand_raw, piece_id)
+    values (v_tid, 1, 'sale', 'ZZ.TAG.CB.TILL', 'Zz Tag', v_till) returning line_id into v_line;
+  update ops_pieces set sold_line_id = v_line where piece_id = v_till;
+  update ops_pieces set state = 'sold', state_since = now() where serial = 'ZZ.TAG.CB.SOLD1';
+  select tag_code into v_old from ops_pieces where serial = 'ZZ.TAG.CB.SOLD1';
+  assert lbl_tag_code_ok(v_old), 'setup: sold with the code of its time in store';
+  assert (select count(*) from ops_pieces where tag_code is null and (piece_id in (v_wait1, v_wait2, v_hand, v_till)
+            or serial in ('ZZ.TAG.CB.ARRIVE', 'ZZ.TAG.CB.SOLD0'))) = 6, 'setup: out of store, no codes';
+  select jsonb_object_agg(piece_id::text, tag_code) into v_before from ops_pieces where tag_code is not null;
+
+  -- the first load. Colibri has in stock: the piece on its way, the serial of the first waiting piece, two serials the
+  -- register has never seen, the piece set back by hand, the piece in stock (with a barcode and another price) and
+  -- the three sold serials. Its in-transit list has a new serial and the serial of the second waiting piece
+  insert into cat_import_runs(source_file, notes) values ('lbl t1 sync 1', 'test') returning id into v_run;
+  insert into cat_pieces(serial, variant_id, size, price_uzs, import_run, barcode) values
+    ('ZZ.TAG.CB.ARRIVE', 'ZZ-TAG-A-WG', null, 1000, v_run, null),
+    ('ZZ.TAG.CB.DONE',   'ZZ-TAG-A-WG', '19', 1000, v_run, null),
+    ('ZZ.TAG.CB.NEW1',   'ZZ-TAG-A-WG', null, 1000, v_run, null),
+    ('ZZ.TAG.CB.NEW2',   'ZZ-TAG-A-WG', null, 1000, v_run, null),
+    ('ZZ.TAG.CB.HAND',   'ZZ-TAG-A-WG', null, 1000, v_run, null),
+    ('ZZ.TAG.CB.HELD',   'ZZ-TAG-A-WG', null, 1200, v_run, 'ZZ-TAG-BAR-1'),
+    ('ZZ.TAG.CB.TILL',   'ZZ-TAG-A-WG', null, 1000, v_run, null),
+    ('ZZ.TAG.CB.SOLD0',  'ZZ-TAG-A-WG', null, 1000, v_run, null),
+    ('ZZ.TAG.CB.SOLD1',  'ZZ-TAG-A-WG', null, 1000, v_run, null);
+  insert into cat_incoming(serial, variant_id, model_id, size, source) values
+    ('ZZ.TAG.CB.WAY',  'ZZ-TAG-A-WG', 'ZZ-TAG-A', null, 'test'),
+    ('ZZ.TAG.CB.WAY2', 'ZZ-TAG-A-WG', 'ZZ-TAG-A', '20', 'test');
+  res := ops_sync_pieces(v_run);
+
+  -- into store, a code each, all new: the piece that arrives, the waiting piece that takes its serial and arrives, and
+  -- the two pieces the sync creates in stock
+  assert (select state = 'in_stock' and lbl_tag_code_ok(tag_code) from ops_pieces where serial = 'ZZ.TAG.CB.ARRIVE'), format('the sync, an arrival: %s', res);
+  assert (select serial = 'ZZ.TAG.CB.DONE' and not serial_pending and state = 'in_stock' and lbl_tag_code_ok(tag_code) from ops_pieces where piece_id = v_wait1),
+         format('the sync, a waiting piece completed and arrived: %s', (select to_jsonb(o) from ops_pieces o where piece_id = v_wait1));
+  assert (select count(*) = 2 and bool_and(state = 'in_stock' and lbl_tag_code_ok(tag_code) and last_seen_run = v_run) from ops_pieces
+           where serial in ('ZZ.TAG.CB.NEW1', 'ZZ.TAG.CB.NEW2')), 'the sync, two pieces created in stock: a code each';
+  assert (select count(distinct tag_code) = 4 and count(*) = 4 from ops_pieces o
+           where o.serial in ('ZZ.TAG.CB.ARRIVE', 'ZZ.TAG.CB.DONE', 'ZZ.TAG.CB.NEW1', 'ZZ.TAG.CB.NEW2')
+             and not exists (select 1 from jsonb_each_text(v_before) b where b.value = o.tag_code)), 'the sync: four new codes, all different';
+  -- on its way, no code: the piece the sync creates in transit, the waiting piece that takes its serial from the
+  -- in-transit list, and the piece a person set back to "in transit", which the sync leaves there though Colibri has
+  -- it in stock
+  assert (select count(*) = 1 and bool_and(state = 'in_transit' and tag_code is null and last_seen_run = v_run) from ops_pieces where serial = 'ZZ.TAG.CB.WAY'),
+         'the sync, created in transit: no code';
+  assert (select serial = 'ZZ.TAG.CB.WAY2' and not serial_pending and state = 'in_transit' and tag_code is null from ops_pieces where piece_id = v_wait2),
+         'the sync, completed from the in-transit list: still on its way, no code';
+  assert (select state = 'in_transit' and tag_code is null and last_seen_run = v_run from ops_pieces where piece_id = v_hand), 'the sync, kept in transit by hand: no code';
+  -- sold. The sync cannot create a sold piece: a row of the load is in stock or in transit, nothing else. So what is
+  -- checked is what it does with a sold serial that Colibri lists in stock again. Sold through our till: the piece
+  -- stays sold, with no code, and no second piece is made (the review is "ticket_conflict"). Sold otherwise: the sold
+  -- row stays as it is, and a second piece row is created in stock (the review is "serial_reused"); that row is a piece
+  -- in store, so it gets a code of its own. The serial then stands on two rows: with two different codes when the sold
+  -- row had one, with one code when it had none
+  assert not exists (select 1 from ops_pieces where state = 'sold' and last_seen_run = v_run), 'the sync creates no sold piece';
+  assert (select count(*) = 1 and bool_and(state = 'sold' and tag_code is null) from ops_pieces where serial = 'ZZ.TAG.CB.TILL'), 'the sync, sold through our till: one row, sold, no code';
+  assert (select count(*) from ops_pieces where serial = 'ZZ.TAG.CB.SOLD0' and state = 'sold' and tag_code is null) = 1, 'the sync, sold without a code: the sold row has none';
+  assert (select count(*) from ops_pieces where serial = 'ZZ.TAG.CB.SOLD1' and state = 'sold' and tag_code = v_old) = 1, 'the sync, sold with a code: the sold row keeps it';
+  foreach v_s in array array['ZZ.TAG.CB.SOLD0', 'ZZ.TAG.CB.SOLD1'] loop
+    assert (select count(*) from ops_pieces where serial = v_s) = 2
+       and (select count(*) from ops_pieces o where o.serial = v_s and o.state = 'in_stock' and lbl_tag_code_ok(o.tag_code) and o.tag_code <> v_old
+              and exists (select 1 from ops_review r where r.piece_id = o.piece_id and r.kind = 'serial_reused')) = 1,
+           format('the sync, a sold serial in stock again: a second piece with a code of its own: %s', v_s);
+  end loop;
+  -- a code the sync finds stays: on the piece in stock, though the sync fills its barcode and marks it as seen, and on
+  -- every other piece that had one
+  assert (select barcode = 'ZZ-TAG-BAR-1' and last_seen_run = v_run and tag_code = v_before->>piece_id::text from ops_pieces where serial = 'ZZ.TAG.CB.HELD'),
+         'the sync wrote on the piece in stock: the same code';
+  assert not exists (select 1 from jsonb_each_text(v_before) b left join ops_pieces o on o.piece_id::text = b.key where o.tag_code is distinct from b.value),
+         'the first sync: every code from before as it was';
+  select jsonb_object_agg(piece_id::text, tag_code) into v_first from ops_pieces where tag_code is not null;
+
+  -- the second load: Colibri now has a barcode for one piece, another price and another size for two more, and the
+  -- two pieces that were on its in-transit list in stock
+  insert into cat_import_runs(source_file, notes) values ('lbl t1 sync 2', 'test') returning id into v_run;
+  update cat_pieces set barcode = 'ZZ-TAG-BAR-2' where serial = 'ZZ.TAG.CB.NEW1';
+  update cat_pieces set price_uzs = 1500 where serial = 'ZZ.TAG.CB.NEW2';
+  update cat_pieces set size = '18' where serial = 'ZZ.TAG.CB.ARRIVE';
+  delete from cat_incoming where serial in ('ZZ.TAG.CB.WAY', 'ZZ.TAG.CB.WAY2');
+  insert into cat_pieces(serial, variant_id, size, price_uzs, import_run) values
+    ('ZZ.TAG.CB.WAY', 'ZZ-TAG-A-WG', null, 1000, v_run), ('ZZ.TAG.CB.WAY2', 'ZZ-TAG-A-WG', '20', 1000, v_run);
+  res := ops_sync_pieces(v_run);
+  -- it wrote on the pieces that have a code (the barcode, the mark of the load) and listed what Colibri says differently
+  assert (select barcode = 'ZZ-TAG-BAR-2' from ops_pieces where serial = 'ZZ.TAG.CB.NEW1')
+     and (select bool_and(last_seen_run = v_run) from ops_pieces where state = 'in_stock' and serial in ('ZZ.TAG.CB.ARRIVE', 'ZZ.TAG.CB.DONE', 'ZZ.TAG.CB.NEW1', 'ZZ.TAG.CB.NEW2', 'ZZ.TAG.CB.HELD')),
+         format('the second sync wrote on the pieces: %s', res);
+  assert (select count(*) from ops_colibri_diffs d join ops_pieces o using (piece_id) where d.status = 'open'
+            and (o.serial, d.field, d.colibri) in (('ZZ.TAG.CB.NEW2', 'price', '1500'), ('ZZ.TAG.CB.ARRIVE', 'size', '18'), ('ZZ.TAG.CB.HELD', 'price', '1200'))) = 3,
+         format('the differences: %s', (select jsonb_agg(jsonb_build_object('serial', o.serial, 'field', d.field, 'colibri', d.colibri))
+                                          from ops_colibri_diffs d join ops_pieces o using (piece_id) where o.serial like 'ZZ.TAG.CB.%'));
+  -- and every code is as it was
+  assert not exists (select 1 from jsonb_each_text(v_first) b left join ops_pieces o on o.piece_id::text = b.key where o.tag_code is distinct from b.value),
+         'the second sync: every code as it was';
+  -- the two pieces that were on their way arrive, and only now get their codes
+  assert (select count(*) = 2 and count(distinct tag_code) = 2 and bool_and(state = 'in_stock' and lbl_tag_code_ok(tag_code)) from ops_pieces o
+           where o.serial in ('ZZ.TAG.CB.WAY', 'ZZ.TAG.CB.WAY2') and not exists (select 1 from jsonb_each_text(v_first) b where b.value = o.tag_code)),
+         'the second sync, two arrivals: two new codes';
+  assert (select state = 'in_transit' and tag_code is null from ops_pieces where piece_id = v_hand), 'the second sync: the piece kept in transit by hand has none still';
+  assert (select count(*) from ops_pieces where serial in ('ZZ.TAG.CB.SOLD0', 'ZZ.TAG.CB.SOLD1', 'ZZ.TAG.CB.TILL')) = 5, 'the second sync: no further piece for a sold serial';
+
+  -- the code is in neither list: not among the changes of a piece (the sync wrote first prices and serials there) and
+  -- not among the differences with Colibri
+  assert (select count(distinct c.field) from ops_piece_changes c join ops_pieces o using (piece_id)
+           where o.serial like 'ZZ.TAG.CB.%' and c.source = 'colibri_first_load' and c.field in ('price', 'serial')) = 2, 'the sync wrote its changes';
+  assert not exists (select 1 from ops_piece_changes c join ops_pieces o using (piece_id) where o.serial like 'ZZ.TAG.CB.%'
+                      and (c.field = 'tag_code' or exists (select 1 from ops_pieces x where x.tag_code in (c.old_value, c.new_value)))),
+         'the sync: no change line for a code';
+  assert not exists (select 1 from ops_colibri_diffs d join ops_pieces o using (piece_id) where o.serial like 'ZZ.TAG.CB.%'
+                      and (d.field = 'tag_code' or d.colibri_data::text like '%tag_code%' or exists (select 1 from ops_pieces x where x.tag_code in (d.ours, d.colibri)))),
+         'the sync: no difference line for a code';
+  -- and the whole register is still right: every code valid and on one piece, none missing in store
+  assert (select count(*) = count(distinct tag_code) and bool_and(lbl_tag_code_ok(tag_code)) from ops_pieces where tag_code is not null), 'after the sync: every code valid, none twice';
+  assert not exists (select 1 from ops_pieces where tag_code is null and state in ('in_stock', 'reserved', 'booked_out', 'damaged')), 'after the sync: no piece in store without';
+end $$;
+
 -- ---- the services' role writes pieces too: the code is given, and it may not write one either
 set local role service_role;
 do $$
@@ -271,6 +417,51 @@ begin
   assert (select qty_stock from cat_models where model_id = 'ZZ-TAG-A') = 990, 'run again: the Catalogue was not counted again';
   assert (select count(*) from pg_trigger where tgrelid = 'public.ops_pieces'::regclass and tgname = 'ops_pieces_tag_code') = 1, 'run again: one trigger';
   assert (select count(*) from lock_open_objects()) = 0, 'run again: nothing open';
+end $$;
+
+-- ---- the step's own check at its end refuses. With session_replication_role = replica no trigger fires, so a piece
+-- written in store has no code and the step's statement gives it none: the step must stop. The step is run from its
+-- text here, inside a block that catches the error; what the step did until then is undone with it, as the paste's
+-- transaction would undo it.
+create temp table zz_step on commit drop as select :'migration_body'::text as body;
+set local session_replication_role = replica;
+do $$
+declare v_body text := (select body from zz_step); v_seq bigint := (select last_value from lbl_tag_code_seq);
+begin
+  assert current_setting('session_replication_role') = 'replica', 'the triggers are off';
+  begin
+    insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state)
+      values (1, 'Zz Tag', 'ZZ.TAG.NOTRIGGER', 'ZZ-TAG-A', 'ZZ-TAG-A', 'ZZ-TAG-A-WG', 'in_stock');
+    assert (select tag_code is null from ops_pieces where serial = 'ZZ.TAG.NOTRIGGER'), 'no trigger fired: in store without a code';
+    execute v_body;
+    assert false, 'the step went through with a piece in store that has no code';
+  exception when raise_exception then
+    assert sqlerrm = 'lbl_01: 1 piece(s) in store have no tag code (nothing was changed)', sqlerrm;
+  end;
+  -- a code that is not one, written while lbl_tag_code_ok said yes to everything (as if its rule had been another
+  -- when the code was given): the step puts the true function back, finds the code and stops
+  begin
+    create or replace function public.lbl_tag_code_ok(p_code text) returns boolean language sql immutable as 'select true';
+    insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state, tag_code)
+      values (1, 'Zz Tag', 'ZZ.TAG.BADCODE', 'ZZ-TAG-A', 'ZZ-TAG-A', 'ZZ-TAG-A-WG', 'in_stock', '200000000012');
+    execute v_body;
+    assert false, 'the step went through with a code that is not one';
+  exception when raise_exception then
+    assert sqlerrm = 'lbl_01: 1 tag code(s) are not valid (nothing was changed)', sqlerrm;
+  end;
+  -- The third refusal (a piece out of store was given a code) is not made here: the step's statement writes only on
+  -- pieces in store, so it would take another trigger on ops_pieces, made for the test, to bring it about.
+  -- nothing of the two refused runs stays
+  assert not exists (select 1 from ops_pieces where serial in ('ZZ.TAG.NOTRIGGER', 'ZZ.TAG.BADCODE')), 'refused: the two pieces went with it';
+  assert not exists (select 1 from zz_first b full join ops_pieces o using (piece_id) where b.tag_code is distinct from o.tag_code), 'refused: every code as it was';
+  assert (select last_value from lbl_tag_code_seq) = v_seq, 'refused: no number used';
+  assert lbl_tag_code_ok('200000000011') and not lbl_tag_code_ok('200000000012'), 'refused: lbl_tag_code_ok is the true one';
+  assert (select count(*) from pg_trigger where tgrelid = 'public.ops_pieces'::regclass and tgname = 'ops_pieces_tag_code' and tgenabled = 'O') = 1, 'refused: the trigger as it was';
+end $$;
+reset session_replication_role;
+do $$
+begin
+  assert current_setting('session_replication_role') = 'origin', 'the triggers fire again';
 end $$;
 
 -- ---- the undo, twice: the column, the trigger, the three functions and the sequence are gone, the pieces stay
