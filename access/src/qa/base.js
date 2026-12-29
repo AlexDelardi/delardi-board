@@ -59,7 +59,7 @@ module.exports = async (run, browser) => {
     await go(page, "#/rights"); await choose(page, "Zz Rita Rep"); await page.waitForSelector("#rights-host");
     const left = await page.$$eval("#rights-host .cell", (ts) => ts.flatMap((t) => [...t.querySelectorAll(".row-name, .row-what")].map((n) => n.textContent)).filter((x) => /^[A-Za-z]/.test(x) && !/^(Colibri|CRM|Excel|KPI)/.test(x)));
     check("russian: every right and what it allows is in Russian", left.length === 0, left);
-    check("russian: the groups too", JSON.stringify(await page.$$eval("#rights-host .group-head", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Клиенты", "Каталог", "Касса", "Склад", "Панель показателей", "Менеджер задач", "Управление доступом"]));
+    check("russian: the groups too", JSON.stringify(await page.$$eval("#rights-host .group-head", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Клиенты", "Каталог", "Касса", "Склад", "Панель показателей", "Менеджер задач", "Печать бирок", "Управление доступом"]));
     await page.click(`.cell[data-person="${person("Zz Rita Rep").person_id}"][data-right="can_view_stock"]`);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Rita Rep: «Видеть склад» включено.");
     await page.waitForFunction(() => { const h = document.querySelector("#history .h-line"); return !!h && /Видеть склад: вкл/.test(h.textContent); });
