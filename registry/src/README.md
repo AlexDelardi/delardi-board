@@ -164,7 +164,7 @@ The brand marks (`brand/`) are substituted as data URIs.
     One that comes after the sale on screen was replaced (suspended, resumed, posted, a new sale) adds nothing, and the till
     says so; one that finds the seller back on the same sale is added to it.
     A read while "Sell this" of the Catalogue still looks its piece up (`#/sell/…`) is taken when its own answer comes
-    first: that is the sale too. When the answer of "Sell this" comes first, the read is dropped without a word, as a
+    first: that is the sale too. When the answer of "Sell this" comes first, the read is dropped, nearly always without a word, as a
     typed code would be (a piece added to the sale ends every search that is still open): the seller scans again.
   - **Limits:** the camera has no time limit of its own: with the panel left open, the idle lock or the iPad's sleep closes it.
     Between a read and the answer of the search only the code in the box shows. A typed code has no guard against a changed
