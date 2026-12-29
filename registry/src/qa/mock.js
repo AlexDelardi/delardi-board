@@ -1,5 +1,6 @@
 // A stand-in for sales-api (registry/src/api/README.md is the contract), held in
 // memory. Everything in it is invented: serials ZZ.00.xxxxx, barcodes 200…,
+// tag codes 29990000… (running numbers from 9990000001 on, far from the real ones),
 // rep labels as in crm/src/qa/mock.js, client references DLD-9xxx. Nothing is
 // a real piece, a real sale or a real person.
 //
@@ -40,38 +41,38 @@ function freshPieces() {
   let n = 0;
   const id = () => "00000000-0000-4000-8000-" + String(++n).padStart(12, "0");
   const p = (o) => Object.assign({
-    piece_id: id(), serial: null, barcode: null, brand: null, article: null, collection: null, model_name: null,
+    piece_id: id(), serial: null, tag_code: null, barcode: null, brand: null, article: null, collection: null, model_name: null,
     colour: null, size: null, metal_keys: [], stone_keys: [], price_uzs: null, state: "in_stock", held: null,
   }, o);
   return [
     // one sellable piece on this barcode
-    p({ serial: "ZZ.00.30001", barcode: "2000000000031", brand: "Messika", article: "ZZ-MS-0301", collection: "Move Uno",
+    p({ serial: "ZZ.00.30001", tag_code: "299900000016", barcode: "2000000000031", brand: "Messika", article: "ZZ-MS-0301", collection: "Move Uno",
       model_name: "Move Uno Pavé Ring", colour: "WG", size: "52", metal_keys: ["white_gold"], stone_keys: ["diamond"], price_uzs: 31500000,
       image: "ZZ-MS-0301/all/1-zz-400.webp" }),
     // a barcode shared by three pieces, one of them sold
-    p({ serial: "ZZ.00.20001", barcode: "2000000000024", brand: "Chimento", article: "ZZ-CH-0201", collection: "Armillas",
+    p({ serial: "ZZ.00.20001", tag_code: "299900000054", barcode: "2000000000024", brand: "Chimento", article: "ZZ-CH-0201", collection: "Armillas",
       model_name: "Armillas Bangle", colour: "YG", size: "17", metal_keys: ["yellow_gold"], stone_keys: [], price_uzs: 18400000 }),
-    p({ serial: "ZZ.00.20002", barcode: "2000000000024", brand: "Chimento", article: "ZZ-CH-0201", collection: "Armillas",
+    p({ serial: "ZZ.00.20002", tag_code: "299900000061", barcode: "2000000000024", brand: "Chimento", article: "ZZ-CH-0201", collection: "Armillas",
       model_name: "Armillas Bangle", colour: "YG", size: "18", metal_keys: ["yellow_gold"], stone_keys: [], price_uzs: 18400000 }),
-    p({ serial: "ZZ.00.20003", barcode: "2000000000024", brand: "Chimento", article: "ZZ-CH-0201", collection: "Armillas",
+    p({ serial: "ZZ.00.20003", tag_code: "299900000023", barcode: "2000000000024", brand: "Chimento", article: "ZZ-CH-0201", collection: "Armillas",
       model_name: "Armillas Bangle", colour: "YG", size: "16", metal_keys: ["yellow_gold"], stone_keys: [], price_uzs: 18400000, state: "sold" }),
     // a watch dear enough to pass the cash notice
-    p({ serial: "ZZ.00.40001", barcode: "2000000000048", brand: "Franck Muller", article: "ZZ-FM-0401", collection: "Vanguard",
+    p({ serial: "ZZ.00.40001", tag_code: "299900000047", barcode: "2000000000048", brand: "Franck Muller", article: "ZZ-FM-0401", collection: "Vanguard",
       model_name: "Vanguard Chronograph", size: "44", metal_keys: ["steel"], stone_keys: [], price_uzs: 245000000, image: "ZZ-GONE/all/1-zz-400.webp" }),
     // held by a suspended sale
-    p({ serial: "ZZ.00.50001", barcode: "2000000000055", brand: "Messika", article: "ZZ-MS-0501", collection: "Glam'Azone",
+    p({ serial: "ZZ.00.50001", tag_code: "299900000078", barcode: "2000000000055", brand: "Messika", article: "ZZ-MS-0501", collection: "Glam'Azone",
       model_name: "Glam'Azone Bracelet", metal_keys: ["rose_gold"], stone_keys: ["diamond"], price_uzs: 52300000, held: { draft_id: 7 } }),
-    // still on its way
+    // still on its way: it has no tag code before it is in store
     p({ serial: "ZZ.00.60001", barcode: "2000000000062", brand: "Messika", article: "ZZ-MS-0601", collection: "Move Titanium",
       model_name: "Move Titanium Earrings", metal_keys: ["titanium", "white_gold"], stone_keys: ["diamond"], price_uzs: 27900000, state: "in_transit" }),
     // sold on the seeded live ticket D-000001 (voiding it puts it back)
-    p({ serial: "ZZ.00.12001", barcode: "2000000000123", brand: "Pomellato", article: "ZZ-PO-1201", collection: "Nudo",
+    p({ serial: "ZZ.00.12001", tag_code: "299900000085", barcode: "2000000000123", brand: "Pomellato", article: "ZZ-PO-1201", collection: "Nudo",
       model_name: "Nudo Ring", size: "53", metal_keys: ["rose_gold"], stone_keys: [], price_uzs: 24600000, state: "sold" }),
     // a 60-character model name, to see long names wrap
-    p({ serial: "ZZ.00.80001", barcode: "2000000000086", brand: "Invented Maison", article: "ZZ-IM-0801", collection: "Long Names",
+    p({ serial: "ZZ.00.80001", tag_code: "299900000092", barcode: "2000000000086", brand: "Invented Maison", article: "ZZ-IM-0801", collection: "Long Names",
       model_name: "Grand Heritage Perpetual Calendar Skeleton Tourbillon Piece", size: "40", metal_keys: ["platinum"], stone_keys: [], price_uzs: 99000000 }),
     // no catalogue price: the seller types one
-    p({ serial: "ZZ.00.70001", barcode: "2000000000079", brand: "Chimento", article: "ZZ-CH-0701", collection: "Stretch",
+    p({ serial: "ZZ.00.70001", tag_code: "299900000108", barcode: "2000000000079", brand: "Chimento", article: "ZZ-CH-0701", collection: "Stretch",
       model_name: "Stretch Ring", size: "54", metal_keys: ["rose_gold"], stone_keys: [], price_uzs: null }),
   ];
 }
@@ -170,9 +171,19 @@ function session(body, need) {
   return null;
 }
 
+// The database's rule for a tag code (lbl_tag_code_ok): 2, ten digits of the running number, the check digit.
+function isTagCode(t) {
+  if (!/^2[0-9]{11}$/.test(t)) return false;
+  const d = [...t].map(Number), check = d.pop();
+  return (10 - d.reduce((sum, n, i) => sum + n * (i % 2 ? 1 : 3), 0) % 10) % 10 === check;
+}
+// pos_search_pieces: a valid tag code, white space left out, is looked up among the tag codes alone, in any state; any
+// other text by barcode, then serial, then words. The rows do not hold the tag code.
 function search(q) {
   q = String(q || "").trim();
   if (!q) return [];
+  const code = q.replace(/\s/g, "");
+  if (isTagCode(code)) return rowsOf(st.pieces.filter((p) => p.tag_code === code));
   let hit = st.pieces.filter((p) => p.barcode === q);
   if (!hit.length) hit = st.pieces.filter((p) => p.serial.replace(/\s/g, "").toUpperCase() === q.replace(/\s/g, "").toUpperCase());
   if (!hit.length) {
@@ -180,7 +191,10 @@ function search(q) {
     hit = st.pieces.filter((p) => words.every((w) => [p.serial, p.article, p.brand, p.collection, p.model_name]
       .some((f) => f && f.toLowerCase().includes(w))));
   }
-  return hit.map((p) => { const held = p.held || heldBy(p.piece_id); return { ...p, held, sellable: p.state === "in_stock" && !held }; })
+  return rowsOf(hit);
+}
+function rowsOf(hit) {
+  return hit.map(({ tag_code, ...p }) => { const held = p.held || heldBy(p.piece_id); return { ...p, held, sellable: p.state === "in_stock" && !held }; })
     .sort((a, b) => (b.sellable - a.sellable) || a.brand.localeCompare(b.brand) || a.serial.localeCompare(b.serial))
     .slice(0, 20);
 }

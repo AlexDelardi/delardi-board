@@ -14,6 +14,8 @@ Object.assign(RU, {
   "Already in this sale.": "Уже в этой продаже.",
   "The scanned piece was not added: the sale on screen changed. Scan it again.":
     "Отсканированное изделие не добавлено: продажа на экране сменилась. Отсканируйте ещё раз.",
+  "The piece was not added: the sale on screen changed. Enter it again.":
+    "Изделие не добавлено: продажа на экране сменилась. Введите его ещё раз.",
   "Already in this sale": "Уже в этой продаже",
   "in suspended sale #{n}": "в отложенной продаже №{n}",
   "In stock": "В наличии",
@@ -255,18 +257,18 @@ async function onSearchKey(ev) {
 /* A whole code: typed or scanned into the box and Enter (how "key"), or read by the camera (how "camera", scan.js).
    → "added" | "already" (on this sale) | "list" (open to pick from) | "none" (nothing found) | "failed" (no answer)
    | "left" (camera only: the till was locked, or another screen opened, before the answer came; nothing is added or said)
-   | "changed" (camera only: the sale on screen was replaced before the answer came; nothing is added, and the till says so).
+   | "changed" (the sale on screen was replaced before the answer came; nothing is added, and the till says so).
    The camera never gives the box the focus, so that no keyboard opens on an iPad; the till says what was added. It always
    asks afresh: the tap on Scan closed the list of the code before, and the same code must open it again. */
 async function enterCode(q, how) {
   const camera = how === "camera", box = $("#q"), sale = S.sale;      // another sale on screen is another object
   if (camera) { clearTimeout(searchTimer); if (box) box.value = q; }
-  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, camera ? () => leftSale() || S.sale !== sale : null);
+  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, () => (camera && leftSale()) || S.sale !== sale);
   if (camera && leftSale()) return "left";
-  if (camera && S.sale !== sale) {                 // the piece was scanned for the sale before: it never joins the next client's
+  if (S.sale !== sale) {                           // the piece was scanned or typed for the sale before: it never joins the next client's
     const now = $("#q");                           // the screen was drawn afresh
     if (now && now.value.trim() === q) now.value = "";
-    toast(tr("The scanned piece was not added: the sale on screen changed. Scan it again."), true);
+    toast(tr(camera ? "The scanned piece was not added: the sale on screen changed. Scan it again." : "The piece was not added: the sale on screen changed. Enter it again."), true);
     return "changed";
   }
   if (!pieces) return "failed";

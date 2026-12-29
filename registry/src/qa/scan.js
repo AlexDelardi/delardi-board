@@ -7,6 +7,7 @@ const V = { width: 1024, height: 768 };
 const IPAD = { width: 1180, height: 820 };
 const HELP = "Point the camera at the QR on the tag. The piece is added to the sale by itself.";
 const HINT = "Hold the tag about a hand's width from the camera, in good light.";
+const WRONG = "This is not a Delardi tag";
 const LICENCE = "/*! jsQR 1.4.0, Apache-2.0, https://github.com/cozmo/jsQR */";
 
 module.exports = async (run, browser) => {
@@ -53,6 +54,19 @@ module.exports = async (run, browser) => {
     await ctx.close();
   };
   const ONE = { mode: "qr", rows: QR.one.rows };
+  const helpIs = (page, text) => page.waitForFunction((t) => { const n = document.querySelector("#scan-help"); return !!n && n.textContent === t; }, text, { timeout: 5000 }).then(() => true, () => false);
+
+  // the page's twin of the database's lbl_tag_code_ok, on the same examples
+  await run("scan: what a tag code is", async () => {
+    const s = await open(V, { mode: "blank" });
+    const ok = (list) => s.page.evaluate((list) => list.map((t) => tagCodeOk(t)), list);
+    const yes = ["200000000011", "200000000028", "200000006761", "299900000016"];
+    const no = ["200000000012", "299900000017", "20000000001", "2000000000011", "100000000014", "20000000001a", "ZZ.00.30001", "200000 000011", " 200000000011", "200000000011\n", ""];
+    const [y, n] = [await ok(yes), await ok(no)];
+    check("scan tag code: the examples are tag codes", y.every((x) => x === true), JSON.stringify(y));
+    check("scan tag code: a wrong check digit, 11 and 13 digits, a first digit 1, letters, white space, nothing: none is", n.every((x) => x === false), JSON.stringify(no.filter((t, i) => n[i] !== false)));
+    await done("scan tag code", s);
+  });
 
   await run("scan: button", async () => {
     const box = (page, sel) => page.$eval(sel, (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; });
@@ -98,7 +112,7 @@ module.exports = async (run, browser) => {
     for (const lang of ["en", "ru"]) {
       const s = await open(IPAD, { mode: "blank" }), { page } = s;
       if (lang === "ru") await chooseLang(page, "ru");
-      await scan(page, QR.shared.text);
+      await scan(page, "2000000000024");           // a barcode of three pieces
       await page.waitForFunction(() => document.querySelectorAll("#sugg:not([hidden]) .sg").length === 3);
       for (const [w, h, kind] of [[768, 1024, "one"], [820, 1180, "one"], [1080, 810, "one"], [1180, 820, "one"], [1280, 800, "one"], [1366, 1024, "one"], [1024, 768, "any"], [900, 800, "any"], [600, 900, "any"], [390, 844, "phone"]]) {
         await page.setViewportSize({ width: w, height: h });
@@ -195,15 +209,19 @@ module.exports = async (run, browser) => {
     await done("scan again", s);
   });
 
-  await run("scan: shared barcode", async () => {
-    const s = await open(IPAD, { mode: "qr", rows: QR.shared.rows }), { page } = s;
+  // the tag of a sold piece: that piece alone, though two more of its barcode can be sold
+  await run("scan: a sold piece", async () => {
+    const s = await open(IPAD, { mode: "qr", rows: QR.sold.rows }), { page } = s;
     for (const time of ["first", "second"]) {     // the second time the list was closed by the tap on Scan: it opens again
       await page.tap("#scan-btn");
       await panelGone(page);
-      check(`scan shared, ${time} time: the list is open with the three pieces`, await until(page, () => document.querySelectorAll("#sugg:not([hidden]) .sg").length === 3, 3000));
-      check(`scan shared, ${time} time: nothing is added, the box holds the code, the camera is off`, (await lines(page)) === 0 && (await valOf(page, "#q")) === QR.shared.text && await camOff(page));
+      check(`scan sold, ${time} time: the list is open with that piece alone`, await until(page, () => document.querySelectorAll("#sugg:not([hidden]) .sg").length === 1, 3000));
+      const row = norm(await page.textContent("#sugg .sg.off").catch(() => "no such row"));
+      check(`scan sold, ${time} time: it says Sold and cannot be tapped`, /ZZ\.00\.20003/.test(row) && /Sold/.test(row) && !(await page.$("#sugg button.sg")), row);
+      check(`scan sold, ${time} time: nothing is added, the box holds the code, the camera is off`, (await lines(page)) === 0 && (await valOf(page, "#q")) === QR.sold.text && await camOff(page));
     }
-    await done("scan shared", s);
+    check("scan sold: each time asked afresh", searches().length === 2 && searches().every((c) => c.q === QR.sold.text), JSON.stringify(searches().map((c) => c.q)));
+    await done("scan sold", s);
   });
 
   await run("scan: not for sale", async () => {
@@ -221,57 +239,109 @@ module.exports = async (run, browser) => {
     await page.tap("#scan-btn");
     await panelGone(page);
     await page.waitForSelector("#sugg:not([hidden])");
-    check("scan unknown: said, nothing added", norm(await page.textContent("#sugg")) === "Nothing found for “999999999999”." && (await lines(page)) === 0, await page.textContent("#sugg"));
+    const read = norm(await page.textContent("#sugg"));
+    check("scan unknown: said, nothing added", norm(await page.textContent("#sugg")) === "Nothing found for “299900000030”." && (await lines(page)) === 0, await page.textContent("#sugg"));
+    await scan(page, QR.unknown.text);
+    await until(page, () => !S.search.busy, 3000);
+    check("scan unknown: the same as for the code typed", norm(await page.textContent("#sugg")) === read && (await lines(page)) === 0, await page.textContent("#sugg"));
     await done("scan unknown", s);
   });
 
-  await run("scan: a link", async () => {
-    let s = await open(IPAD, { mode: "qr", rows: QR.link.rows }), { page } = s;
+  // any QR that holds no tag code: said in the panel, never searched, and the camera looks on
+  await run("scan: not a Delardi tag", async () => {
+    for (const name of ["wrong", "serial", "link", "broken"]) {
+      const s = await open(IPAD, { mode: "qr", rows: QR[name].rows }), { page } = s, n = `scan, not a tag, ${name}: `;
+      await page.tap("#scan-btn");
+      check(n + "the help line says so", await helpIs(page, WRONG), await page.textContent("#scan-help").catch(() => "no panel"));
+      await page.waitForTimeout(500);
+      check(n + "the panel is open and the camera on", !!(await page.$("#scan video")) && !(await camOff(page)));
+      check(n + "nothing is searched, nothing is added, no notice", searches().length === 0 && (await lines(page)) === 0 && !(await page.$("#toast.show")), JSON.stringify(searches().map((c) => c.q)));
+      check(n + "its text is nowhere on the page", (await valOf(page, "#q")) === "" && !(await page.evaluate((t) => document.body.innerHTML.includes(t), QR[name].text.slice(0, 11))) && !(await page.isVisible("#sugg")));
+      if (name === "link") { check(n + "the page has no sideways scroll", await noHScroll(page)); await shot(page, "scan_not_a_tag"); }
+      if (await page.$("#scan-cancel")) await page.tap("#scan-cancel");
+      await done(n.slice(0, -2), s);
+    }
+    // what the reader answers is put in its place. White space or control characters alone are no read, so no wrong tag either;
+    // marks of HTML are never drawn; round a tag code both go
+    const s = await open(IPAD, { mode: "blank" }), { page } = s;
+    await page.evaluate(() => { window.__looks = 0; window.__says = "   "; window.jsQR = () => { window.__looks++; return { data: window.__says }; }; });
     await page.tap("#scan-btn");
-    await panelGone(page);
-    await page.waitForSelector("#sugg:not([hidden])");
-    const cut = QR.link.text.slice(0, 80);
-    check("scan link: 80 characters of it are searched, once", searches().length === 1 && searches()[0].q === cut, JSON.stringify(searches().map((c) => c.q)));
-    check("scan link: nothing found and nothing added", norm(await page.textContent("#sugg")) === `Nothing found for “${cut}”.` && (await lines(page)) === 0);
-    check("scan link: it is shown as text only", (await page.$$eval("#sugg *", (n) => n.length)) === 1 && !(await page.$('a[href*="example.invalid"]')));
-    check("scan link: the page has no sideways scroll", await noHScroll(page));
-    await done("scan link", s);
-    // a QR with spaces round it and with marks of HTML in it (the reader's answer is put in its place)
-    s = await open(IPAD, { mode: "blank" }); page = s.page;
-    await page.evaluate(() => { const says = ["", "   ", "  <img src=x id=bad>{q} $& "]; window.jsQR = () => ({ data: says.length > 1 ? says.shift() : says[0] }); });
+    for (const [what, says] of [["spaces", "   "], ["control characters", "\u0000\n \t\u007F\u001F"]]) {
+      await page.evaluate((t) => { window.__says = t; window.__looks = 0; }, says);
+      await until(page, () => window.__looks >= 3 || !document.querySelector("#scan"), 3000);
+      check(`scan, not a tag: a QR of ${what} only is no read, the camera looks on`, (await helpIs(page, HELP)) && !(await camOff(page)) && searches().length === 0, await page.textContent("#scan-help").catch(() => "no panel"));
+    }
+    await page.evaluate(() => { window.__says = "<img src=x id=bad>{q} $&"; });
+    check("scan, not a tag: HTML in a QR is said to be no tag, and is not drawn", (await helpIs(page, WRONG)) && !(await page.$("#bad")) && searches().length === 0);
+    await page.evaluate((t) => { window.__says = "\u001D " + t + "\n\u0004"; }, QR.one.text);
+    await page.waitForSelector("#lines .line", { timeout: 5000 });
+    check("scan, not a tag: control characters and spaces round a tag code are left out", searches().length === 1 && searches()[0].q === QR.one.text && (await lines(page)) === 1, JSON.stringify(searches().map((c) => c.q)));
+    await done("scan, not a tag, odd characters", s);
+  });
+
+  // The help line through one opening: each text is written once, for it is read out when it changes. The clock of the page is
+  // the checks' own (it also runs by itself: a second or more is left at each step), the pictures are sent by show.
+  await run("scan: a wrong tag, then a Delardi one", async () => {
+    const s = await open(IPAD, { mode: "dark" }, { clock: true }), { page } = s;
+    const show = (rows) => page.evaluate((rows) => {      // that QR in the middle of the picture, or nothing
+      const g = window.__camDark, px = 4, quiet = 4;
+      g.fillStyle = "#666"; g.fillRect(0, 0, 1280, 720);
+      if (rows) {
+        const w = (rows.length + 2 * quiet) * px, x0 = (1280 - w) / 2, y0 = (720 - w) / 2;
+        g.fillStyle = "#fff"; g.fillRect(x0, y0, w, w); g.fillStyle = "#000";
+        rows.forEach((r, y) => [...r].forEach((b, x) => { if (b === "1") g.fillRect(x0 + (x + quiet) * px, y0 + (y + quiet) * px, px, px); }));
+      }
+      window.__camStreams[0].getVideoTracks()[0].requestFrame();
+    }, rows);
+    const help = () => page.textContent("#scan-help").then(norm, () => "no panel"), said = () => page.evaluate(() => window.__said);
+    // the picture with that QR, or with none, is read from now on
+    const seen = (qr) => page.evaluate(() => { window.__reads = []; }).then(() => page.waitForFunction((qr) => window.__reads.length > 1 && window.__reads.slice(-2).every((r) => r === qr), qr, { timeout: 5000 }));
+    await page.evaluate(() => { const was = jsQR; window.__reads = []; window.jsQR = (...a) => { const r = was(...a); window.__reads.push(r ? r.data : ""); return r; }; });
     await page.tap("#scan-btn");
-    await panelGone(page);
-    await page.waitForSelector("#sugg:not([hidden])");
-    check("scan link: an empty read is no read; HTML in a QR stays text", searches().length === 1 && searches()[0].q === "<img src=x id=bad>{q} $&" && !(await page.$("#bad")) &&
-      norm(await page.textContent("#sugg")) === "Nothing found for “<img src=x id=bad>{q} $&”.", await page.textContent("#sugg"));
-    await done("scan link, odd characters", s);
-    // a line break and a tab between two words: one space, in the search and in the box
-    s = await open(IPAD, { mode: "qr", rows: QR.broken.rows }); page = s.page;
-    await page.tap("#scan-btn");
-    await panelGone(page);
-    await page.waitForSelector("#sugg:not([hidden])");
-    check("scan link: control characters become one space, in the search and in the box", QR.broken.text === "ZZLINE\n\tZZWORD" && searches().length === 1 && searches()[0].q === "ZZLINE ZZWORD" &&
-      (await valOf(page, "#q")) === "ZZLINE ZZWORD", JSON.stringify([searches().map((c) => c.q), await valOf(page, "#q")]));
-    await done("scan link, control characters", s);
-    // nothing but them is no read; those at the ends go with the trim, before the cut to 80
-    s = await open(IPAD, { mode: "blank" }); page = s.page;
-    await page.evaluate(() => { window.__looks = 0; window.__says = "\u0000\n \t\u007F\u001F"; window.jsQR = () => { window.__looks++; return { data: window.__says }; }; });
-    await page.tap("#scan-btn");
-    await until(page, () => window.__looks >= 3 || !document.querySelector("#scan"), 3000);
-    check("scan link: a QR of control characters only is no read, the camera looks on", !!(await page.$("#scan video")) && !(await camOff(page)) && searches().length === 0, JSON.stringify(searches().map((c) => c.q)));
-    await page.evaluate(() => { window.__says = "\u001D\u0000" + "y".repeat(80) + "\u0004"; });
-    await panelGone(page);
-    await page.waitForSelector("#sugg:not([hidden])");
-    check("scan link: control characters at the ends take none of the 80", searches().length === 1 && searches()[0].q === "y".repeat(80), JSON.stringify(searches().map((c) => c.q)));
-    await done("scan link, control characters only", s);
-    // the 80th and the 81st unit are the two halves of one sign: it is left out whole
-    s = await open(IPAD, { mode: "blank" }); page = s.page;
-    await page.evaluate(() => { window.jsQR = () => ({ data: "x".repeat(79) + "\u{1F600}" + "tail" }); });
-    await page.tap("#scan-btn");
-    await panelGone(page);
-    await page.waitForSelector("#sugg:not([hidden])");
-    check("scan link: the cut leaves no half of a sign", searches().length === 1 && searches()[0].q === "x".repeat(79), JSON.stringify(searches().map((c) => c.q)));
-    await done("scan link, cut in a sign", s);
+    await page.waitForFunction(() => window.__camStreams.length === 1 && document.querySelector("#scan video").srcObject);
+    await page.evaluate(() => { window.__said = []; const n = document.querySelector("#scan-help"); new MutationObserver((all) => all.forEach(() => window.__said.push(n.textContent))).observe(n, { childList: true, characterData: true, subtree: true }); });
+    await show(QR.link.rows);
+    check("scan wrong, then right: the wrong one is said", await helpIs(page, WRONG), await help());
+    await page.clock.runFor(12000);
+    check("scan wrong, then right: held in view for 12 s the line stays, written once, no hint", (await help()) === WRONG && JSON.stringify(await said()) === JSON.stringify([WRONG]), JSON.stringify(await said()));
+    await show(null);
+    await seen("");
+    await page.clock.runFor(1500);
+    check("scan wrong, then right: 1.5 s after it is gone the line still stands", (await help()) === WRONG, await help());
+    await page.clock.runFor(1600);
+    check("scan wrong, then right: 3 s after it is gone the first line is back", (await help()) === HELP, await help());
+    await page.clock.runFor(5000);
+    check("scan wrong, then right: 8 s after it no hint yet", (await help()) === HELP, await help());
+    await page.clock.runFor(2000);
+    check("scan wrong, then right: 10 s after it the hint", (await help()) === HINT, await help());
+    await show(QR.wrong.rows);
+    check("scan wrong, then right: another wrong one takes the hint's place", await helpIs(page, WRONG), await help());
+    check("scan wrong, then right: each line was written once, nothing is searched, the camera is on", JSON.stringify(await said()) === JSON.stringify([WRONG, HELP, HINT, WRONG]) && searches().length === 0 && !(await camOff(page)), JSON.stringify(await said()));
+    await show(QR.one.rows);
+    await page.waitForSelector("#lines .line", { timeout: 5000 });
+    check("scan wrong, then right: the Delardi tag in the same opening is added and said", (await lines(page)) === 1 && (await toastText(page)) === "Added: Messika · Move Uno Pavé Ring · ZZ.00.30001", await toastText(page));
+    check("scan wrong, then right: one opening, one search, the camera is off", (await page.evaluate(() => window.__camStreams.length)) === 1 && searches().length === 1 && searches()[0].q === QR.one.text && !(await page.$("#scan")) && await camOff(page));
+    await done("scan wrong, then right", s);
+  });
+
+  // a tag code and other text in the search box, as a handheld scanner types them
+  await run("scan: typed", async () => {
+    const s = await open(IPAD, { mode: "blank" }), { page } = s;
+    await scan(page, QR.one.text);
+    await page.waitForSelector("#lines .line", { timeout: 5000 });
+    check("scan typed: a tag code and Enter add its piece", (await lines(page)) === 1 && (await lineText(page, 1, ".l-serial")) === "ZZ.00.30001");
+    await scan(page, "  299900000047 ");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 2, null, { timeout: 5000 });
+    check("scan typed: with spaces round it too", (await lineText(page, 2, ".l-serial")) === "ZZ.00.40001");
+    for (const text of [QR.link.text, "<img src=x id=bad>{q} $&"]) {     // text that is not a code is searched as before, and shown as text only
+      const n = searches().length;
+      await scan(page, text);
+      const shown = await page.waitForFunction((t) => document.querySelector("#sugg:not([hidden])") && document.querySelector("#sugg").textContent === "Nothing found for “" + t + "”.", text, { timeout: 5000 }).then(() => true, () => false);
+      check(`scan typed: ${text.slice(0, 8)}… is searched once and shown as text only`, shown && searches().length === n + 1 && searches()[n].q === text && (await page.$$eval("#sugg *", (k) => k.length)) === 1 &&
+        !(await page.$("#bad, a[href*='example.invalid']")) && (await lines(page)) === 2, await page.textContent("#sugg"));
+      check(`scan typed: ${text.slice(0, 8)}…, no sideways scroll`, await noHScroll(page));
+    }
+    await done("scan typed", s);
   });
 
   await run("scan: outside the square", async () => {
@@ -625,12 +695,36 @@ module.exports = async (run, browser) => {
       check(n + "it is said, with no error", (await toastText(page)) === "Added: " + PIECE && !(await page.$("#toast.err")), await toastText(page));
       await done(n.slice(0, -2), s);
     }
-    // the typed path has no such guard: pinned as it is
+    // the typed path, a handheld scanner's too, has the same guard and its own sentence
+    const TYPED = { en: "The piece was not added: the sale on screen changed. Enter it again.",
+      ru: "Изделие не добавлено: продажа на экране сменилась. Введите его ещё раз." };
+    const typing = (page) => scan(page, "2000000000031");
+    for (const [lang, set] of [["en", "Sale suspended as #"], ["ru", "Продажа отложена"]]) {
+      const n = `typed, sale changed, ${lang}: `, { s, page, tap, first } = await held(typing, lang === "ru" && lang);
+      const gone = tap.held.length === 1 && await suspended(page, set), end = await answered(page, tap);
+      check(n + "the new sale has no line", gone && (await lines(page)) === 0 && (await serials(page)) === "", await serials(page));
+      const err = await page.$("#toast.err.show .toast-text"), words = err ? await err.textContent() : "no error: " + await toastText(page);
+      check(n + "the till says so, as an error that stays", words === TYPED[lang] && end === "changed", end + " / " + words);
+      check(n + "no list is open and the search box is empty", !(await page.isVisible("#sugg")) && (await valOf(page, "#q")) === "", await valOf(page, "#q"));
+      check(n + "the suspended sale holds only the first piece", !!first && draft() === first, draft());
+      await done(n.slice(0, -2), s);
+    }
+    // a text that several pieces answer to opens no list on the new sale either, and what is typed there meanwhile stays
     {
-      const n = "typed: the late answer joins the sale then on screen (known, as on main)", { s, page, tap } = await held((page) => scan(page, "2000000000031"));
-      const gone = tap.held.length === 1 && await suspended(page, "Sale suspended as #"), end = await answered(page, tap);
-      check(n, gone && end === "added" && (await serials(page)) === "ZZ.00.30001" && !(await page.$("#toast.err")), end + " / " + await serials(page));
-      await done(n, s);
+      const n = "typed, sale changed, a list: ", { s, page, tap } = await held((page) => scan(page, "2000000000024"));
+      const gone = tap.held.length === 1 && await suspended(page, "Sale suspended as #");
+      await page.evaluate(() => { document.querySelector("#q").value = "Z"; });
+      const end = await answered(page, tap);
+      check(n + "none opens, nothing is added, the new text stays in the box", gone && end === "changed" && !(await page.isVisible("#sugg")) && (await lines(page)) === 0 && (await valOf(page, "#q")) === "Z", end + " / " + await valOf(page, "#q"));
+      await done(n.slice(0, -2), s);
+    }
+    // on the same sale it is added as before: with the seller still there, on another screen, and with the till locked
+    for (const [where, leave] of [["still on it", () => {}], ["on Tickets", (page) => page.evaluate(() => { location.hash = "#/tickets"; }).then(() => page.waitForSelector("#screen-tickets"))], ["locked", (page) => page.evaluate(() => lockNow())]]) {
+      const n = `typed, the same sale, ${where}: `, { s, page, tap, first } = await held(typing);
+      await leave(page);
+      const same = tap.held.length === 1 && await page.evaluate(() => S.sale === window.__sale), end = await answered(page, tap);
+      check(n + "the late answer is added as before, with no error", same && end === "added" && (await serials(page)) === first + ",ZZ.00.30001" && !(await page.$("#toast.err.show")), end + " / " + await serials(page));
+      await done(n.slice(0, -2), s);
     }
   });
 
@@ -679,9 +773,11 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => !/Включаем/.test(document.querySelector("#scan-help").textContent));
     const t = await page.evaluate(() => ["#scan-title", "#scan-help", "#scan-cancel"].map((q) => document.querySelector(q).textContent));
     check("scan Russian: the title, the help and Cancel", JSON.stringify(t) === JSON.stringify(["Сканировать бирку", "Наведите камеру на QR-код на бирке. Изделие добавится в продажу само.", "Отмена"]), t.join(" | "));
+    await page.evaluate((t) => { window.jsQR = () => ({ data: t }); }, QR.link.text);
+    check("scan Russian: a QR that is not ours", await helpIs(page, "Это не бирка Delardi"), await page.textContent("#scan-help").catch(() => "no panel"));
     // every line of the design's table, as written there
     const ru = { "Scan": "Скан", "Starting the camera…": "Включаем камеру…",
-      [HINT]: "Держите бирку на расстоянии ладони от камеры, при хорошем свете.", "Added: {what}": "Добавлено: {what}", "Details: {why}": "Подробности: {why}",
+      [HINT]: "Держите бирку на расстоянии ладони от камеры, при хорошем свете.", [WRONG]: "Это не бирка Delardi", "Added: {what}": "Добавлено: {what}", "Details: {why}": "Подробности: {why}",
       "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.": "Камера для этой страницы не разрешена. Разрешите камеру для этого сайта в настройках браузера и попробуйте ещё раз.",
       "No camera was found on this device.": "На этом устройстве камера не найдена.",
       "The camera could not be started. Close other apps that use it and try again.": "Не удалось включить камеру. Закройте другие приложения, которые её используют, и попробуйте ещё раз." };

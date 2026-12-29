@@ -27,7 +27,7 @@ python3 build.py        # writes ../index.html
 | `comeback.js` | the sale that came back, not posted: its editable copy in the tab, across a reload and a sign-in | | `qa/attempt.js` ("back: …") |
 | `sell.js` | "Sell this" in the Catalogue: `#/sell/<serial>` puts that piece on the sale by the rules of a scan, then the address is `#/sale`; the way back to the design keeps the sale in the tab, and another person's sale is left alone | | `qa/sell.js` |
 | `vendor/jsQR.js` | the QR reader, jsQR 1.4.0 (Apache 2.0, `vendor/jsQR.LICENSE`): the published file byte for byte, never edited (`vendor/README.md`) | – | `qa/scan.js` ("the reader in the page") |
-| `scan.js` | scanning a tag's QR with the camera: the Scan button beside the search, the camera's panel, the reading of the picture. What it read goes through `enterCode` of `sale.js`, as a typed code and Enter do | `css/scan.css` | `qa/scan.js` (its QR codes: `qa/qr.js`) |
+| `scan.js` | scanning a tag's QR with the camera: the Scan button beside the search, the camera's panel, the reading of the picture, and what a Delardi tag's code is (`tagCodeOk`). Such a code goes through `enterCode` of `sale.js`, as a typed one and Enter do | `css/scan.css` | `qa/scan.js` (its QR codes: `qa/qr.js`) |
 | `../../ui/clients.js` | "Find client", **shared with the Catalogue**: the CRM session, the search, the client's card, the CRM's add form opened over it. What a tool puts in it (title, "No client", what "Use this client" does) is its `CLIENT_PANEL` | `../../ui/clients.css` | `qa/clients.js` |
 | `crmshim.js` | the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `../../ui/clients.css` | `qa/clients.js` |
@@ -148,17 +148,22 @@ The brand marks (`brand/`) are substituted as data URIs.
   words, or "in suspended sale #n".
   The hint in the empty box is the longest of three that fits its width, measured in its own letters (`searchHint`).
 - **The Scan button and the camera** (`scan.js`). Scan, beside the search box (under it on a phone), opens the back camera in a panel.
-  The seller holds the QR of the tag in the square; the camera closes with the first read, and the text goes through the search
-  as a typed code and Enter would, by all the rules above. One piece that can be sold is added and the till says "Added: …";
+  The seller holds the QR of the tag in the square; the camera closes with the first Delardi tag it reads, and the tag's code goes
+  through the search as a typed code and Enter would, by all the rules above. One piece that can be sold is added and the till says "Added: …";
   anything else shows what a typed search shows. No keyboard opens. One press of Scan reads one tag.
-  - **The picture stays on the device.** The page reads it there; no picture is sent or stored. Only the text of the QR is sent
-    to the search, as typed text is.
-  - **It reads QR codes only**, not the old striped barcodes: their number or the serial is typed, or scanned with a handheld
-    scanner, which types it into the search box.
-  - **Any QR counts for now.** The text of any QR, a brand's own or a link too, is searched as typed text (its first 80
-    characters) and mostly ends in "Nothing found". Control characters in it (a line break, a tab) become one space first; a QR
-    of nothing else is no read. **Still to come (part 2):** an exact match on the piece's own 12-digit tag code, and a
-    camera that accepts only such a code.
+  - **The picture stays on the device.** The page reads it there; no picture is sent or stored. Only the code of a Delardi tag is
+    sent to the search, as typed text is.
+  - **Only a Delardi tag is taken:** a QR that holds a tag code, twelve digits that begin with 2 and end in a check digit
+    (`tagCodeOk`, the twin of the database's `lbl_tag_code_ok`). For any other QR, a brand's own, a link or a serial, the line under
+    the picture says "This is not a Delardi tag" and the camera looks on: nothing is searched, and the text of that QR is not
+    shown. The line goes 3 seconds after the last such read. White space and control characters round a code do not count, and
+    a QR of nothing else is no read.
+  - **A tag code names one piece.** The search looks a valid tag code up among the tag codes alone, never as a serial, a barcode or
+    words. The tag of a sold piece shows that piece with "Sold" and adds nothing, also when others of its kind are in stock; so
+    with "Reserved" and the other states. A code of no piece ends in "Nothing found". Typed, or scanned with a handheld
+    scanner, a tag code does the same.
+  - **Old tags** without the Delardi QR are not for the camera: their striped barcode is scanned with a handheld scanner, which types
+    it into the search box, or the number or the serial is typed.
   - **The camera goes off** with Cancel, ✕, Escape, a tap beside the panel, another screen, Lock, and when the page goes to the
     background. An answer of the search that comes after the seller left the sale adds nothing and says nothing.
     One that comes after the sale on screen was replaced (suspended, resumed, posted, a new sale) adds nothing, and the till
@@ -167,11 +172,14 @@ The brand marks (`brand/`) are substituted as data URIs.
     first: that is the sale too. When the answer of "Sell this" comes first, the read is dropped, nearly always without a word, as a
     typed code would be (a piece added to the sale ends every search that is still open): the seller scans again.
   - **Limits:** the camera has no time limit of its own: with the panel left open, the idle lock or the iPad's sleep closes it.
-    Between a read and the answer of the search only the code in the box shows. A typed code has no guard against a changed
-    sale (as before the camera): its late answer joins the sale then on screen.
+    Between a read and the answer of the search only the code in the box shows.
+  - **A typed code**, a handheld scanner's too, has the same guard against a changed sale: when its answer comes after the sale on
+    screen was replaced, nothing is added, no list opens and the till says "The piece was not added: the sale on screen changed.
+    Enter it again." Unlike the camera's, its answer is still taken when the seller only left the screen or locked the till.
   - **No camera, not allowed, or it fails:** the panel says why, with "Try again"; the search box works as before. A camera
     that was given but sends no picture within 6 seconds has failed too; until the first picture the line says "Starting the
-    camera…". 10 seconds after the first picture, without a read, the line under it says how to hold the tag.
+    camera…". 10 seconds after the first picture, or after the last QR that was not a Delardi tag, the line
+    under it says how to hold the tag.
   - **"Details: …"** stands under "The camera could not be started", with a short code of what failed, the same in both
     languages: the browser's name of the refusal (`NotReadableError`, `OverconstrainedError`, `AbortError`…; `unknown` when it
     gives none), `no-picture`, `play` or `reader` with the name of the error, or `ended` (the camera stopped by itself). "Not
@@ -411,7 +419,7 @@ from the repository root) goes through them at every width, with the till's own 
 `api/README.md` (actions, shapes, 400/401/403/404/409 with `{error}`), and a
 second one for `crm-api` (`crmHandle`: unlock, ping, reference, clients,
 client, client_add, in `crm/src/api/index.ts`'s shapes). Every piece, rep,
-ticket and client in it is invented: serials `ZZ.00.xxxxx`, barcodes `200…`,
+ticket and client in it is invented: serials `ZZ.00.xxxxx`, barcodes `200…`, tag codes `29990000…`,
 clients `DLD-9xxx` / `PRS-9xxx`. The checks run in Chromium through Playwright: login, scan, a shared
 barcode, discounts and rounding, the Post guard, split payments, the cash
 notice, posting and the receipt, a 409, the idle lock (with Playwright's
