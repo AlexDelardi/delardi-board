@@ -110,7 +110,7 @@ for b in */src/build.py; do
   tool_suite() { (cd "$t/src" && python3 build.py >/dev/null && node qa/test.js); }
   run "$t page" tool_suite
 done
-for s in qa/*.cjs home/qa/api.test.cjs access/src/qa/api.test.cjs labels/src/qa/qr.test.cjs labels/src/qa/tagwords.test.cjs labels/src/qa/tagdraw.test.cjs; do run "$s" node "$s"; done
+for s in qa/*.cjs home/qa/api.test.cjs access/src/qa/api.test.cjs labels/src/qa/api.test.cjs labels/src/qa/qr.test.cjs labels/src/qa/tagwords.test.cjs labels/src/qa/tagdraw.test.cjs; do run "$s" node "$s"; done
 run "qa/check-builds.py" python3 qa/check-builds.py
 # public-check.py reads PRIVATE_WORDS itself (a file of words to refuse); the name says whether it was in force.
 OKLINE='^public-check: clean' run "qa/public-check.py${PRIVATE_WORDS:+ (with PRIVATE_WORDS)}" python3 qa/public-check.py

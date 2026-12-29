@@ -39,6 +39,7 @@ const SERVICES = [
   { name: "catalogue", file: "catalogue/src/api/index.ts", tool: "catalogue", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "reports_list" }, user: { can_manage_catalogue: false }, error: /Only the catalogue owner/, ok: "cat_reports" }] },
   { name: "assistant", file: "catalogue/src/api/assistant.ts", tool: "catalogue", probe: { action: "status" }, reaches: "rpc/ast_status", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_actor", noAccess: "This account does not have access to the assistant." },
   { name: "crm", file: "crm/src/api/index.ts", tool: "crm", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "add_note", id: "DLD-0001", note: "Zz" }, user: { can_edit_crm: false }, error: /can view client records but not change them/, ok: "rpc/crm_add_note" }, { body: { action: "export" }, user: { can_export_crm: false }, error: /cannot download client lists/, ok: "rpc/crm_export_record" }] },
+  { name: "labels-api", file: "labels/src/api/index.ts", tool: "labels", probe: { action: "start" }, reaches: "rpc/lbl_start", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_actor", noAccess: "This account does not have access to Labels." },
 ];
 const HOME = { name: "home", file: "home/api/index.ts" };
 

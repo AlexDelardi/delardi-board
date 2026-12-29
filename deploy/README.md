@@ -31,3 +31,11 @@ Who may use it: an active person with "See the Catalogue" and "Ask the assistant
 Order: (1) the database step `20270125_ast_01_assistant.sql`; (2) the merge (the pages show no button yet); (3) the key for Claude is present: the owner types it into Supabase as the function secret `ANTHROPIC_API_KEY` (never into a file, a chat or a command); (4) `py deploy/deploy.py assistant-api`; (5) last, once questions have been tried (below), it is switched on: `ast_settings.enabled` = true. Until the key is there and `ast_settings.enabled` is true, `status` answers `on: false` and the page shows no button. `{"action":"health"}` says whether the key is there (`claude`), never what it is.
 
 Questions can be tried before it is switched on: `question_run` takes a key of 32 characters or more whose SHA-256 stands in `cat_import_tokens` with purpose `assistant_run` and an `expires_at` that has not passed. A key is good for 200 questions; after that the answer is 429 `limit`. It costs real money and counts towards the month's budget.
+
+## Labels (`labels-api`)
+
+One source, `labels/src/api/index.ts`; its contract is `labels/src/api/README.md`. It needs no secret of its own: it reads the database's address and key as every other service does.
+
+Who may use it: an active person with "Print tags", given in Access. The database step gives the right to nobody, so until someone has it `start`, `list` and `record` answer 403 to everybody who is signed in.
+
+Order: (1) the database step `20270128_lbl_02_labels_tool.sql`; (2) the merge; (3) `py deploy/deploy.py labels-api`; (4) "Print tags" is switched on in Access for whoever prints. `{"action":"health"}` answers `{ok, key}` once it runs.
