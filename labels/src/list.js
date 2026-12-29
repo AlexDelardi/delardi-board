@@ -112,7 +112,7 @@ function renderScreen(main) {
       el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Brand") }), el("select", { id: "brand", onchange: (e) => setBrand(e.target.value) })),
       el("label", { class: "filter arrival" }, el("span", { class: "lbl", text: tr("Arrival") }), el("select", { id: "arrival", onchange: (e) => setArrival(e.target.value) })),
       el("label", { class: "filter grow" }, el("span", { class: "lbl", text: tr("Search") }), findBox(q))),
-    el("div", { id: "found-line" }),
+    el("div", { id: "found-line", role: "status" }),
     el("table", { class: "tbl pieces", id: "pieces" },
       el("thead", {}, el("tr", {},
         el("th", { scope: "col", class: "c-pick" }, el("label", { class: "pick" },
@@ -151,32 +151,43 @@ function pieceRow(p) {
     el("td", { class: "c-tag" }, tagState(p)));
 }
 let listTried = false;               // Try again was pressed: when the answer is there the keyboard goes back to the list
-// While a list is on its way the table says that it is busy; the pieces of before stay under it (data.js loadList).
+let boxHeld = null;                  // the tick box that held the keyboard when a list was asked for: "pick-all" or a piece's id
+// While a list is on its way the pieces of before stay (data.js loadList), dimmed, "Loading…" stands where their number was,
+// and none of them can be ticked: they are not what the filter asks for any more.
 function drawBusy() {
-  const table = $("#pieces");
+  const table = $("#pieces"), at = document.activeElement;
   if (!table) return;
+  if (S.loading && at && at.matches("#pieces .pick input")) boxHeld = at.id || at.closest("tr").getAttribute("data-id");
   if (S.loading) table.setAttribute("aria-busy", "true"); else table.removeAttribute("aria-busy");
+  table.classList.toggle("loading-list", S.loading && !!S.list);
+  drawFound();
+  drawChosen();
+}
+// The line over the table: how many were found, or the first 500 of how many. With no rows it is empty, and the table says why.
+function drawFound() {
+  const line = $("#found-line"), L = S.list, n = L ? L.pieces.length : 0, capped = !!L && L.total > n;
+  line.innerHTML = "";
+  if (L && S.loading) line.append(el("p", { class: capped ? "band" : "small", id: capped ? "list-cap" : "found", text: tr("Loading…") }));
+  else if (n) line.append(capped
+    ? el("p", { class: "band", id: "list-cap", text: tr("Showing the first {n} of {total}. Choose a brand or an arrival, or search.", { n, total: L.total }) })
+    : el("p", { class: "small", id: "found", text: pl(L.total, "piece") }));
 }
 // The pieces found, from S: how many, the rows, or what there is instead of them (on its way, nothing, not loaded).
 function drawList() {
-  const table = $("#pieces"), line = $("#found-line");
+  const table = $("#pieces");
   if (!table) return;                              // the start has not come, or the page is locked
   const L = S.list, body = table.tBodies[0];
-  drawBusy();
-  line.innerHTML = "";
-  if (L && L.pieces.length) line.append(L.total > L.pieces.length
-    ? el("p", { class: "band", id: "list-cap", text: tr("Showing the first {n} of {total}. Choose a brand or an arrival, or search.", { n: L.pieces.length, total: L.total }) })
-    : el("p", { class: "small", id: "found", text: pl(L.total, "piece") }));
   body.innerHTML = "";
   const whole = (...kids) => body.append(el("tr", { class: "empty" }, el("td", { colspan: String(COLS.length + 1) }, kids)));
   if (S.listErr) whole(errorBox("list-err", tr("Could not load the list."), S.listErr.say(), () => { listTried = true; loadList(); }));
   else if (!L) whole(el("p", { class: "loading", id: "list-loading", text: tr("Loading…") }));
   else if (!L.pieces.length) whole(el("div", { id: "list-empty" }, el("p", { class: "h2", text: tr("No pieces found.") }), el("p", { text: filterSaid() })));
   else body.append(...L.pieces.map(pieceRow));
-  drawChosen();
-  if (listTried && !S.loading) {
-    listTried = false;
-    const n = $("#list-err .btn") || $("#pick-all:enabled") || $("#q");
+  drawBusy();
+  if ((listTried || boxHeld) && !S.loading) {
+    const row = boxHeld && [...body.rows].find((r) => r.getAttribute("data-id") === boxHeld);
+    const n = (row && row.querySelector(".pick input")) || $("#list-err .btn") || $("#pick-all:enabled") || $("#q");
+    listTried = false; boxHeld = null;
     if (document.activeElement === document.body && n) n.focus({ preventScroll: true });
   }
 }
@@ -198,13 +209,17 @@ function clearChosen() {
   const n = $("#pick-all:enabled") || $("#q");     // "Clear" is gone with what it cleared
   if (n) n.focus({ preventScroll: true });
 }
-// The ticks, the head's box and the line under the page, from S.chosen.
+// The ticks, the head's box and the line under the page, from S.chosen. No box takes a tick while a list is on its way.
 function drawChosen() {
   const all = $("#pick-all"), n = S.chosen.size;
   if (!all) return;
-  for (const row of document.querySelectorAll("#pieces tbody tr[data-id]")) row.querySelector(".c-pick input").checked = S.chosen.has(row.getAttribute("data-id"));
+  for (const row of document.querySelectorAll("#pieces tbody tr[data-id]")) {
+    const box = row.querySelector(".c-pick input");
+    box.checked = S.chosen.has(row.getAttribute("data-id"));
+    box.disabled = S.loading;
+  }
   const here = shown().filter((p) => S.chosen.has(p.piece_id)).length, rows = S.listErr ? 0 : shown().length;
-  all.disabled = !rows;
+  all.disabled = !rows || S.loading;
   all.checked = rows > 0 && here === rows;
   all.indeterminate = here > 0 && here < rows;
   $("#chosen-count").textContent = n ? tr("{n} chosen", { n }) : tr("Nothing chosen");

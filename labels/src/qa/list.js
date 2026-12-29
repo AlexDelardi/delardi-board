@@ -167,6 +167,122 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // The pieces of before stay while a newer list is on its way: the page says so, and nothing can be ticked in them. The
+  // answer is held in the browser until the check lets it go, so what is read is read while it is on its way.
+  await run("on its way", async () => {
+    const { ctx, page, errors, net } = await setup(browser, wide);
+    await page.evaluate(() => { const ask = window.fetch; window.fetch = async (...a) => { const r = await ask(...a); await window.__held; return r; }; });
+    const hold = () => page.evaluate(() => { window.__held = new Promise((r) => { window.__letGo = r; }); });
+    const letGo = async () => { await page.evaluate(() => window.__letGo()); await still(page); };
+    const under = () => page.evaluate(() => S.loading === true);
+    // dim: how strongly the table is drawn, once its fade is over
+    const look = async () => { await page.waitForTimeout(200); return page.evaluate(() => { const t = document.querySelector("#pieces"), rows = [...t.querySelectorAll("tbody tr[data-id] input")];
+      return { line: document.querySelector("#found-line").textContent, dim: t.classList.contains("loading-list") && Number(getComputedStyle(t).opacity) < 0.7, rows: rows.length, off: rows.filter((b) => b.disabled).length, all: document.querySelector("#pick-all").disabled }; }); };
+    // a press at the middle of a thing, whether it takes one or not
+    const press = async (sel) => { const r = await page.$eval(sel, (n) => { const b = n.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }); await page.mouse.click(r[0], r[1]); };
+    const row = (n) => `#pieces tr[data-id="${mock.id(n)}"]`;
+    const said = async () => { const b = await bar(page); return [b.n, b.count, (await picked(page)).join()].join(" / "); };
+    const focusOn = () => page.evaluate(() => { const n = document.activeElement; return n.id || (n.closest("tr[data-id]") ? n.closest("tr[data-id]").getAttribute("data-id") : n.localName); });
+    check("on its way: the line over the table is announced when it changes", (await page.getAttribute("#found-line", "role")) === "status");
+    let now = await look();
+    check("on its way: before, the rows are live and not dimmed", now.line === "23 pieces" && !now.dim && now.rows === 23 && now.off === 0 && !now.all, now);
+    await tick(page, "ZZ.LBL.0002");
+    await hold();
+    await page.click('#which [data-which="price_changed"]');
+    now = await look();
+    check("on its way: the line says \"Loading…\" and the old count is gone", now.line === "Loading…" && (await under()), now);
+    check("on its way: the rows of before stay, dimmed", now.rows === 23 && now.dim, now);
+    check("on its way: every row's tick box and the head's are disabled", now.off === 23 && now.all, now);
+    await press("#pieces thead .c-pick input");
+    check("on its way: a press on the head's tick box chooses nothing", (await said()) === "1 / 1 chosen / ZZ.LBL.0002", await said());
+    await press(row(1) + " .c-pick input"); await press(row(3) + " .c-pick label"); await press(row(4) + " .c-name");
+    check("on its way: a press on a row's tick box or on the row chooses nothing", (await said()) === "1 / 1 chosen / ZZ.LBL.0002", await said());
+    await press(row(2) + " .c-pick input");
+    check("on its way: and takes nothing off", (await said()) === "1 / 1 chosen / ZZ.LBL.0002" && (await under()), await said());
+    await page.evaluate(() => setLang("ru"));
+    now = await look();
+    check("on its way: in Russian, and a change of language leaves the rows dimmed and disabled", now.line === "Загружаем…" && now.dim && now.off === 23 && now.all && (await under()), now);
+    await page.evaluate(() => setLang("en"));
+    await letGo();
+    now = await look();
+    check("on its way: the answer brings its own rows, live and not dimmed, and their number", now.line === "2 pieces" && !now.dim && now.rows === 2 && now.off === 0 && !now.all && (await column(page, "serial")).join() === "ZZ.LBL.0022,ZZ.LBL.0027", now);
+    check("on its way: what was chosen before is still chosen, and nothing else", (await said()) === "1 / 1 chosen / " && (await page.evaluate(() => chosenList().map((p) => p.serial).join())) === "ZZ.LBL.0002", await said());
+    await page.click("#pieces thead .c-pick label");
+    check("on its way: and then the head's tick box takes the two", (await said()) === "3 / 3 chosen / ZZ.LBL.0022,ZZ.LBL.0027", await said());
+    // Clear works meanwhile, and gives nothing back to tick
+    await hold();
+    await page.click('#which [data-which="all"]');
+    await page.click("#chosen-clear");
+    now = await look();
+    check("on its way: Clear works, and the tick boxes stay disabled after it", (await said()) === "0 / Nothing chosen / " && now.off === 2 && now.all && now.line === "Loading…" && (await under()), [await said(), now]);
+    // a newer request takes the place of the one on its way
+    await page.click('#which [data-which="no_tag"]');
+    now = await look();
+    check("on its way: another filter meanwhile is asked for, and the page still says so", callsOf("list").length === 4 && now.line === "Loading…" && now.off === 2, [callsOf("list").length, now]);
+    await letGo();
+    now = await look();
+    check("on its way: the newer list, live", now.line === "23 pieces" && !now.dim && now.off === 0 && !now.all && now.rows === 23, now);
+    // the search keeps the keyboard and the place in what is typed
+    await hold();
+    await page.focus("#q");
+    await page.keyboard.type("zz.l.0001");
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+    await page.waitForFunction(() => S.loading);
+    await page.keyboard.type("b");
+    const caret = () => page.$eval("#q", (q) => (document.activeElement === q ? "" : "not in #q: ") + q.value + " @ " + q.selectionStart);
+    check("on its way: typing goes on in the search box", (await caret()) === "zz.lb.0001 @ 5" && (await under()), await caret());
+    await page.keyboard.type("l");
+    await page.waitForFunction(() => !qTimer);
+    now = await look();
+    check("on its way: and the page says so meanwhile", now.line === "Loading…" && now.dim && now.off === 23 && (await under()), now);
+    await letGo();
+    check("on its way: after the answer the keyboard and its place are where they were", (await caret()) === "zz.lbl.0001 @ 6" && (await column(page, "serial")).join() === "ZZ.LBL.0001", await caret());
+    await search(page, "");
+    // a tick box that held the keyboard has it again when the answer is there
+    for (const [name, sel, at] of [["the head's tick box", "#pick-all", "pick-all"], ["a row's tick box", row(3) + " .c-pick input", mock.id(3)]]) {
+      await hold();
+      await page.evaluate((s) => { document.querySelector(s).focus(); loadList(); }, sel);
+      await page.waitForTimeout(100);
+      await page.keyboard.press("Space");
+      const during = await said();
+      await letGo();
+      check(`on its way: ${name} that held the keyboard: Space chooses nothing meanwhile, and the keyboard is on it again after`, during === "0 / Nothing chosen / " && (await said()) === during && (await focusOn()) === at, [during, await said(), await focusOn()]);
+    }
+    // nothing found, and then on its way: no "No pieces found." that reads as the answer
+    await search(page, "zzzz");
+    await hold();
+    await page.click('#which [data-which="all"]');
+    now = await look();
+    check("on its way: after a list that found nothing too", now.line === "Loading…" && now.dim && now.all, now);
+    await letGo();
+    check("on its way: nothing found again: the line is empty and the words are not dimmed", (await look()).line === "" && !(await look()).dim && !!(await page.$("#list-empty")), await look());
+    await search(page, "");
+    // it fails
+    await hold(); net.list = ["refused"];
+    await page.click('#which [data-which="no_tag"]');
+    await letGo();
+    now = await look();
+    check("on its way: a list that fails is not dimmed and not \"Loading…\"", now.line === "" && !now.dim && !!(await page.$("#list-err")), now);
+    // Try again: no rows, so "Loading…" stands in their place, once and undimmed, as at the first load
+    await hold();
+    await page.click("#list-err .btn");
+    now = await look();
+    check("on its way: with no rows to keep, \"Loading…\" stands in their place, once and not dimmed", (await words(page, "#list-loading")) === "Loading…" && now.line === "" && !now.dim && now.all, now);
+    await letGo();
+    check("on its way: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // over the cap: the sentence of the 500 gives way too
+    mock.reset(); mock.upTo(612);
+    const many = await setup(browser, wide, { keep: true, net: {} });
+    many.net.list = [1500];
+    await many.page.click('#which [data-which="price_changed"]');
+    check("on its way: \"Showing the first 500 of …\" gives way to \"Loading…\"", (await words(many.page, "#found-line")) === "Loading…" && (await many.page.evaluate(() => S.loading)), await words(many.page, "#found-line"));
+    await still(many.page);
+    check("on its way: and the new number follows", (await words(many.page, "#found-line")) === "2 pieces" && many.errors.length === 0, [await words(many.page, "#found-line"), many.errors]);
+    await many.ctx.close();
+    mock.reset();
+  });
+
   await run("rows", async () => {
     const { ctx, page, errors } = await setup(browser, wide);
     await which(page, "all");

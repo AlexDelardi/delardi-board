@@ -115,7 +115,7 @@ async function loadList() {
   clearTimeout(qTimer); qTimer = null;
   const seq = ++listSeq, stays = !!S.list && !S.listErr;
   S.loading = true; S.listErr = null;
-  if (stays) drawBusy(); else drawList();          // list.js: the pieces of before stay until the answer; "Loading…" where there are none
+  if (stays) drawBusy(); else drawList();          // list.js: the pieces of before stay until the answer, dimmed and not to be ticked; "Loading…" where there are none
   try {
     const d = await api("list", { filter: filterSent() });
     if (seq !== listSeq) return;
