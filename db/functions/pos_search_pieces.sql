@@ -12,16 +12,24 @@ declare
   v_mode text := coalesce(p_mode, (select mode from pos_settings where id = 1));
   v_ids  uuid[];
   v_words text[];
+  -- a tag code pasted from a sheet or a message can hold spaces, also the no-break ones \s does not know
+  v_code text := regexp_replace(v_q, '[\s\u00A0\u202F]', '', 'g');
+  v_tag  boolean := lbl_tag_code_ok(v_code);
 begin
   if v_q = '' then return '[]'::jsonb; end if;
   if v_mode not in ('training', 'live') then raise exception 'mode must be training or live'; end if;
 
-  select array_agg(piece_id) into v_ids from ops_pieces where barcode = v_q;
-  if v_ids is null then
+  -- a valid tag code is that piece or nothing: never tried as a barcode, a serial or words
+  if v_tag then
+    select array_agg(piece_id) into v_ids from ops_pieces where tag_code = v_code;
+  else
+    select array_agg(piece_id) into v_ids from ops_pieces where barcode = v_q;
+  end if;
+  if v_ids is null and not v_tag then
     select array_agg(piece_id) into v_ids from ops_pieces
      where upper(regexp_replace(serial, '\s', '', 'g')) = upper(regexp_replace(v_q, '\s', '', 'g'));
   end if;
-  if v_ids is null then
+  if v_ids is null and not v_tag then
     -- each word with \ % _ escaped, so it matches literally; every word must be found in one of the fields
     select array_agg('%' || regexp_replace(w, '([\\%_])', '\\\1', 'g') || '%') into v_words
       from regexp_split_to_table(v_q, '\s+') w where w <> '';
@@ -58,7 +66,7 @@ begin
                       left join cat_models m on m.model_id = o.model_id
                       left join cat_variants v on v.variant_id = o.variant_id
                       left join pos_draft_lines h on h.piece_id = o.piece_id and h.mode = v_mode
-                     where o.piece_id = any(v_ids) and o.state not in ('in_transit', 'not_received')
+                     where o.piece_id = any(v_ids) and (v_tag or o.state not in ('in_transit', 'not_received'))
                      order by (o.state = 'in_stock' and h.draft_id is null) desc, o.brand,
                               coalesce(o.article, m.article) nulls last, o.serial
                      limit 20) r) x), '[]'::jsonb);

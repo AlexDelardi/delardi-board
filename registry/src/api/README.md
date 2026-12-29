@@ -86,7 +86,9 @@ never carries `seller_raw`, `card_no`, `source_file` or a line's raw `extra`.
   each once.
 
 ### `search {token, q}` — post
-Looks the text up in the current mode (`pos_search_pieces(q, mode)`): an exact
+Looks the text up in the current mode (`pos_search_pieces(q, mode)`). A valid
+tag code (the 12 digits on a Delardi tag, spaces ignored) gives the one piece that
+holds it, in any state, or no pieces, and nothing else is tried. Any other text: an exact
 barcode, else an exact serial, else every word literally in serial, article,
 brand, collection or model name. At most 20, sellable first. Empty `q` → no pieces.
 → `{ mode, pieces: [ { piece_id, serial, barcode, brand, article, collection,
