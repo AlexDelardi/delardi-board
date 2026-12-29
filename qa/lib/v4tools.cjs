@@ -58,7 +58,7 @@ const HOME_NO = ['inventory', 'performance', 'access'], HOME_SET = ['home.tiles'
 const HOME_NEWS = [{ id: 1, published_at: '2026-11-16T07:00:00Z', title: { en: 'Zz a new page', ru: 'Зз новая страница' }, body: { en: 'Zz the first line.\nZz the second line.', ru: 'Зз первая строка.\nЗз вторая строка.' } }];
 const signIn = (code) => async (page) => { await page.waitForSelector('#signin:not([hidden])'); await page.fill('#pass', code); await page.click('#signin button[type=submit]'); };
 const homeExp = (st, m) => { const no = st.noRight || [];
-  return { tools: require('../../ui/registry.json').map(r => ({ id: r.id, name: r.short, href: r.id + '/', open: !no.includes(r.id) })), planned: 2, unread: m.world.unread, mayAccess: !no.includes('access'),
+  return { tools: require('../../ui/registry.json').map(r => ({ id: r.id, name: r.short, href: r.id + '/', open: !no.includes(r.id) })), planned: 1, unread: m.world.unread, mayAccess: !no.includes('access'),
     words: { no: { en: 'No access', ru: 'Нет доступа' }, soon: { en: 'Coming soon', ru: 'Скоро' } } }; };
 // A state of inventory/src/qa/states.js by its name, with what this suite adds to it.
 const INVENTORY = require(path.join(ROOT, 'inventory/src/qa/states.js'));

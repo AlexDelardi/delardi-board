@@ -118,7 +118,7 @@ const dir = (id) => DIR[id] || id;
     w.hubDown = false;
     await signIn(page, "rep");
     await page.waitForSelector("#tools:not([hidden])");
-    check("signed in: the cards, greyed where there is no access, Access too", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off access:off planned:labels:off planned:website:off", await shown(page));
+    check("signed in: the cards, greyed where there is no access, Access too", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off labels access:off planned:website:off", await shown(page));
     check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent(WHO)) === "Zz Rita Rep" && await vis(page, LOCK) && !(await vis(page, "#signin")));
     check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
       && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
@@ -133,7 +133,7 @@ const dir = (id) => DIR[id] || id;
     check("Lock: back to the sign-in card, the session ended here and on the server", (await stored(page)) === null && !(await vis(page, "#tools")) && w.calls.some((c) => c.action === "lock" && c.token === st.token) && !w.sessions[st.token]);
     await signIn(page, "boss");
     await page.waitForSelector("#tools:not([hidden])");
-    check("access manager: seven cards, none greyed, then the two tools still to come", (await shown(page)) === "registry inventory crm catalogue tasks performance access planned:labels:off planned:website:off", await shown(page));
+    check("access manager: eight cards, none greyed, then the tool still to come", (await shown(page)) === "registry inventory crm catalogue tasks performance labels access planned:website:off", await shown(page));
     await Promise.all([page.waitForURL(BASE + "registry/"), page.click('.tool[data-tool="registry"]')]);
     check("an open card goes to its tool", true);
     check("no script errors", errors.length === 0, errors.join(" | "));
@@ -641,7 +641,7 @@ const dir = (id) => DIR[id] || id;
       check("the right is " + (on ? "given" : "taken") + " while the page is open: the tile is " + (on ? "a link" : "no link") + ", the keyboard stays on it", x.tag === tag && x.off === !on && (await page.evaluate(() => document.activeElement.getAttribute("data-tool"))) === "inventory", x);
     }
     // the keyboard on a tile still to come, and what was said about it, stay too
-    for (const id of ["labels", "website"]) {
+    for (const id of ["website"]) {
       await page.focus('[data-planned="' + id + '"]'); await page.keyboard.press("Enter");
       w.tools["Zz Rita Rep"].inventory = !w.tools["Zz Rita Rep"].inventory;
       await page.clock.fastForward(61000); await comeBack(page); await page.waitForTimeout(300);
@@ -694,7 +694,7 @@ const dir = (id) => DIR[id] || id;
       check(key + ": Escape closes the message", (await now(page)).says === "");
     }
     const tap = (sel) => page.click(sel, { force: true }).then(() => page.waitForTimeout(100));
-    await tap('[data-planned="labels"]'); await tap('[data-tool="performance"]');
+    await tap('[data-planned="website"]'); await tap('[data-tool="performance"]');
     check("a second greyed tile: one message, the new one", (await page.$$("#say .toast")).length === 1 && (await now(page)).says === EN_NO);
     await page.mouse.click(640, 5); await page.waitForTimeout(100);
     check("a tap elsewhere: the message goes", (await now(page)).says === "");

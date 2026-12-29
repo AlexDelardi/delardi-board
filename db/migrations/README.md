@@ -1,7 +1,8 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. All of them are live today; the last, `20270127_lbl_01_tag_code.sql` (Labels: the tag code, the last section), since 29 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
+and the ones gone live since the baseline was last refreshed. One waits for its go-live today:
+`20270128_lbl_02_labels_tool.sql` (Labels: the tool, the last section). The others are live; the last of them, `20270127_lbl_01_tag_code.sql` (Labels: the tag code), since 29 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
 refreshed, and only then moves to `archive/`: `20270122_cat_reserve_01_client.sql`, `20270123_cat_photo_01_shared_file.sql`
 and `20270124_perf_big_01_ticket.sql` ("Performance: the big ticket bonus", live since 28 Dec 2026; its scheme's rule is
 a data row put in after the merge), `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
@@ -805,3 +806,46 @@ Once tags are printed the undo is not run. What to do instead:
 - **The sequence is never set back.** If `lbl_tag_code_seq` is behind the highest running number on a piece, a write that
   needs a new code fails on the unique index `ops_pieces_tag_code_key` (and a caller such as `ops_edit_state` may report
   that as a duplicate serial).
+
+## Labels: the tool
+
+`20270128_lbl_02_labels_tool.sql` (design approved by Alex, 29 Dec 2026). **Waits for go-live.** What the Labels page stands
+on: a right, the tool's entry, the record of prints and five functions. The page and its service (`labels-api`) come after
+this step; until they are there, nothing calls the functions.
+
+- **The right** `board_users.can_print_tags` ("Print tags"), false by default. The step gives it to nobody: it is switched on
+  in Access, person by person. `acc_right_keys()` names it directly before `can_manage_access`.
+- **The entry** `labels` in `app_tools`: "Label Printing" / «Печать бирок», seventh, opened by the new right, greyed without
+  it. `access` moves from the seventh place to the eighth. `ui/registry.json` holds the same entry.
+- **`lbl_prints`**, the record: one row per piece and batch (`unique (batch_id, piece_id)`), with the store, the tag code,
+  the layout (`tag_58x31` or `dumbbell_56x13`), the price that was on the paper, whether it was a reprint, who confirmed it
+  and when. A batch is one press of Print on the page. A piece that has a print cannot be deleted from the register.
+- **`lbl_me(actor)`**: `{"name"}` for an active person with the right; anybody else gets "This account does not have access
+  to Labels." `lbl_start`, `lbl_list` and `lbl_record` ask it first.
+- **`lbl_rows()`**: the pieces a tag is printed for (a tag code, and in stock, reserved, booked out or damaged), each with
+  what its tag says, its arrival date as Inventory shows it (`stk_piece_arrived`), its newest print and how many it has.
+  The other three read it; it asks for no person and nothing else calls it.
+- **`lbl_start(actor)`**: who asks; how many pieces are in store, have no tag yet, or have a tag with another price than
+  today's; the brands by name; the arrivals (brand and date) newest first, those without a date last. An arrival's `key` is
+  the brand, `|`, and the date or nothing.
+- **`lbl_list(actor, filter)`**: at most 500 pieces and the `total`. `which` is `no_tag` (the start, also for any other
+  word), `price_changed` or `all`; `brand` and `arrival` as `lbl_start` gives them; `q` of twelve digits, however spaced, is
+  a whole tag code, anything else is a part of the serial or of the article in any case, or the whole barcode. A piece's
+  `tag` is `none`, `ok`, or `price_changed` when the price of its newest print is not today's.
+- **`lbl_record(actor, batch, layout, pieces)`**: 1 to 500 of `{"piece_id", "tag_code", "price_uzs"}`. Every piece must be on
+  file with that very code, or the whole batch is refused ("A piece in this batch is not on file with that code. Load the
+  list again.") and nothing is written. The same batch sent again writes nothing more. A piece sold since the list was read
+  is recorded and left out of the answer. Also refused: an unknown layout, no pieces, more than 500.
+
+Order: this migration, the drift check and its record, a read-only look (below), then the merge with the page, then the
+service `labels-api`. The pages that are live take the list of tools from the database when a person signs in, so from the
+database step on their menus and the home page list Labels, greyed with "No access" for everybody, because nobody holds
+the right yet; the home page of before the merge keeps its "Coming soon" tile for Labels beside it until the merge.
+The read-only look after the step, each answer a count or a yes/no: the statement `python3 ui/inline_registry.py
+--production-check` prints (`registry_rows` is 8, the three `..._open` counts are 0, `registry_matches` is true: the
+database's list of tools equals `ui/registry.json`); `labels` is at position 7 and `access` at 8; `board_users` has the
+column and nobody holds the right; `lbl_prints` is there and empty; and the row of `db/checks/drift.sql` equals
+`db/checks/drift.expected`.
+Undo: `db/rollback/lbl_02_labels_tool_rollback.sql` (the functions, the record with every row in it, the entry and the right
+go; Access is the seventh tool again; the tag codes of part 1 stay). Take the page and the service away first. Test:
+`db/tests/lbl_t2_labels_tool.sql`; `ops_t5_freeze_copy.sql` undoes this step first and applies it again.

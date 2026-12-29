@@ -10,16 +10,16 @@ begin
   assert not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%passcode_hash%'), 'no function names the old column';
 
   insert into board_users(name, signin_hash, active, can_view_sales, can_post_sales, can_view_stock, can_manage_stock, can_view_crm, can_edit_crm,
-      can_view_catalogue, can_manage_catalogue, can_use_floor_tasks, can_use_backoffice_tasks, can_view_performance, can_manage_access) values
-    ('Zz All',  'zz-h1', true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true),
-    ('Zz Rep',  'zz-h2', true,  false, true,  false, true,  true,  false, true,  false, false, true,  false, false),
-    ('Zz None', 'zz-h3', true,  false, false, false, false, false, true,  false, true,  false, false, false, false),
-    ('Zz Gone', 'zz-h4', false, true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true);
+      can_view_catalogue, can_manage_catalogue, can_use_floor_tasks, can_use_backoffice_tasks, can_view_performance, can_manage_access, can_print_tags) values
+    ('Zz All',  'zz-h1', true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true),
+    ('Zz Rep',  'zz-h2', true,  false, true,  false, true,  true,  false, true,  false, false, true,  false, false, false),
+    ('Zz None', 'zz-h3', true,  false, false, false, false, false, true,  false, true,  false, false, false, false, false),
+    ('Zz Gone', 'zz-h4', false, true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true,  true);
 
   assert not has_function_privilege('anon', 'public.hub_tools(text)', 'execute') and not has_function_privilege('authenticated', 'public.hub_open(text,text,text)', 'execute'), 'closed to the page';
 
   t := hub_tools('Zz All');
-  assert (select bool_and(value::boolean) from jsonb_each_text(t)) and (select count(*) from jsonb_each(t)) = 9, 'every right: every tool';
+  assert (select bool_and(value::boolean) from jsonb_each_text(t)) and (select count(*) from jsonb_each(t)) = 10, 'every right: every tool';
   t := hub_tools('Zz Rep');
   assert (t->>'registry')::boolean and not (t->>'inventory')::boolean and (t->>'crm')::boolean and not (t->>'crm_edit')::boolean and (t->>'catalogue')::boolean
      and not (t->>'catalogue_manage')::boolean and (t->>'tasks')::boolean and not (t->>'performance')::boolean and not (t->>'access')::boolean,

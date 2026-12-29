@@ -2,7 +2,7 @@
 // and qa/lib/v4tools.cjs. world() makes one server's state; hub(world, body) answers one call as [status, json].
 "use strict";
 // The tools map as hub-api answers it: each tool once, under its id (hub_tools); an old label is still accepted as input.
-const ALL = { registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: true, crm_edit: true, catalogue_manage: true };
+const ALL = { registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, labels: true, access: true, crm_edit: true, catalogue_manage: true };
 const REP = Object.assign({}, ALL, { inventory: false, performance: false, access: false, crm_edit: false, catalogue_manage: false });
 const ID_OF = { sales: "registry", stock: "inventory", perf: "performance" };   // as tool_id() resolves an old label
 

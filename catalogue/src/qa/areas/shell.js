@@ -41,7 +41,7 @@ module.exports = async (browser) => {
     // the tools, in the kit's menu, as in every tool
     await openMenu(page);
     const toolItems = await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()).join("|"));
-    ok(toolItems === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Catalogue"
+    ok(toolItems === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Labels|Access" && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Catalogue"
       && (await page.getAttribute('#kit-menu a[href="../crm/"]', "href")) === "../crm/", "the menu lists every tool, this one marked: " + toolItems);
     await page.keyboard.press("Escape");
     ok(!(await page.$("#kit-menu")), "Escape closes the menu");

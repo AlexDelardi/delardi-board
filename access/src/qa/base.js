@@ -24,7 +24,7 @@ module.exports = async (run, browser) => {
     check("name: 1280 px — wordmark, rule, full name, person, Lock, burger", (await barParts(page)) === "brand,rule,title,person,lock,burger" && (await page.textContent("header.kit-head [data-part=person]")) === "Zz Tessa Boss", await barParts(page));
     check("name: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head .kit-lang")));
     await openMenu(page);
-    check("name: the menu lists the registry's tools, Access marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+    check("name: the menu lists the registry's tools, Access marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Labels", "Access"])
       && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Access");
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     check("menu: this tool's sections are its tabs, People current", (await secs()) === "People=#/people*,Rights=#/rights,Devices=#/devices,Notices=#/notices,Logins=#/logins", await secs());

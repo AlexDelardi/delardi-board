@@ -8,15 +8,15 @@ begin
   assert not has_function_privilege('anon', 'public.tool_id(text)', 'execute') and not has_function_privilege('authenticated', 'public.tool_id(text)', 'execute'), 'tool_id closed to the page';
 
   r := hub_registry();
-  assert jsonb_typeof(r) = 'array' and jsonb_array_length(r) = 7, 'seven tools: ' || r::text;
+  assert jsonb_typeof(r) = 'array' and jsonb_array_length(r) = 8, 'eight tools: ' || r::text;
   select array_agg(x->>'id' order by o) into ids from jsonb_array_elements(r) with ordinality a(x, o);
-  assert ids = array['registry', 'inventory', 'crm', 'catalogue', 'tasks', 'performance', 'access'], 'ids in order: ' || ids::text;
+  assert ids = array['registry', 'inventory', 'crm', 'catalogue', 'tasks', 'performance', 'labels', 'access'], 'ids in order: ' || ids::text;
   assert r->0 @> '{"id":"registry","aliases":["sales"],"short":{"en":"Registry","ru":"Касса"}}'::jsonb, 'first entry: ' || (r->0)::text;
   assert r->1 @> '{"aliases":["stock"],"name":{"en":"Inventory Management","ru":"Склад"}}'::jsonb, 'second entry';
   assert r->5 @> '{"aliases":["perf"],"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"}}'::jsonb, 'sixth entry';
   assert r->4 @> '{"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"}}'::jsonb, 'tasks names';
-  assert r->6 @> '{"id":"access","no_right":"grey","art":"access.svg"}'::jsonb, 'access is greyed without the right (since wave 6; it was hidden)';
-  assert (select count(*) from jsonb_array_elements(r) x where x->>'no_right' = 'grey') = 7, 'and so is every other tool';
+  assert r->7 @> '{"id":"access","no_right":"grey","art":"access.svg"}'::jsonb, 'access is greyed without the right (since wave 6; it was hidden)';
+  assert (select count(*) from jsonb_array_elements(r) x where x->>'no_right' = 'grey') = 8, 'and so is every other tool';
   assert not exists (select 1 from jsonb_array_elements(r) x where x ? 'open_rights' or x ? 'rights'), 'no rights in the registry';
   assert not exists (select 1 from jsonb_array_elements(r) x where coalesce(x->'desc'->>'en', '') = '' or coalesce(x->'desc'->>'ru', '') = ''), 'every tool has both descriptions';
   assert r->0->'desc'->>'en' = 'Sell a piece, take payment, print the receipt, find any ticket.', 'description kept word for word';
@@ -37,7 +37,7 @@ begin
   assert (t->>'registry')::boolean and not (t ? 'sales'), 'selling opens registry, answered under its id only';
   assert not (t->>'inventory')::boolean and not (t ? 'stock') and not (t->>'access')::boolean, 'nothing else opens';
   assert t ? 'crm_edit' and t ? 'catalogue_manage' and jsonb_typeof(t->'performance') = 'boolean' and not (t ? 'perf'), 'extras kept, no old label';
-  assert (select count(*) from jsonb_each(t)) = 9, 'seven ids, two extras: ' || t::text;
+  assert (select count(*) from jsonb_each(t)) = 10, 'eight ids, two extras: ' || t::text;
   t := hub_tools('Zz Nothing');
   assert not (select bool_or(value::boolean) from jsonb_each_text(t)), 'every right off: all false';
   t := hub_tools('Zz Wide');
@@ -47,25 +47,25 @@ begin
 
   -- a row switched off leaves the registry and the answer
   update app_tools set active = false where id = 'access';
-  assert jsonb_array_length(hub_registry()) = 6 and not exists (select 1 from jsonb_array_elements(hub_registry()) x where x->>'id' = 'access'), 'off row leaves hub_registry';
+  assert jsonb_array_length(hub_registry()) = 7 and not exists (select 1 from jsonb_array_elements(hub_registry()) x where x->>'id' = 'access'), 'off row leaves hub_registry';
   assert not (hub_tools('Zz Wide') ? 'access') and tool_id('access') is null, 'off row leaves hub_tools and tool_id';
   update app_tools set active = true where id = 'access';
 
-  -- an eighth tool appears with no function change
+  -- a ninth tool appears with no function change
   insert into app_tools(id, position, name_en, short_en, name_ru, short_ru, desc_en, desc_ru, art, open_rights, no_right)
-    values ('zzextra', 8, 'Zz Extra', 'Zz', 'Зз Экстра', 'Зз', 'Zz tool.', 'Зз.', 'zzextra.webp', '{can_view_crm}', 'grey');
-  assert jsonb_array_length(hub_registry()) = 8 and hub_registry()->7->>'id' = 'zzextra', 'eighth row in hub_registry, last';
-  assert (hub_tools('Zz Wide')->>'zzextra')::boolean and not (hub_tools('Zz Nothing')->>'zzextra')::boolean, 'eighth row in hub_tools';
+    values ('zzextra', 9, 'Zz Extra', 'Zz', 'Зз Экстра', 'Зз', 'Zz tool.', 'Зз.', 'zzextra.webp', '{can_view_crm}', 'grey');
+  assert jsonb_array_length(hub_registry()) = 9 and hub_registry()->8->>'id' = 'zzextra', 'ninth row in hub_registry, last';
+  assert (hub_tools('Zz Wide')->>'zzextra')::boolean and not (hub_tools('Zz Nothing')->>'zzextra')::boolean, 'ninth row in hub_tools';
 
   -- the table's own rules
   begin insert into app_tools(id, position, name_en, short_en, name_ru, short_ru, desc_en, desc_ru, art, open_rights, no_right)
-    values ('Bad1', 9, 'a', 'a', 'a', 'a', 'a', 'a', 'a', '{}', 'grey'); ok := false; exception when check_violation then ok := true; end;
+    values ('Bad1', 10, 'a', 'a', 'a', 'a', 'a', 'a', 'a', '{}', 'grey'); ok := false; exception when check_violation then ok := true; end;
   assert ok, 'id must be lower-case letters';
   begin insert into app_tools(id, position, name_en, short_en, name_ru, short_ru, desc_en, desc_ru, art, open_rights, no_right)
-    values ('zzother', 8, 'a', 'a', 'a', 'a', 'a', 'a', 'a', '{}', 'grey'); ok := false; exception when unique_violation then ok := true; end;
+    values ('zzother', 9, 'a', 'a', 'a', 'a', 'a', 'a', 'a', '{}', 'grey'); ok := false; exception when unique_violation then ok := true; end;
   assert ok, 'position is unique';
   begin insert into app_tools(id, position, name_en, short_en, name_ru, short_ru, desc_en, desc_ru, art, open_rights, no_right)
-    values ('zzother', 9, 'a', 'a', 'a', 'a', 'a', 'a', 'a', '{}', 'show'); ok := false; exception when check_violation then ok := true; end;
+    values ('zzother', 10, 'a', 'a', 'a', 'a', 'a', 'a', 'a', '{}', 'show'); ok := false; exception when check_violation then ok := true; end;
   assert ok, 'no_right is grey or hide';
 
   -- bad rows are refused, with a plain message, before they can reach sign-in

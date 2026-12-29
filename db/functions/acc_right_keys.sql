@@ -14,6 +14,7 @@ AS $function$
     'can_view_stock', 'can_manage_stock', 'can_edit_stock', 'can_view_cost',
     'can_view_performance', 'can_edit_performance', 'can_view_manager_kpis', 'can_view_my_performance',
     'can_use_floor_tasks', 'can_use_backoffice_tasks', 'can_manage_tasks', 'can_view_sensitive', 'can_view_email_suggestions',
+    'can_print_tags',
     'can_manage_access', 'can_view_logins']
 $function$;
 revoke execute on function public.acc_right_keys() from public, anon, authenticated;

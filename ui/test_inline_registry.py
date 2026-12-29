@@ -126,13 +126,13 @@ class ProductionCheck(unittest.TestCase):
     @unittest.skipUnless(local_db_up(), 'the local database is not running (db/dev/local_db.sh start)')
     def test_against_the_local_database(self):
         row = self.run_sql(ir.production_check_sql())
-        self.assertEqual(row, ['7', '0', '0', '0', '0', '0', 't'])
+        self.assertEqual(row, ['8', '0', '0', '0', '0', '0', 't'])
 
         def m(d):
             d[0]['desc']['ru'] = d[0]['desc']['ru'].replace('Продать', 'Продавать', 1)
         self.assertNotEqual(self.copy(m).read_text(encoding='utf-8'), self.copy().read_text(encoding='utf-8'))
         row = self.run_sql(ir.production_check_sql(self.copy(m)))
-        self.assertEqual(row[:6], ['7', '0', '0', '0', '0', '0'])
+        self.assertEqual(row[:6], ['8', '0', '0', '0', '0', '0'])
         self.assertEqual(row[6], 'f')
 
 

@@ -60,7 +60,7 @@ begin
 
   -- the usage report
   r := usage_report(30);
-  assert r->'tools' = '["registry","inventory","crm","catalogue","tasks","performance","access"]'::jsonb, 'tools: ' || (r->'tools')::text;
+  assert r->'tools' = '["registry","inventory","crm","catalogue","tasks","performance","labels","access"]'::jsonb, 'tools: ' || (r->'tools')::text;
   select x into p from jsonb_array_elements(r->'people') x where x->>'name' = 'Zz Open';
   assert (p->'tools'->'registry'->>'allowed')::boolean and (p->'tools'->'inventory'->>'allowed')::boolean and not (p->'tools'->'access'->>'allowed')::boolean, 'allowed from hub_tools';
   select x into p from jsonb_array_elements(r->'people') x where x->>'name' = 'Zz Manage';

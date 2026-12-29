@@ -12,7 +12,7 @@ const registry = JSON.parse(fs.readFileSync(path.join(root, 'ui/registry.json'),
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 const ids = registry.map((t) => t.id);
-ok(ids.length === 7 && ids[ids.length - 1] === 'access', 'the registry lists seven tools, Access last: ' + ids.join(','));
+ok(ids.length === 8 && ids[ids.length - 1] === 'access', 'the registry lists eight tools, Access last: ' + ids.join(','));
 
 // the page itself: nothing hand-written about any tool (the registry's own inlined copy, ui/registry.js, is the one place they are)
 const regBare = require('child_process').execFileSync('python3', ['-I', '-c', "import sys; sys.path.insert(0, 'ui'); from inline_registry import registry_js; from strip_comments import strip_js; sys.stdout.write(strip_js(registry_js()))"], { cwd: root, encoding: 'utf8' }).trim();
@@ -37,9 +37,8 @@ for (const t of registry) {
   const f = path.join(root, 'ui/cards', t.art);
   ok(fs.existsSync(f) && fs.statSync(f).size < 40000, t.id + ' picture ' + t.art + ' is there and under 40 KB');
 }
-// the tools still to come: their pictures are there and small; their names are the page's own (they are in no registry)
+// the tool still to come: its picture is there and small; its name is the page's own (it is in no registry)
 const PLANNED = [
-  { id: 'labels', art: 'labels.webp', short: { en: 'Labels', ru: 'Бирки' }, desc: { en: 'Print the barcode tag for any piece, one by one or a whole delivery.', ru: 'Напечатать бирку со штрихкодом: по одной или на всю поставку.' } },
   { id: 'website', art: 'website.webp', short: { en: 'Website', ru: 'Сайт' }, desc: { en: 'What delardi.uz shows: pieces, prices, photos and stock.', ru: 'Что показывает delardi.uz: изделия, цены, фото и наличие.' } },
 ];
 for (const p of PLANNED) {
@@ -168,7 +167,7 @@ async function openPage(browser, tools, lang) {
       ok(x.badge === (lang === 'en' ? 'Coming soon' : 'Скоро') && x.transform === 'none', lang + ': ' + p.id + ' badge says "' + x.badge + '", not in capitals (' + x.transform + ')');
     }
     const soonText = lang === 'en' ? 'This tool is coming soon.' : 'Этот инструмент скоро появится.';
-    await page.click('.tool[data-planned="labels"]', { force: true });
+    await page.click('.tool[data-planned="website"]', { force: true });
     ok((await page.textContent('#say p')) === soonText && new URL(page.url()).pathname === '/delardi-board/', lang + ': a tap on a tool still to come says so and goes nowhere');
     await page.keyboard.press('Escape');
     ok((await page.$('#say p')) === null, lang + ': Escape closes the message');
@@ -179,13 +178,13 @@ async function openPage(browser, tools, lang) {
     await ctx.close();
   }
   // without the right: greyed, "No access" in small letters by the name, and it says so when tapped. Access too: greyed,
-  // not left out
-  const some = Object.assign({}, all, { access: false, inventory: false });
+  // not left out; and Labels, which is in the registry now and no longer among the tools still to come
+  const some = Object.assign({}, all, { access: false, inventory: false, labels: false });
   const { ctx, page } = await openPage(browser, some, 'en');
   const drawn = await page.$$eval('#tools .tool', (as) => as.map((a) => (a.getAttribute('data-tool') || 'planned:' + a.getAttribute('data-planned')) + (a.classList.contains('off') ? ':off' : '')).join(' '));
-  ok(drawn === 'registry inventory:off crm catalogue tasks performance access:off planned:labels:off planned:website:off', 'no right: Inventory and Access are greyed, the tools still to come follow: ' + drawn);
+  ok(drawn === 'registry inventory:off crm catalogue tasks performance labels:off access:off planned:website:off', 'no right: Inventory, Labels and Access are greyed, the tool still to come follows: ' + drawn);
   ok(registry.find((t) => t.id === 'access').no_right === 'grey', 'the registry says "grey" for Access too, so the menu lists it as Home does');
-  for (const id of ['inventory', 'access']) {
+  for (const id of ['inventory', 'labels', 'access']) {
     const g = await page.$eval('.tool[data-tool="' + id + '"]', (a) => { const st = a.querySelector('.status'), nm = a.querySelector('.tool-name').getBoundingClientRect(), r = st.getBoundingClientRect(), c = getComputedStyle(st), o = document.querySelector('.tool[data-tool="crm"] .status').getBoundingClientRect();
       return { tag: a.tagName, href: a.getAttribute('href'), disabled: a.getAttribute('aria-disabled'), text: st.textContent, size: c.fontSize, transform: c.textTransform, w: r.width, beside: r.left >= nm.left && r.top < nm.bottom + 2 && r.bottom > nm.top, open: Math.round(o.width) }; });
     ok(g.tag !== 'A' && g.href === null && g.disabled === 'true', id + ': a greyed tile is no link and marked disabled: ' + JSON.stringify(g));
@@ -195,11 +194,11 @@ async function openPage(browser, tools, lang) {
     await page.keyboard.press('Escape');
   }
   await ctx.close();
-  // a session stored before go-live has only the old labels
+  // a session stored before go-live has only the old labels; Labels, which it does not name, is greyed
   const old = { sales: true, stock: false, crm: true, catalogue: true, tasks: true, perf: true, access: false };
   const o = await openPage(browser, old, 'en');
   const drawnOld = await o.page.$$eval('#tools .tool[data-tool]', (as) => as.map((a) => a.getAttribute('data-tool') + (a.classList.contains('off') ? ':off' : '')).join(' '));
-  ok(drawnOld === 'registry inventory:off crm catalogue tasks performance access:off', 'old labels only: the rights are read through the aliases: ' + drawnOld);
+  ok(drawnOld === 'registry inventory:off crm catalogue tasks performance labels:off access:off', 'old labels only: the rights are read through the aliases: ' + drawnOld);
   await o.ctx.close();
 
   // ---- the house rules, in a browser ----
@@ -261,17 +260,17 @@ async function openPage(browser, tools, lang) {
     ok((await cols(o.page)) === c, 'at ' + w + ' px the tiles are in ' + c + ' columns');
     await o.ctx.close();
   }
-  // all seven tiles of the live tools fully visible without scrolling on a 1280 x 720 desktop and a 1024 x 700 iPad in
-  // landscape, in both languages, also in the Christmas season (its band takes 36 px); the tools still to come come after
+  // all eight tiles of the live tools fully visible without scrolling on a 1280 x 720 desktop and a 1024 x 700 iPad in
+  // landscape, in both languages, also in the Christmas season (its band takes 36 px); the tool still to come comes after
   // them and may be below the fold there
   for (const [w, h] of [[1280, 720], [1024, 700]]) for (const lang of ['en', 'ru']) for (const q of ['?season=off', '?season=christmas']) {
     const o = await at(true, lang, w, h, null, q);
     const fit = await o.page.$$eval('#tools .tool[data-tool]', (as) => ({ n: as.length, all: as.every((a) => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }), y: scrollY,
       low: Math.max(...as.map((a) => Math.round(a.getBoundingClientRect().bottom))) }));
-    ok(fit.n === 7 && fit.all && fit.y === 0, lang + ' ' + w + 'x' + h + ' (' + q.slice(8) + '): all seven live tiles fully visible without scrolling (lowest edge ' + fit.low + ')');
+    ok(fit.n === 8 && fit.all && fit.y === 0, lang + ' ' + w + 'x' + h + ' (' + q.slice(8) + '): all eight live tiles fully visible without scrolling (lowest edge ' + fit.low + ')');
     await o.ctx.close();
   }
-  // all nine, the tools still to come included, on an iPad held sideways (1024 x 768), in both languages
+  // all nine, the tool still to come included, on an iPad held sideways (1024 x 768), in both languages
   for (const lang of ['en', 'ru']) {
     const o = await at(true, lang, 1024, 768);
     const fit = await o.page.$$eval('#tools .tool', (as) => ({ n: as.length, y: scrollY, low: Math.max(...as.map((a) => Math.round(a.getBoundingClientRect().bottom))), top: Math.min(...as.map((a) => Math.round(a.getBoundingClientRect().top))) }));
@@ -337,7 +336,7 @@ async function openPage(browser, tools, lang) {
   // on paper: no bar, no buttons, no short message; the tiles stay, whole and in their frames
   {
     const o = await at(true, 'ru', 794, 1123, null, '?season=off&denied=inventory');
-    await o.page.click('.tool[data-planned="labels"]', { force: true });
+    await o.page.click('.tool[data-planned="website"]', { force: true });
     await o.page.waitForSelector('#say p');
     await o.page.emulateMedia({ media: 'print' });
     const p = await o.page.evaluate(() => { const seen = (n) => n.getClientRects().length > 0; return { bar: [...document.querySelectorAll('.kit-head')].some(seen), buttons: [...document.querySelectorAll('button, .btn')].filter(seen).map((n) => n.id || n.className), say: [...document.querySelectorAll('#say *')].some(seen), tiles: [...document.querySelectorAll('#tools .tool')].filter(seen).length, title: seen(document.querySelector('main h1')), wide: document.documentElement.scrollWidth > innerWidth }; });
