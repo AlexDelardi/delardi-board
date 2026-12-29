@@ -1,0 +1,110 @@
+/* ===========================================================================
+   Scanning a tag with the iPad's camera (design note of 29 Dec 2026, part 1)
+   The Scan button beside the search opens the back camera in a panel. The page itself reads the QR (vendor/jsQR.js), and
+   what it read goes through the till's search as a typed code and Enter would (sale.js enterCode). One opening gives one
+   read: the camera closes with it.
+   The picture stays on the device: a frame is drawn on a canvas in memory, read, and drawn over by the next one. Nothing
+   of it is sent or kept.
+   The camera never outlives the panel: every way out of it ends in scanEnd, or is seen by the next look (scanLook).
+   ========================================================================= */
+Object.assign(RU, {
+  "Scan": "Сканировать",
+  "Scan a tag": "Сканировать бирку",
+  "Starting the camera…": "Включаем камеру…",
+  "Point the camera at the QR on the tag. The piece is added to the sale by itself.": "Наведите камеру на QR-код на бирке. Изделие добавится в продажу само.",
+  "Hold the tag about a hand's width from the camera, in good light.": "Держите бирку на расстоянии ладони от камеры, при хорошем свете.",
+  "Added: {what}": "Добавлено: {what}",
+  "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.":
+    "Камера для этой страницы не разрешена. Разрешите камеру для этого сайта в настройках браузера и попробуйте ещё раз.",
+  "No camera was found on this device.": "На этом устройстве камера не найдена.",
+  "The camera could not be started. Close other apps that use it and try again.":
+    "Не удалось включить камеру. Закройте другие приложения, которые её используют, и попробуйте ещё раз.",
+});
+const SCAN_EVERY = 150;                            // ms between two looks at the picture
+const SCAN_PART = 0.6;                             // the square that is read: its side, of the picture's shorter side
+const SCAN_SIDE = 720;                             // px: a larger square is made smaller before it is read
+const SCAN_HINT = 10000;                           // ms without a read until the help line gives the hint
+const SCAN_TEXT = 80;                              // characters: what the search takes (api/index.ts)
+const SCAN_CAMERA = { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } };
+let scanOn = null;                                 // the opening on screen: { host, video, square, help, stream, timer, since }
+
+function scanButton() {
+  return el("button", { type: "button", class: "btn", id: "scan-btn", onclick: openScan },
+    el("span", { class: "scan-ic", "aria-hidden": "true", html: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6V2h4M14 2h4v4M18 14v4h-4M6 18H2v-4"/><path d="M6 6h3v3H6zM11 6h3v3h-3zM6 11h3v3H6zM11.5 11.5h2.5v2.5"/></svg>' }), tr("Scan"));
+}
+// Draws the panel, or draws it afresh in place when it is open (modal): the focus stays in it.
+const scanPanel = (body) => modal("scan", tr("Scan a tag"), body, [el("button", { type: "button", class: "btn", id: "scan-cancel", onclick: closeScan }, tr("Cancel"))]);
+async function openScan() {
+  scanEnd(scanOn);
+  const me = scanOn = { stream: null, timer: 0, since: 0 };
+  me.video = el("video", { playsinline: true, muted: true, autoplay: true });
+  me.video.muted = true;                           // the attribute alone does not mute a video made by a script, and Safari plays only a mute one by itself
+  me.square = el("span", { class: "scan-square", "aria-hidden": "true", hidden: true });
+  me.help = el("p", { class: "scan-help", id: "scan-help", role: "status", text: tr("Starting the camera…") });
+  me.host = scanPanel([el("div", { class: "scan-cam" }, me.video, me.square), me.help]).host;
+  let stream;
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new DOMException("no camera here", "NotFoundError");
+    stream = await navigator.mediaDevices.getUserMedia(SCAN_CAMERA);
+  } catch (e) {
+    if (scanLives(me)) scanRefused(e);
+    return;
+  }
+  me.stream = stream;
+  if (!scanLives(me)) { scanEnd(me); return; }     // allowed only after the panel was closed: never shown
+  me.video.srcObject = stream;
+  me.video.play().catch(() => { /* it plays by itself (autoplay), or the panel is closed already */ });
+  me.help.textContent = tr("Point the camera at the QR on the tag. The piece is added to the sale by itself.");
+  me.since = Date.now();
+  scanLook(me);
+}
+function closeScan() { scanEnd(scanOn); closeModal("scan"); }
+const scanLives = (me) => me === scanOn && me.host.isConnected;
+// The camera of this opening off, and no more looks at it.
+function scanEnd(me) {
+  if (!me) return;
+  clearTimeout(me.timer);
+  if (me.stream) me.stream.getTracks().forEach((t) => t.stop());
+  me.video.srcObject = null;
+  if (scanOn === me) scanOn = null;
+}
+function scanRefused(e) {
+  scanEnd(scanOn);
+  const why = { NotAllowedError: "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.",
+    NotFoundError: "No camera was found on this device." }[e.name] || "The camera could not be started. Close other apps that use it and try again.";
+  scanPanel([el("p", { role: "alert", text: tr(why) }), el("div", {}, tryAgain("scan-again", openScan))]);
+}
+// One look at the picture, and the next one 150 ms after it is done.
+function scanLook(me) {
+  if (!scanLives(me)) { scanEnd(me); return; }     // the panel is gone, whatever closed it
+  let text = "";
+  try { text = scanRead(me); } catch (e) { /* a frame that cannot be read is no read: the next one is looked at */ }
+  if (text) { closeScan(); enterCode(text, "camera"); return; }
+  if (Date.now() - me.since >= SCAN_HINT) {
+    const hint = tr("Hold the tag about a hand's width from the camera, in good light.");
+    if (me.help.textContent !== hint) me.help.textContent = hint;       // written once: it is read out when it changes
+  }
+  me.timer = setTimeout(() => scanLook(me), SCAN_EVERY);
+}
+// The text of the QR in the middle square of the picture, "" when there is none.
+function scanRead(me) {
+  const v = me.video, w = v.videoWidth, h = v.videoHeight;
+  if (!w || !h || v.readyState < 2) return "";
+  const side = Math.round(Math.min(w, h) * SCAN_PART), px = Math.min(side, SCAN_SIDE);
+  scanSquare(me, side);
+  if (!me.canvas) { me.canvas = document.createElement("canvas"); me.ctx = me.canvas.getContext("2d", { willReadFrequently: true }); }
+  if (me.canvas.width !== px) me.canvas.width = me.canvas.height = px;
+  me.ctx.drawImage(v, (w - side) / 2, (h - side) / 2, side, side, 0, 0, px, px);
+  const found = jsQR(me.ctx.getImageData(0, 0, px, px).data, px, px, { inversionAttempts: "dontInvert" });
+  return found ? found.data.trim().slice(0, SCAN_TEXT) : "";
+}
+// The square on the screen is that same part of the picture, which fills its box (object-fit: cover, css/scan.css). Set at
+// every look: the picture changes its shape when the iPad is turned.
+function scanSquare(me, side) {
+  const v = me.video, shown = side * Math.max(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);
+  me.square.style.width = me.square.style.height = shown + "px";
+  me.square.hidden = false;
+}
+// Another screen and the page in the background close it. Lock closes every sheet by itself (app.js lockDown).
+window.addEventListener("hashchange", closeScan);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") closeScan(); });

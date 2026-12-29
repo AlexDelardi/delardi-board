@@ -7,9 +7,10 @@
 .sale-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .resumed { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 13px; background: var(--card); color: var(--navy); }
 
-/* search, and the seller of the sale beside it */
-.sale-find { position: relative; display: flex; align-items: flex-end; gap: 12px; }
-.sale-find .search { flex: 1 1 auto; min-width: 0; }
+/* search, Scan (scan.js), and the seller of the sale beside them */
+.sale-find { position: relative; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.sale-find .search { flex: 1 1 248px; min-width: 0; }   /* room for its hint: where the three do not fit on one line, the seller goes under */
+.sale-find #scan-btn { flex: none; }
 .sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
 .sale-find .field-stack select { width: 100%; padding-right: 8px; }   /* the browser keeps the room of its arrow by itself */
 /* a search field with its magnifier (app.js searchBox): also in Tickets and in the client panel */
@@ -154,7 +155,8 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 }
 /* phone (up to 599 px): the bar is two rows; the list price stands beside what is paid */
 @media (max-width: 599px) {
-  .sale-find { flex-direction: column; align-items: stretch; gap: 8px; }
+  .sale-find { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
+  .sale-find .search { flex: none; }
   .sale-find .field-stack { flex: none; flex-direction: row; align-items: center; gap: 12px; }
   .sale-find .field-stack select { flex: 1 1 auto; min-width: 0; }
   .lines > .line { grid-template-columns: 48px minmax(0, 1fr) var(--tap); grid-template-areas: "thumb info x" ". net net" "ctl ctl ctl"; }

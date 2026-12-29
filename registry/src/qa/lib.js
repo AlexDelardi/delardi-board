@@ -76,11 +76,13 @@ function fakeCamera({ mode, rows, delay, offCentre }) {
     else resolve(stream());
   }, delay || 0));
   if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {} });
-  Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, value: getUserMedia });
+  Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, writable: true, value: getUserMedia });
 }
 // Every track of every stream the pretend camera handed out has ended (true also when none was handed out).
 const camOff = (page) => page.evaluate(() => (window.__camStreams || []).every((s) => s.getTracks().every((t) => t.readyState === "ended")));
+const CAMERAS = ["qr", "blank", "deny", "none", "busy", "absent"];
 async function setup(browser, viewport, opts = {}) {
+  if (opts.camera && !CAMERAS.includes(opts.camera.mode)) throw new Error("setup: no such pretend camera: " + opts.camera.mode + " (there are: " + CAMERAS.join(", ") + ")");
   mock.reset();
   if (opts.mode === "live") mock.switchModeBehind("live");
   if (opts.service === "before") mock.serviceBefore(true);     // sales-api of before the posting reference (step A)

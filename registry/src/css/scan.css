@@ -1,0 +1,13 @@
+/* ===========================================================================
+   Scanning a tag (scan.js): the Scan button beside the search (its place in the
+   row is in sale.css) and the camera's panel. The dialog it stands in is in base.css.
+   ========================================================================= */
+.scan-ic { flex: none; width: 20px; height: 20px; }
+.scan-ic svg { display: block; }
+/* the picture fills its box. The box is never wider than 1.6 times its height: then the square that is read, 60% of the
+   picture's shorter side, always stands whole inside it, however the iPad is held */
+.scan-cam { --cam-h: min(380px, 45vh); position: relative; width: 100%; max-width: calc(var(--cam-h) * 1.6); height: var(--cam-h); flex: none; margin: 0 auto; overflow: hidden; background: var(--navy-deep); }
+.scan-cam video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scan-square { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid var(--white); pointer-events: none; }
+.scan-square[hidden] { display: none; }
+.scan-help { color: var(--slate); }

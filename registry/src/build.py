@@ -18,26 +18,22 @@ assert (KIT / 'kit.css').exists(), 'ui/kit.css must exist'
 assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once in template.html'
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # The tool's own styles, one file a screen (css/), in this order after the kit.
-STYLES = ['base.css', 'sale.css', 'pay.css', 'outcome.css', 'receipt.css', 'tickets.css', 'admin.css', 'panels.css']
+STYLES = ['base.css', 'sale.css', 'scan.css', 'pay.css', 'outcome.css', 'receipt.css', 'tickets.css', 'admin.css', 'panels.css']
 assert sorted(f.name for f in (HERE / 'css').glob('*.css')) == sorted(STYLES), 'a file in css/ is not named in STYLES, or the other way round'
 assert t.count('/*__TOOL_CSS__*/') == 1, 'the marker of the tool\'s own styles must appear exactly once in template.html'
 t = t.replace('/*__TOOL_CSS__*/', (KIT / 'clients.css').read_text(encoding='utf-8') + '\n' + '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8') for f in STYLES))
-# In this order, before the init marker. The later ones arrive with Task 8;
-# whatever is not there yet is skipped, and the build says so.
+# In this order, before the init marker. Every one of them must be there: a page without one would be built and break at the till.
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'sale.js', 'drafts.js', 'pay.js', 'outcome.js', 'outcome-view.js', 'attempt.js', 'comeback.js', 'sell.js', 'vendor/jsQR.js', 'crmshim.js', '../../crm/src/addclient.js', '../../ui/clients.js', 'slot.js', 'client.js', 'tickets.js', 'admin.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/layer.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/fold.js', '../../ui/season.js', 'sale.js', 'drafts.js', 'pay.js', 'outcome.js', 'outcome-view.js', 'attempt.js', 'comeback.js', 'sell.js', 'vendor/jsQR.js', 'scan.js', 'crmshim.js', '../../crm/src/addclient.js', '../../ui/clients.js', 'slot.js', 'client.js', 'tickets.js', 'admin.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':
         parts.append(registry_js())
         continue
     f = (HERE / m).resolve()
-    if not f.exists():
-        assert 'ui/' not in m, m + ' is required'
-        print('note: skipped', m, '(not there yet)')
-        continue
+    assert f.exists(), m + ' is required'
     # code from others (vendor/) is never edited: its licence line is put in front of it here, and the stripper keeps a /*! comment
     head = '/*! jsQR 1.4.0, Apache-2.0, https://github.com/cozmo/jsQR */\n' if m == 'vendor/jsQR.js' else ''
     parts.append(head + f.read_text(encoding='utf-8'))

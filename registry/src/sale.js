@@ -246,29 +246,39 @@ async function onSearchKey(ev) {
   clearTimeout(searchTimer);
   const q = ev.target.value.trim();
   if (!q) return;
-  const pieces = (S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q);
-  if (!pieces) return;
+  if (await enterCode(q, "key") === "already") ev.target.select();
+}
+/* A whole code: typed or scanned into the box and Enter (how "key"), or read by the camera (how "camera", scan.js).
+   → "added" | "already" (on this sale) | "list" (open to pick from) | "none" (nothing found) | "failed" (no answer).
+   The camera never gives the box the focus, so that no keyboard opens on an iPad; the till says what was added. It always
+   asks afresh: the tap on Scan closed the list of the code before, and the same code must open it again. */
+async function enterCode(q, how) {
+  const camera = how === "camera", box = $("#q");
+  if (camera) { clearTimeout(searchTimer); if (box) box.value = q; }
+  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q);
+  if (!pieces) return "failed";
   // Spec §5.1: Enter adds only when exactly one sellable piece matches (as the
   // API reports it, whatever is already on the sale). Several sellable pieces
   // on one barcode always open the list, so the seller taps the serial — a
   // second scan never silently picks the other copy.
   const sellable = pieces.filter((p) => p.sellable);
   if (sellable.length === 1) {
-    if (!inSale(sellable[0])) { addPiece(sellable[0], true); return; }
-    toast(tr("Already in this sale."));
-    ev.target.select();
-    closeSugg();
-    return;
+    const p = sellable[0];
+    if (inSale(p)) { toast(tr("Already in this sale.")); closeSugg(); return "already"; }
+    if (!addPiece(p, !camera)) return "list";      // the sale is full: said, and the list stays
+    if (camera) toast(tr("Added: {what}", { what: [p.brand, [p.model_name, p.collection, p.article].find((x) => !blank(x)), p.serial].filter((x) => !blank(x)).join(" · ") }));
+    return "added";
   }
-  // otherwise the list stays open to pick from (or says nothing was found)
+  return pieces.length ? "list" : "none";          // the list stays open to pick from, or says that nothing was found
 }
 function closeSugg() {
   S.search.open = false;
   renderSugg();
 }
+// true only when a line was added.
 function addPiece(p, fromScan) {
-  if (inSale(p)) { toast(tr("Already in this sale.")); return; }
-  if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
+  if (inSale(p)) { toast(tr("Already in this sale.")); return false; }
+  if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return false; }
   if (!S.sale.lines.length) {
     // emptied since: a number of the other mode stays with the suspended sale there (drafts.js), this is a new one
     if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
@@ -286,6 +296,7 @@ function addPiece(p, fromScan) {
   renderAll();
   // After a scan the box is ready for the next one; after a tap, no keyboard pops up.
   if (fromScan) { const q = $("#q"); if (q) q.focus(); }
+  return true;
 }
 function renderSugg() {
   const box = $("#sugg");
@@ -567,6 +578,7 @@ function renderSale(main) {
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
       el("div", { class: "search" }, searchBox(q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      scanButton(),                                // scan.js
       sellerSelect()),
     el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
       : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),
