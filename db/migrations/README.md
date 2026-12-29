@@ -1,12 +1,12 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. One waits for its go-live today:
-`20270127_lbl_01_tag_code.sql` (Labels: the tag code, the last section). The others are live; the last of them, `20270126_ast_02_right.sql` (the Catalogue assistant's own right), since 28 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
+and the ones gone live since the baseline was last refreshed. All of them are live today; the last, `20270127_lbl_01_tag_code.sql` (Labels: the tag code, the last section), since 29 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
 refreshed, and only then moves to `archive/`: `20270122_cat_reserve_01_client.sql`, `20270123_cat_photo_01_shared_file.sql`
 and `20270124_perf_big_01_ticket.sql` ("Performance: the big ticket bonus", live since 28 Dec 2026; its scheme's rule is
-a data row put in after the merge) and `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
-switched off) are such ones today, the others are in `archive/`.
+a data row put in after the merge), `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
+switched off), `20270126_ast_02_right.sql` (the assistant's own right, live since 28 Dec 2026) and
+`20270127_lbl_01_tag_code.sql` are such ones today, the others are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -770,7 +770,7 @@ database names). Test: `db/tests/ast_t2_right.sql`.
 
 ## Labels: the tag code
 
-`20270127_lbl_01_tag_code.sql` (design approved by Alex, 29 Dec 2026). **Waits for go-live.** Every piece in the boutique gets a
+`20270127_lbl_01_tag_code.sql` (design approved by Alex, 29 Dec 2026). Live since 29 Dec 2026. Every piece in the boutique gets a
 12-digit code of its own, to be printed as a QR on its tag and scanned at the till. This step is the database only: no page and
 no service reads the code yet, and nothing that exists changes its answer.
 
