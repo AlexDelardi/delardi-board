@@ -1,4 +1,4 @@
--- Labels, part 2 (20270128_lbl_02_labels_tool.sql): the right "Print tags", the tool's entry in the list of tools, the
+-- Labels, part 2 (20270130_lbl_02_labels_tool.sql): the right "Print tags", the tool's entry in the list of tools, the
 -- record of prints (lbl_prints) and the five functions the Labels page will ask through its service.
 --   1. the undo, the step, the step again            5. the list and its filters (lbl_list)
 --   2. the right, in Access and on the home page     6. the record of a print (lbl_record)
@@ -11,7 +11,7 @@
 -- the rollback file without its own "begin;", "commit;" and notify, and the migration as the paste holds it (its
 -- include lines replaced by the function files), so that both run inside this test's transaction
 \set rollback_body `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/lbl_02_labels_tool_rollback.sql`
-\set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270128_lbl_02_labels_tool.sql db/migrations/archive/20270128_lbl_02_labels_tool.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270130_lbl_02_labels_tool.sql db/migrations/archive/20270130_lbl_02_labels_tool.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 -- the structure check (db/checks/drift.sql, its one query without the last ";")
 \set drift_q `sed -E '$ s/;[[:space:]]*$//' db/checks/drift.sql`
 begin;

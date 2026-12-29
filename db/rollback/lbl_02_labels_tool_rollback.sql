@@ -1,4 +1,4 @@
--- Rollback of 20270128_lbl_02_labels_tool: the five functions lbl_me, lbl_rows, lbl_start, lbl_list and lbl_record go, and
+-- Rollback of 20270130_lbl_02_labels_tool: the five functions lbl_me, lbl_rows, lbl_start, lbl_list and lbl_record go, and
 -- so do the record of prints (lbl_prints), the tool's entry "labels" (Access is the seventh tool again), the right
 -- "Print tags" with whoever held it, and its place in the list of rights Access manages (acc_right_keys gets its text
 -- of before back, byte for byte). The pieces and their tag codes are not touched: that is part 1, and it stays.

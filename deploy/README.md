@@ -38,4 +38,4 @@ One source, `labels/src/api/index.ts`; its contract is `labels/src/api/README.md
 
 Who may use it: an active person with "Print tags", given in Access. The database step gives the right to nobody, so until someone has it `start`, `list` and `record` answer 403 to everybody who is signed in.
 
-Order: (1) the database step `20270128_lbl_02_labels_tool.sql`; (2) the merge; (3) `py deploy/deploy.py labels-api`; (4) "Print tags" is switched on in Access for whoever prints. `{"action":"health"}` answers `{ok, key}` once it runs.
+Order: (1) the database step `20270130_lbl_02_labels_tool.sql`; (2) the merge; (3) `py deploy/deploy.py labels-api`; (4) "Print tags" is switched on in Access for whoever prints. `{"action":"health"}` answers `{ok, key}` once it runs.

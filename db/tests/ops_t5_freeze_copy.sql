@@ -73,9 +73,12 @@
 -- and the tag code of Labels after it (20270127_lbl_01_tag_code), undone before that one
 \set lbl_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/lbl_01_tag_code_rollback.sql`
 \set lbl_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270127_lbl_01_tag_code.sql db/migrations/archive/20270127_lbl_01_tag_code.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
--- and the Labels tool after it (20270128_lbl_02_labels_tool), undone before that one
+-- and the till's search by the tag code after it (20270129_reg_02_search_tag_code), undone before that one
+\set scan_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/reg_02_search_tag_code_rollback.sql`
+\set scan_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270129_reg_02_search_tag_code.sql db/migrations/archive/20270129_reg_02_search_tag_code.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- and the Labels tool after it (20270130_lbl_02_labels_tool), undone before that one
 \set lbl2_rollback `sed -E '/^(begin|commit);[[:space:]]*$/d; /^notify /d' db/rollback/lbl_02_labels_tool_rollback.sql`
-\set lbl2_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270128_lbl_02_labels_tool.sql db/migrations/archive/20270128_lbl_02_labels_tool.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set lbl2_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270130_lbl_02_labels_tool.sql db/migrations/archive/20270130_lbl_02_labels_tool.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 \ir fixtures/frozen_history.sql
 select set_config('zz.drift_q', :'drift_q', true) as a, set_config('zz.drift_before', :'drift_before', true) as b \gset zz_
@@ -590,6 +593,8 @@ end $$;
 -- ---- the rollback file (here inside the transaction, its own begin and commit left out), the later steps undone first
 :lbl2_rollback
 ;
+:scan_rollback
+;
 :lbl_rollback
 ;
 :ask_rollback
@@ -703,6 +708,8 @@ set local check_function_bodies = off;
 :ask_body
 ;
 :lbl_body
+;
+:scan_body
 ;
 :lbl2_body
 ;

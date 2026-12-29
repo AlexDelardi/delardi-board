@@ -2,12 +2,13 @@
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
 and the ones gone live since the baseline was last refreshed. One waits for its go-live today:
-`20270128_lbl_02_labels_tool.sql` (Labels: the tool, the last section). The others are live; the last of them, `20270127_lbl_01_tag_code.sql` (Labels: the tag code), since 29 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
+`20270130_lbl_02_labels_tool.sql` (Labels: the tool, the last section). The others are live; the last of them, `20270129_reg_02_search_tag_code.sql`
+(the till finds a piece by its tag code, the section before it), since 29 Dec 2026. A live migration stays in this folder, named in `qa/applied-migrations.txt`, until the baseline is
 refreshed, and only then moves to `archive/`: `20270122_cat_reserve_01_client.sql`, `20270123_cat_photo_01_shared_file.sql`
 and `20270124_perf_big_01_ticket.sql` ("Performance: the big ticket bonus", live since 28 Dec 2026; its scheme's rule is
 a data row put in after the merge), `20270125_ast_01_assistant.sql` (the Catalogue assistant, live since 28 Dec 2026,
-switched off), `20270126_ast_02_right.sql` (the assistant's own right, live since 28 Dec 2026) and
-`20270127_lbl_01_tag_code.sql` are such ones today, the others are in `archive/`.
+switched off), `20270126_ast_02_right.sql` (the assistant's own right, live since 28 Dec 2026),
+`20270127_lbl_01_tag_code.sql` (Labels: the tag code, live since 29 Dec 2026) and `20270129_reg_02_search_tag_code.sql` are such ones today, the others are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -807,9 +808,30 @@ Once tags are printed the undo is not run. What to do instead:
   needs a new code fails on the unique index `ops_pieces_tag_code_key` (and a caller such as `ops_edit_state` may report
   that as a duplicate serial).
 
+## Till: the search finds a tag code
+
+`20270129_reg_02_search_tag_code.sql` (QR scanning, part 2; design approved by Alex, 29 Dec 2026). Live since 29 Dec 2026. The till's search
+finds a piece by the 12-digit code on its tag, scanned, typed or pasted. One function changes, `pos_search_pieces`; no table, no right
+and no service does.
+
+- **A valid tag code is searched alone**: a text that `lbl_tag_code_ok` accepts, with white space and no-break spaces left out, is
+  looked up in `ops_pieces.tag_code` and nowhere else. The answer is the one piece that holds it, or nothing, even when another
+  piece has the same digits as its serial, its barcode or in its article.
+- **In any state**: the tag's piece comes back with its state, also when it is sold, not received or in transit (by any other text
+  the last two stay left out). Only a piece in stock that no suspended sale holds is `sellable`, as before.
+- **A serial on two rows** (sold, then listed again by Colibri): each tag gives its own row.
+- **Any other text** is answered as before: exact barcode, then exact serial, then words; at most 20 pieces, the same order, the
+  same fields. Twelve digits with a wrong check digit are such a text.
+
+It needs `20270127_lbl_01_tag_code.sql`, live since 29 Dec 2026. Order: this migration, the drift check and its record, then the merge
+(the page with the camera that takes only a Delardi tag). The page of before works with it, and sales-api is not deployed.
+Undo: `db/rollback/reg_02_search_tag_code_rollback.sql` (the text of before; no data changes), and before the undo of the tag code, if
+that one is ever run. Once the page of part 2 is merged, an undo leaves the camera finding nothing for a tag.
+Test: `db/tests/pos_t12_search_tag_code.sql`; `ops_t5_freeze_copy.sql` undoes this step first and applies it again.
+
 ## Labels: the tool
 
-`20270128_lbl_02_labels_tool.sql` (design approved by Alex, 29 Dec 2026). **Waits for go-live.** What the Labels page stands
+`20270130_lbl_02_labels_tool.sql` (design approved by Alex, 29 Dec 2026). **Waits for go-live.** What the Labels page stands
 on: a right, the tool's entry, the record of prints and five functions. The page and its service (`labels-api`) come after
 this step; until they are there, nothing calls the functions.
 

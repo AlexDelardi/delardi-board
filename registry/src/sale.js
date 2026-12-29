@@ -14,6 +14,9 @@ Object.assign(RU, {
   "Already in this sale.": "Уже в этой продаже.",
   "The scanned piece was not added: the sale on screen changed. Scan it again.":
     "Отсканированное изделие не добавлено: продажа на экране сменилась. Отсканируйте ещё раз.",
+  "The piece was not added: the sale on screen changed. Enter it again.":
+    "Изделие не добавлено: продажа на экране сменилась. Введите его ещё раз.",
+  "The piece was not added: the sale was being suspended.": "Изделие не добавлено: продажа в этот момент откладывалась.",
   "Already in this sale": "Уже в этой продаже",
   "in suspended sale #{n}": "в отложенной продаже №{n}",
   "In stock": "В наличии",
@@ -255,18 +258,19 @@ async function onSearchKey(ev) {
 /* A whole code: typed or scanned into the box and Enter (how "key"), or read by the camera (how "camera", scan.js).
    → "added" | "already" (on this sale) | "list" (open to pick from) | "none" (nothing found) | "failed" (no answer)
    | "left" (camera only: the till was locked, or another screen opened, before the answer came; nothing is added or said)
-   | "changed" (camera only: the sale on screen was replaced before the answer came; nothing is added, and the till says so).
+   | "changed" (the sale on screen was replaced before the answer came; nothing is added, and the till says so).
+   While a suspend of the sale is on its way addPiece adds nothing and says so: "list" too, but no list is open then.
    The camera never gives the box the focus, so that no keyboard opens on an iPad; the till says what was added. It always
    asks afresh: the tap on Scan closed the list of the code before, and the same code must open it again. */
 async function enterCode(q, how) {
   const camera = how === "camera", box = $("#q"), sale = S.sale;      // another sale on screen is another object
   if (camera) { clearTimeout(searchTimer); if (box) box.value = q; }
-  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, camera ? () => leftSale() || S.sale !== sale : null);
+  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, () => (camera && leftSale()) || S.sale !== sale);
   if (camera && leftSale()) return "left";
-  if (camera && S.sale !== sale) {                 // the piece was scanned for the sale before: it never joins the next client's
+  if (S.sale !== sale) {                           // the piece was scanned or typed for the sale before: it never joins the next client's
     const now = $("#q");                           // the screen was drawn afresh
     if (now && now.value.trim() === q) now.value = "";
-    toast(tr("The scanned piece was not added: the sale on screen changed. Scan it again."), true);
+    toast(tr(camera ? "The scanned piece was not added: the sale on screen changed. Scan it again." : "The piece was not added: the sale on screen changed. Enter it again."), true);
     return "changed";
   }
   if (!pieces) return "failed";
@@ -278,7 +282,7 @@ async function enterCode(q, how) {
   if (sellable.length === 1) {
     const p = sellable[0];
     if (inSale(p)) { toast(tr("Already in this sale.")); closeSugg(); if (camera && box) box.value = ""; return "already"; }
-    if (!addPiece(p, !camera)) return "list";      // the sale is full: said, and the list stays
+    if (!addPiece(p, !camera)) return "list";      // said: the sale is full (the list stays), or is being suspended
     if (!camera) return "added";
     const again = $("#scan-btn");                  // the screen was drawn afresh: the focus goes to the new button, no keyboard opens
     if (again) again.focus({ preventScroll: true });
@@ -294,6 +298,14 @@ function closeSugg() {
 }
 // true only when a line was added.
 function addPiece(p, fromScan) {
+  if (suspending) {                                // drafts.js: what is suspended was sent at the tap, a piece added now would be on no sale
+    searchSeq++;
+    S.search = { q: "", pieces: null, open: false, busy: false };
+    renderSugg();
+    const q = $("#q"); if (q) q.value = "";
+    toast(tr("The piece was not added: the sale was being suspended."), true);
+    return false;
+  }
   if (inSale(p)) { toast(tr("Already in this sale.")); return false; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return false; }
   if (!S.sale.lines.length) {

@@ -473,7 +473,7 @@ do $$
 begin
   assert not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'ops_pieces' and column_name = 'tag_code'), 'undo: the column is gone';
   assert not exists (select 1 from pg_trigger where tgrelid = 'public.ops_pieces'::regclass and tgname = 'ops_pieces_tag_code'), 'undo: the trigger is gone';
-  -- (its own three: the functions of part 2, 20270128_lbl_02_labels_tool, are another step's, which is undone before this one)
+  -- (its own three: the functions of part 2, 20270130_lbl_02_labels_tool, are another step's, which is undone before this one)
   assert not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('lbl_tag_code_make', 'lbl_tag_code_ok', 'lbl_tag_code_trg')), 'undo: the functions are gone';
   assert to_regclass('public.lbl_tag_code_seq') is null, 'undo: the sequence is gone';
   assert to_regclass('public.ops_pieces_tag_code_key') is null, 'undo: the index is gone';

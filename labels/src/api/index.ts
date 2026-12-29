@@ -7,7 +7,7 @@
 //   2. The session gives a name, and nothing more is trusted from it: each database function called here asks first
 //      whether that person may print tags, as the rights stand at that moment, and decides.
 //   3. Three database functions stand behind the three actions, and no other is called: lbl_start, lbl_list and
-//      lbl_record (db/migrations/20270128_lbl_02_labels_tool.sql). Their refusals (raise exception, SQLSTATE P0001)
+//      lbl_record (db/migrations/20270130_lbl_02_labels_tool.sql). Their refusals (raise exception, SQLSTATE P0001)
 //      come back as 409 with the sentence verbatim, and "no access" as 403, so the page locks.
 //   4. What the page sends is checked for shape here, before the database is asked, and only the keys named in the
 //      contract are passed on. Whether a piece, a code or a brand exists is the database's call.
