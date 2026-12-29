@@ -3277,6 +3277,9 @@ Object.assign(RU, {
   "Already in this sale.": "Уже в этой продаже.",
   "The scanned piece was not added: the sale on screen changed. Scan it again.":
     "Отсканированное изделие не добавлено: продажа на экране сменилась. Отсканируйте ещё раз.",
+  "The piece was not added: the sale on screen changed. Enter it again.":
+    "Изделие не добавлено: продажа на экране сменилась. Введите его ещё раз.",
+  "The piece was not added: the sale was being suspended.": "Изделие не добавлено: продажа в этот момент откладывалась.",
   "Already in this sale": "Уже в этой продаже",
   "in suspended sale #{n}": "в отложенной продаже №{n}",
   "In stock": "В наличии",
@@ -3500,12 +3503,12 @@ async function onSearchKey(ev) {
 async function enterCode(q, how) {
   const camera = how === "camera", box = $("#q"), sale = S.sale;
   if (camera) { clearTimeout(searchTimer); if (box) box.value = q; }
-  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, camera ? () => leftSale() || S.sale !== sale : null);
+  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, () => (camera && leftSale()) || S.sale !== sale);
   if (camera && leftSale()) return "left";
-  if (camera && S.sale !== sale) {
+  if (S.sale !== sale) {
     const now = $("#q");
     if (now && now.value.trim() === q) now.value = "";
-    toast(tr("The scanned piece was not added: the sale on screen changed. Scan it again."), true);
+    toast(tr(camera ? "The scanned piece was not added: the sale on screen changed. Scan it again." : "The piece was not added: the sale on screen changed. Enter it again."), true);
     return "changed";
   }
   if (!pieces) return "failed";
@@ -3528,6 +3531,14 @@ function closeSugg() {
   renderSugg();
 }
 function addPiece(p, fromScan) {
+  if (suspending) {
+    searchSeq++;
+    S.search = { q: "", pieces: null, open: false, busy: false };
+    renderSugg();
+    const q = $("#q"); if (q) q.value = "";
+    toast(tr("The piece was not added: the sale was being suspended."), true);
+    return false;
+  }
   if (inSale(p)) { toast(tr("Already in this sale.")); return false; }
   if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return false; }
   if (!S.sale.lines.length) {
@@ -15863,6 +15874,7 @@ Object.assign(RU, {
   "Starting the camera…": "Включаем камеру…",
   "Point the camera at the QR on the tag. The piece is added to the sale by itself.": "Наведите камеру на QR-код на бирке. Изделие добавится в продажу само.",
   "Hold the tag about a hand's width from the camera, in good light.": "Держите бирку на расстоянии ладони от камеры, при хорошем свете.",
+  "This is not a Delardi tag": "Это не бирка Delardi",
   "Added: {what}": "Добавлено: {what}",
   "The camera is not allowed for this page. Allow the camera for this site in the browser's settings, then try again.":
     "Камера для этой страницы не разрешена. Разрешите камеру для этого сайта в настройках браузера и попробуйте ещё раз.",
@@ -15875,9 +15887,9 @@ const SCAN_EVERY = 150;
 const SCAN_PART = 0.6;
 const SCAN_SIDE = 720;
 const SCAN_HINT = 10000;
+const SCAN_WRONG = 3000;
 const SCAN_NOPIC = 6000;
 const SCAN_FAILS = 5;
-const SCAN_TEXT = 80;
 const SCAN_CAMERA = { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } };
 let scanOn = null;
 
@@ -15888,7 +15900,7 @@ function scanButton() {
 const scanPanel = (body) => modal("scan", tr("Scan a tag"), body, [el("button", { type: "button", class: "btn", id: "scan-cancel", onclick: closeScan }, tr("Cancel"))]);
 async function openScan() {
   scanEnd(scanOn);
-  const me = scanOn = { stream: null, timer: 0, since: 0, seen: 0, fails: 0, told: false };
+  const me = scanOn = { stream: null, timer: 0, since: 0, seen: 0, wrong: 0, fails: 0, told: false };
   me.video = el("video", { playsinline: true, muted: true, autoplay: true });
   me.video.muted = true;
   me.square = el("span", { class: "scan-square", "aria-hidden": "true", hidden: true });
@@ -15943,28 +15955,36 @@ function scanLook(me) {
     scanFault(me, "the picture could not be read", e);
     if (++me.fails >= SCAN_FAILS) { scanRefused("reader " + scanName(e)); return; }
   }
-  if (text) { closeScan(); enterCode(text, "camera"); return; }
+  if (tagCodeOk(text)) { closeScan(); enterCode(text, "camera"); return; }
+  if (text) me.wrong = Date.now();
   if (!me.seen && Date.now() - me.since >= SCAN_NOPIC) { scanFault(me, "no picture came"); scanRefused("no-picture"); return; }
-  if (me.seen && Date.now() - me.seen >= SCAN_HINT) {
-    const hint = tr("Hold the tag about a hand's width from the camera, in good light.");
-    if (me.help.textContent !== hint) me.help.textContent = hint;
-  }
+  if (me.seen) scanHelp(me);
   me.timer = setTimeout(() => scanLook(me), SCAN_EVERY);
+}
+function scanHelp(me) {
+  const now = Date.now();
+  const words = me.wrong && now - me.wrong < SCAN_WRONG ? tr("This is not a Delardi tag")
+    : now - Math.max(me.seen, me.wrong) >= SCAN_HINT ? tr("Hold the tag about a hand's width from the camera, in good light.")
+    : tr("Point the camera at the QR on the tag. The piece is added to the sale by itself.");
+  if (me.help.textContent !== words) me.help.textContent = words;
+}
+function tagCodeOk(text) {
+  if (!/^2[0-9]{11}$/.test(text)) return false;
+  let sum = 0;
+  for (let i = 0; i < 11; i++) sum += Number(text[i]) * (i % 2 ? 1 : 3);
+  return (10 - sum % 10) % 10 === Number(text[11]);
 }
 function scanRead(me) {
   const v = me.video, w = v.videoWidth, h = v.videoHeight;
   if (!w || !h || v.readyState < 2) return "";
-  if (!me.seen) {
-    me.seen = Date.now();
-    me.help.textContent = tr("Point the camera at the QR on the tag. The piece is added to the sale by itself.");
-  }
+  if (!me.seen) me.seen = Date.now();
   const side = Math.round(Math.min(w, h) * SCAN_PART), px = Math.min(side, SCAN_SIDE);
   scanSquare(me, side);
   if (!me.canvas) { me.canvas = document.createElement("canvas"); me.ctx = me.canvas.getContext("2d", { willReadFrequently: true }); }
   if (me.canvas.width !== px) me.canvas.width = me.canvas.height = px;
   me.ctx.drawImage(v, (w - side) / 2, (h - side) / 2, side, side, 0, 0, px, px);
   const found = jsQR(me.ctx.getImageData(0, 0, px, px).data, px, px, { inversionAttempts: "dontInvert" });
-  return found ? found.data.replace(/[\u0000-\u001F\u007F]+/g, " ").trim().slice(0, SCAN_TEXT).replace(/[\uD800-\uDBFF]$/, "") : "";
+  return found ? found.data.replace(/[\u0000-\u001F\u007F]+/g, " ").trim() : "";
 }
 function scanSquare(me, side) {
   const v = me.video, shown = side * Math.max(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);
