@@ -26,6 +26,8 @@ python3 build.py        # writes ../index.html
 | `attempt.js` | the one-time reference of a post (step B): `post_once`, the question `post_check` and its repeats, the fallback to a service of before (its words: `outcome-view.js`) | `css/outcome.css` | `qa/attempt.js` |
 | `comeback.js` | the sale that came back, not posted: its editable copy in the tab, across a reload and a sign-in | | `qa/attempt.js` ("back: …") |
 | `sell.js` | "Sell this" in the Catalogue: `#/sell/<serial>` puts that piece on the sale by the rules of a scan, then the address is `#/sale`; the way back to the design keeps the sale in the tab, and another person's sale is left alone | | `qa/sell.js` |
+| `vendor/jsQR.js` | the QR reader, jsQR 1.4.0 (Apache 2.0, `vendor/jsQR.LICENSE`): the published file byte for byte, never edited (`vendor/README.md`) | – | `qa/scan.js` ("the reader in the page") |
+| `scan.js` | scanning a tag's QR with the camera: the Scan button beside the search, the camera's panel, the reading of the picture. What it read goes through `enterCode` of `sale.js`, as a typed code and Enter do | `css/scan.css` | `qa/scan.js` (its QR codes: `qa/qr.js`) |
 | `../../ui/clients.js` | "Find client", **shared with the Catalogue**: the CRM session, the search, the client's card, the CRM's add form opened over it. What a tool puts in it (title, "No client", what "Use this client" does) is its `CLIENT_PANEL` | `../../ui/clients.css` | `qa/clients.js` |
 | `crmshim.js` | the free names `crm/src/addclient.js` needs | – | `qa/clients.js` |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** | `../../ui/clients.css` | `qa/clients.js` |
@@ -79,7 +81,7 @@ The brand marks (`brand/`) are substituted as data URIs.
   turned (`placeSale` in `sale.js`), so nothing typed is lost.
 - **One main action a screen**, 52 px high: Payment, Review, Post sale, New sale; Back to the sale after a refusal for the
   price or the stock, Check Tickets when the status is unknown.
-- **What opens over the page** (the sheets of `modal()`: Suspended sales, Set the total, Already on file, Close the case;
+- **What opens over the page** (the sheets of `modal()`: the camera's panel, Suspended sales, Set the total, Already on file, Close the case;
   the client panel; the new-client form) stands on the kit's one controller (`ui/layer.js`, `kitLayer`): the focus goes in,
   stays in and comes back to what opened it, the page behind is inert, Escape and the scrim close it. Set the total asks
   before a changed amount is thrown away. Lock closes all of them without asking. A sheet that a late answer opens under
@@ -144,6 +146,46 @@ The brand marks (`brand/`) are substituted as data URIs.
   says so and adds nothing. Several sellable pieces on one barcode always open
   the list, so the seller taps the serial — a re-scan never picks the other copy. Pieces that cannot be sold are greyed with their state in
   words, or "in suspended sale #n".
+  The hint in the empty box is the longest of three that fits its width, measured in its own letters (`searchHint`).
+- **The Scan button and the camera** (`scan.js`). Scan, beside the search box (under it on a phone), opens the back camera in a panel.
+  The seller holds the QR of the tag in the square; the camera closes with the first read, and the text goes through the search
+  as a typed code and Enter would, by all the rules above. One piece that can be sold is added and the till says "Added: …";
+  anything else shows what a typed search shows. No keyboard opens. One press of Scan reads one tag.
+  - **The picture stays on the device.** The page reads it there; no picture is sent or stored. Only the text of the QR is sent
+    to the search, as typed text is.
+  - **It reads QR codes only**, not the old striped barcodes: their number or the serial is typed, or scanned with a handheld
+    scanner, which types it into the search box.
+  - **Any QR counts for now.** The text of any QR, a brand's own or a link too, is searched as typed text (its first 80
+    characters) and mostly ends in "Nothing found". Control characters in it (a line break, a tab) become one space first; a QR
+    of nothing else is no read. **Still to come (part 2):** an exact match on the piece's own 12-digit tag code, and a
+    camera that accepts only such a code.
+  - **The camera goes off** with Cancel, ✕, Escape, a tap beside the panel, another screen, Lock, and when the page goes to the
+    background. An answer of the search that comes after the seller left the sale adds nothing and says nothing.
+    One that comes after the sale on screen was replaced (suspended, resumed, posted, a new sale) adds nothing, and the till
+    says so; one that finds the seller back on the same sale is added to it.
+    A read while "Sell this" of the Catalogue still looks its piece up (`#/sell/…`) is taken when its own answer comes
+    first: that is the sale too. When the answer of "Sell this" comes first, the read is dropped, nearly always without a word, as a
+    typed code would be (a piece added to the sale ends every search that is still open): the seller scans again.
+  - **Limits:** the camera has no time limit of its own: with the panel left open, the idle lock or the iPad's sleep closes it.
+    Between a read and the answer of the search only the code in the box shows. A typed code has no guard against a changed
+    sale (as before the camera): its late answer joins the sale then on screen.
+  - **No camera, not allowed, or it fails:** the panel says why, with "Try again"; the search box works as before. A camera
+    that was given but sends no picture within 6 seconds has failed too; until the first picture the line says "Starting the
+    camera…". 10 seconds after the first picture, without a read, the line under it says how to hold the tag.
+  - **"Details: …"** stands under "The camera could not be started", with a short code of what failed, the same in both
+    languages: the browser's name of the refusal (`NotReadableError`, `OverconstrainedError`, `AbortError`…; `unknown` when it
+    gives none), `no-picture`, `play` or `reader` with the name of the error, or `ended` (the camera stopped by itself). "Not
+    allowed" and "No camera" say their cause and have no such line.
+  - **Not tried on a real iPad** by those who built it: the checks use a pretend camera in Chromium. To be tried there:
+    - in Safari, and with the till opened from its icon on the home screen;
+    - the question for permission, and whether it returns after each sign-in;
+    - the focus on a small tag, and the distance at which a QR of a tag's size reads;
+    - the Home button, or the iPad locked, with the panel open: the camera's light goes off;
+    - the iPad turned with the panel open;
+    - Scan tapped with the keyboard open, on a code that opens a list;
+    - the row on one line and the Russian hint whole in landscape (1024 wide has only 3 px to spare in Chromium's letters);
+    - Low Power Mode;
+    - a camera interrupted while the panel is open: the picture may freeze with no words (Cancel, then Scan again).
 - **Money:** whole so'm, on the screen with a true minus and spaces that do not break (`fmtUZS`); the receipt's text is the
   service's. Line net = round(price × (1 − discount/100)), half away
   from zero, computed in integers (BigInt) exactly as the database rounds; the
@@ -353,7 +395,7 @@ The brand marks (`brand/`) are substituted as data URIs.
 ```
 cd registry/src
 python3 build.py && node qa/test.js
-node qa/test.js pay outcome            # one screen or several: shell, start, sale, pay, outcome, attempt, tickets, admin, clients
+node qa/test.js pay outcome            # one screen or several: shell, start, sale, scan, sell, pay, outcome, attempt, tickets, admin, clients
 SEED=7 POSTS=600 ONLY="at random" node qa/test.js attempt   # the random run: lost, late and doubled requests, reloads, other people
 ONLY="set total" node qa/test.js       # only the groups whose name holds these words
 SHOTS=/some/folder node qa/test.js     # also saves screenshots there

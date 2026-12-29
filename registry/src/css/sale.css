@@ -7,14 +7,22 @@
 .sale-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .resumed { flex: 1 1 100%; margin: 0; padding: 8px 12px; font-size: 13px; background: var(--card); color: var(--navy); }
 
-/* search, and the seller of the sale beside it */
-.sale-find { position: relative; display: flex; align-items: flex-end; gap: 12px; }
-.sale-find .search { flex: 1 1 auto; min-width: 0; }
-.sale-find .field-stack { flex: 0 0 220px; min-width: 0; }
+/* search, Scan (scan.js), and the seller of the sale beside them */
+.sale-find { position: relative; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+/* the row breaks, and the seller goes under, only where the search box at 248 px (room for its hint), Scan and a seller of
+   160 px do not fit. The browser breaks by the basis of each; then the seller grows first, to 220 px, and the search has the rest */
+.sale-find .search { flex: 1 1 248px; min-width: 0; }
+.sale-find #scan-btn { flex: none; }
+.sale-find .field-stack { flex: 1000 1 160px; min-width: 0; max-width: 220px; }
 .sale-find .field-stack select { width: 100%; padding-right: 8px; }   /* the browser keeps the room of its arrow by itself */
+/* an empty box has nothing to clear: the browser's clear sign takes no room from the hint until something is typed (sale.js searchHint) */
+.sale-find #q:placeholder-shown::-webkit-search-cancel-button { display: none; }
+/* WebKit's own search sign: the till draws none here, and it takes no room from the hint */
+.sale-find #q::-webkit-search-decoration { display: none; }
 /* a search field with its magnifier (app.js searchBox): also in Tickets and in the client panel */
+/* the list is as wide as the row and stands 4 px under the search box: without a top it stays at its own place, after the box */
 .sugg {
-  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  position: absolute; left: 0; right: 0; margin-top: 4px; z-index: 30;
   background: var(--white); border: 1px solid var(--sky); border-top: 2px solid var(--navy);
   padding: 0; max-height: min(480px, 70vh); overflow-y: auto;
 }
@@ -135,7 +143,6 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 }
 @media (min-width: 900px) and (max-width: 1023px) {
   .lines > .line { grid-template-areas: "thumb info net x" "ctl ctl list ."; }
-  .sale-find .field-stack { flex-basis: 160px; }
 }
 /* the bar at the bottom of the window, as wide as the window (base.css: also of a short page) */
 @media (max-width: 899px) {
@@ -154,8 +161,9 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 }
 /* phone (up to 599 px): the bar is two rows; the list price stands beside what is paid */
 @media (max-width: 599px) {
-  .sale-find { flex-direction: column; align-items: stretch; gap: 8px; }
-  .sale-find .field-stack { flex: none; flex-direction: row; align-items: center; gap: 12px; }
+  .sale-find { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
+  .sale-find .search { flex: none; }
+  .sale-find .field-stack { flex: none; max-width: none; flex-direction: row; align-items: center; gap: 12px; }
   .sale-find .field-stack select { flex: 1 1 auto; min-width: 0; }
   .lines > .line { grid-template-columns: 48px minmax(0, 1fr) var(--tap); grid-template-areas: "thumb info x" ". net net" "ctl ctl ctl"; }
   .l-net, .l-list { grid-area: net; text-align: left; }

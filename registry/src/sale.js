@@ -12,6 +12,8 @@ Object.assign(RU, {
   "Searching…": "Ищем…",
   "Nothing found for “{q}”.": "По запросу «{q}» ничего не найдено.",
   "Already in this sale.": "Уже в этой продаже.",
+  "The scanned piece was not added: the sale on screen changed. Scan it again.":
+    "Отсканированное изделие не добавлено: продажа на экране сменилась. Отсканируйте ещё раз.",
   "Already in this sale": "Уже в этой продаже",
   "in suspended sale #{n}": "в отложенной продаже №{n}",
   "In stock": "В наличии",
@@ -219,17 +221,19 @@ function stateMark(p) {
 
 /* ------------------------------------------------------------------ search */
 let searchTimer = null, searchSeq = 0;
-async function runSearch(q) {
+// left (optional): says whether the seller has left the sale meanwhile; then the answer, or that none came, changes and says nothing.
+async function runSearch(q, left) {
   const seq = ++searchSeq;
   S.search.busy = true;
   try {
     const r = await api("search", { q });
     if (seq !== searchSeq) return null;          // a newer search has started
+    if (left && left()) { S.search = { q: "", pieces: null, open: false, busy: false }; return null; }
     S.search = { q, pieces: r.pieces || [], open: true, busy: false };
     renderSugg();
     return S.search.pieces;
   } catch (e) {
-    if (seq === searchSeq) { S.search.busy = false; if (e.status !== 401) toast(e.message, true); }
+    if (seq === searchSeq) { S.search.busy = false; if (e.status !== 401 && !(left && left())) toast(e.message, true); }
     return null;
   }
 }
@@ -246,29 +250,52 @@ async function onSearchKey(ev) {
   clearTimeout(searchTimer);
   const q = ev.target.value.trim();
   if (!q) return;
-  const pieces = (S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q);
-  if (!pieces) return;
+  if (await enterCode(q, "key") === "already") ev.target.select();
+}
+/* A whole code: typed or scanned into the box and Enter (how "key"), or read by the camera (how "camera", scan.js).
+   → "added" | "already" (on this sale) | "list" (open to pick from) | "none" (nothing found) | "failed" (no answer)
+   | "left" (camera only: the till was locked, or another screen opened, before the answer came; nothing is added or said)
+   | "changed" (camera only: the sale on screen was replaced before the answer came; nothing is added, and the till says so).
+   The camera never gives the box the focus, so that no keyboard opens on an iPad; the till says what was added. It always
+   asks afresh: the tap on Scan closed the list of the code before, and the same code must open it again. */
+async function enterCode(q, how) {
+  const camera = how === "camera", box = $("#q"), sale = S.sale;      // another sale on screen is another object
+  if (camera) { clearTimeout(searchTimer); if (box) box.value = q; }
+  const pieces = (!camera && S.search.q === q && S.search.pieces && !S.search.busy) ? S.search.pieces : await runSearch(q, camera ? () => leftSale() || S.sale !== sale : null);
+  if (camera && leftSale()) return "left";
+  if (camera && S.sale !== sale) {                 // the piece was scanned for the sale before: it never joins the next client's
+    const now = $("#q");                           // the screen was drawn afresh
+    if (now && now.value.trim() === q) now.value = "";
+    toast(tr("The scanned piece was not added: the sale on screen changed. Scan it again."), true);
+    return "changed";
+  }
+  if (!pieces) return "failed";
   // Spec §5.1: Enter adds only when exactly one sellable piece matches (as the
   // API reports it, whatever is already on the sale). Several sellable pieces
   // on one barcode always open the list, so the seller taps the serial — a
   // second scan never silently picks the other copy.
   const sellable = pieces.filter((p) => p.sellable);
   if (sellable.length === 1) {
-    if (!inSale(sellable[0])) { addPiece(sellable[0], true); return; }
-    toast(tr("Already in this sale."));
-    ev.target.select();
-    closeSugg();
-    return;
+    const p = sellable[0];
+    if (inSale(p)) { toast(tr("Already in this sale.")); closeSugg(); if (camera && box) box.value = ""; return "already"; }
+    if (!addPiece(p, !camera)) return "list";      // the sale is full: said, and the list stays
+    if (!camera) return "added";
+    const again = $("#scan-btn");                  // the screen was drawn afresh: the focus goes to the new button, no keyboard opens
+    if (again) again.focus({ preventScroll: true });
+    toast(tr("Added: {what}", { what: [p.brand, [p.model_name, p.collection, p.article].find((x) => !blank(x)), p.serial].filter((x) => !blank(x)).join(" · ") }));
+    return "added";
   }
-  // otherwise the list stays open to pick from (or says nothing was found)
+  return pieces.length ? "list" : "none";          // the list stays open to pick from, or says that nothing was found
 }
+const leftSale = () => S.locked || !onSale();     // sell.js: "Sell this" shows the sale too, while its piece is looked up
 function closeSugg() {
   S.search.open = false;
   renderSugg();
 }
+// true only when a line was added.
 function addPiece(p, fromScan) {
-  if (inSale(p)) { toast(tr("Already in this sale.")); return; }
-  if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return; }
+  if (inSale(p)) { toast(tr("Already in this sale.")); return false; }
+  if (S.sale.lines.length >= MAX_LINES) { toast(tr("A sale can hold at most {n} pieces.", { n: MAX_LINES }), true); return false; }
   if (!S.sale.lines.length) {
     // emptied since: a number of the other mode stays with the suspended sale there (drafts.js), this is a new one
     if (S.sale.draft_id && S.sale.draft_mode && S.sale.draft_mode !== S.mode) letDraftGo(S.sale, S.mode);
@@ -286,6 +313,7 @@ function addPiece(p, fromScan) {
   renderAll();
   // After a scan the box is ready for the next one; after a tap, no keyboard pops up.
   if (fromScan) { const q = $("#q"); if (q) q.focus(); }
+  return true;
 }
 function renderSugg() {
   const box = $("#sugg");
@@ -336,11 +364,22 @@ function sellerSelect() {
   sel.value = S.sale.seller || "";
   return el("label", { class: "field-stack" }, el("span", { class: "lbl", text: tr("Seller") }), sel);
 }
-// From 900 to 1023 px the frame of the lines is at its narrowest, and the field beside the search too (css/sale.css): the
-// short words, under the label "Seller". Elsewhere the long ones. Called by placeSale, so an iPad turned gets them too.
+// Where the row of the search is narrow the field beside it gives way (220 to 160 px, css/sale.css): the short words then,
+// under the label "Seller". At its full width the long ones. Called by placeSale, so an iPad turned gets them too.
 function sellerWords() {
-  const tight = saleWide.matches && window.innerWidth < 1024;
-  for (const o of $("#seller").options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
+  const sel = $("#seller"), tight = sel.offsetWidth < 220;
+  for (const o of sel.options) o.textContent = !o.value ? tr(tight ? "Seller…" : "Choose the seller…") : (tight ? sellerShort : sellerName)(o.value);
+}
+/* The hint in the empty search box: the longest of three that it has room for, measured in the box's own letters (those of
+   an iPad are not those of a computer). Called by placeSale, as sellerWords is. The box keeps no room for its clear sign
+   while it is empty (css/sale.css), so its room is all that stands between its paddings. */
+function searchHint() {
+  const q = $("#q"), cs = getComputedStyle(q), px = (k) => parseFloat(cs[k]) || 0;
+  const room = q.getBoundingClientRect().width - px("borderLeftWidth") - px("borderRightWidth") - px("paddingLeft") - px("paddingRight");
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const words = ["Scan or type: barcode, serial, article, name…", "Scan or find a piece", "Find a piece"].map((k) => tr(k));
+  q.placeholder = words.find((t) => pen.measureText(t).width <= room) || words[2];
 }
 // The figures of the summary: what the pieces cost by the price list, and what the discounts take off.
 const listTotal = () => S.sale.lines.reduce((t, l) => t + (l.price_uzs > 0 ? l.price_uzs : 0), 0);
@@ -390,7 +429,7 @@ function placeSale() {
     page.dataset.cols = wide ? "2" : "1";
     if (held) at.focus({ preventScroll: true });
   }
-  $("#q").placeholder = tr(window.innerWidth < 600 || (wide && window.innerWidth < 1280) ? "Scan or find a piece" : "Scan or type: barcode, serial, article, name…");
+  searchHint();
   sellerWords();
   sideHeight();
 }
@@ -567,6 +606,7 @@ function renderSale(main) {
   const lines = frame(null, { id: "sale-lines", class: "sale-lines" },
     el("div", { class: "sale-find" },
       el("div", { class: "search" }, searchBox(q), el("div", { class: "sugg", id: "sugg", hidden: true })),
+      scanButton(),                                // scan.js
       sellerSelect()),
     el("ol", { class: "lines", id: "lines" }, n ? s.lines.map(renderLine)
       : el("li", { class: "empty" }, el("p", { class: "h2", text: tr("Scan or find the first piece.") }), el("p", { text: tr("Scan a barcode, or type at least two characters.") }))),
