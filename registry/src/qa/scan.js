@@ -436,9 +436,9 @@ module.exports = async (run, browser) => {
     const given = (n) => page.waitForFunction((n) => window.__camStreams.length === n && document.querySelector("#scan video") && document.querySelector("#scan video").srcObject, n);
     await page.tap("#scan-btn");
     await given(1);
-    await page.clock.runFor(4500);
+    await page.clock.runFor(3000);                 // the clock also runs by itself: 3 s are left for the reads on a busy machine
     check("scan no picture: before 6 s the camera is starting, nothing has failed", (await none()) && (await help()) === "Starting the camera…" && !(await page.$("#scan-again")) && !(await camOff(page)), await help());
-    await page.clock.runFor(2000);
+    await page.clock.runFor(3500);
     await failed(page, "no picture", 1000, "no-picture");
     inConsole(s, "no picture", "console: Scan: no picture came");
     await page.evaluate(() => { window.__again = 0; const was = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = (c) => { window.__again++; return was(c); }; });
@@ -451,7 +451,7 @@ module.exports = async (run, browser) => {
     s = await open(IPAD, { mode: "dark" }, { clock: true }); page = s.page;
     await page.tap("#scan-btn");
     await given(1);
-    await page.clock.runFor(4500);
+    await page.clock.runFor(3000);
     check("scan late picture: until it comes the camera is starting", (await none()) && (await help()) === "Starting the camera…", await help());
     await page.evaluate(() => { const g = window.__camDark; g.fillStyle = "#666"; g.fillRect(0, 0, 1280, 720); window.__camStreams[0].getVideoTracks()[0].requestFrame(); });
     const seen = await page.waitForFunction((t) => document.querySelector("#scan video").videoWidth > 0 && document.querySelector("#scan-help").textContent === t, HELP, { timeout: 3000 }).then(() => true, () => false);
