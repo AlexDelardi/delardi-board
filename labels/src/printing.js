@@ -77,7 +77,15 @@ async function openPreview() {
   document.body.classList.add("printing-tags");
   // Escape and Back close it; the ticks are the list's and stay. The kit takes the layer out of the page (ui/layer.js).
   pv.layer = kitLayer(view, { focus: tags.length ? "#print-go" : "#print-back", opener: $("#to-print"), fallback: () => $("#pick-all:enabled") || $("#q"),
-    onClose: () => { sheet.remove(); document.body.classList.remove("printing-tags"); if (PV === pv) PV = null; } });
+    onClose: () => {
+      sheet.remove(); document.body.classList.remove("printing-tags");
+      if (PV !== pv) return;
+      // closed from outside with its question still open (the kit clears what lies over a page that leaves for the
+      // sign-in, ui/shell.js kitMenuClose, and leaves a dialog to its owner): the question never outlives its preview
+      PV = null;
+      const d = pvSaid; pvSaid = null;
+      if (d) d.close(false);
+    } });
 }
 // A lock: the question, the preview and what waited for the paper go, and an answer still on its way finds nothing to finish.
 function dropPreview() {

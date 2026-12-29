@@ -3063,7 +3063,13 @@ async function openPreview() {
   document.body.append(view, sheet);
   document.body.classList.add("printing-tags");
   pv.layer = kitLayer(view, { focus: tags.length ? "#print-go" : "#print-back", opener: $("#to-print"), fallback: () => $("#pick-all:enabled") || $("#q"),
-    onClose: () => { sheet.remove(); document.body.classList.remove("printing-tags"); if (PV === pv) PV = null; } });
+    onClose: () => {
+      sheet.remove(); document.body.classList.remove("printing-tags");
+      if (PV !== pv) return;
+      PV = null;
+      const d = pvSaid; pvSaid = null;
+      if (d) d.close(false);
+    } });
 }
 function dropPreview() {
   const pv = PV, d = pvSaid;

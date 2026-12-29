@@ -813,6 +813,18 @@ module.exports = async (run, browser) => {
       check(`locking: ${name}: no script errors`, errors.every((e) => /500|401/.test(e)), errors);
       await ctx.close();
     }
+    // The kit clears what lies over a page that leaves for the sign-in (kitMenuClose), a tool's own dialog excepted: the
+    // question goes with its preview all the same.
+    mock.reset();
+    const gone = await setup(browser, wide, { keep: true });
+    await tick(gone.page, 3);
+    await preview(gone.page);
+    await print(gone.page);
+    await answer(gone.page, "Not all");
+    await gone.page.waitForSelector("#ask-some");
+    await gone.page.evaluate(() => kitMenuClose());
+    check("locking: a preview closed by the kit takes its question with it, and leaving asks nothing", nothing(await leftOf(gone.page)) && !(await warned(gone.page)) && (await gone.page.evaluate(() => S.chosen.size)) === 3 && records().length === 0 && gone.errors.length === 0, [await leftOf(gone.page), gone.errors]);
+    await gone.ctx.close();
     // the word that a print takes 500 goes with a lock too
     mock.reset(); mock.upTo(612);
     const many = await setup(browser, wide, { keep: true });
