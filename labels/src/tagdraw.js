@@ -26,6 +26,10 @@ const LAYOUTS = [
   { id: "dumbbell_56x13", w: 56, h: 13, qrDots: 3, name: { en: "Dumbbell 56 × 13 mm", ru: "Гантель 56 × 13 мм" }, printer: "Godex dumbbell 56x13" },
 ];
 
+// The paper of the dumbbell tag in mm from its corner, as measured on the roll of 30 Dec 2026: the ends have their full
+// height for 16.2 mm and curve in to a neck 5.8 mm high from 21 mm on. Its left half; the right half mirrors it.
+const DUMBBELL = { full: 16.2, neck: 21, edge: 3.6 };
+
 const tagNode = (() => {
   const DOT = 0.125;                                     // one dot of the 203 dpi printer, mm
   const PT = 25.4 / 72;                                  // one point, mm
@@ -123,44 +127,43 @@ const tagNode = (() => {
   }
 
   // ------------------------------------------------------------------------------------- the dumbbell tag, 56 x 13 mm
-  // Two ends of 22 mm and a neck of 12 mm between them, on which nothing is drawn. End 1: the QR, beside it the brand and
-  // the code in three groups of four. End 2: serial, material, carats when the piece has them, and the price in millions
-  // on the bottom line. Reference: end1() and end2() in build_tags_v3.py.
+  // Two ends and a thin neck between them, on which nothing is drawn (DUMBBELL, measured on the roll of 30 Dec 2026). An end
+  // has its full height for 16.2 mm only and then curves in to the neck, so a line near the top or the foot of the tag is
+  // shorter than one at mid height. End 1: the QR, beside it the brand and the code in three groups of four. End 2: serial,
+  // material, carats when the piece has them, and the price in millions on the bottom line.
   function dumbbell56x13(piece, put, qr, note) {
-    const END = 22, NECK = 12, QR_X = 2, QR_Y = 2.5;           // the QR: 16 and 20 printer dots from the corner
-    const x1 = QR_X + qr(QR_X, QR_Y) + CLEAR, w1 = END - x1 - 0.9;
-    // The brand at 4.2 pt on one line when it fits, else on two; then as much smaller as it needs, down to 3.2 pt.
+    const QR_X = 1.75, QR_Y = 2.5;                             // the QR: 14 and 20 printer dots from the corner
+    const x1 = QR_X + qr(QR_X, QR_Y) + CLEAR, HIGH = 17.7 - x1, MID = 19 - x1;   // the room of a first line, and of one at mid height
+    // The brand at 4.2 pt on one line at mid height when it fits, else on two, of which the first has less room; then as
+    // much smaller as it needs, down to 3.2 pt.
     const brand = said(piece.brand);
-    const brandLines = !brand ? [] : fits(brand, w1, 4.2, true) ? [brand] : splitBrand(brand);
-    const brandPt = sizeFor(brandLines, w1, 4.2, 3.2, true), two = brandLines.length === 2;
-    brandLines.forEach((line, i) => put("brand", line, { x: x1, base: two ? 3.0 + 1.7 * i : 3.5, w: w1, pt: brandPt, bold: true }));
-    codeGroups(piece.tag_code).forEach((group, i) => put("code", group, { x: x1, base: two ? 7.2 + 1.95 * i : 6.5 + 2.05 * i, w: w1, pt: 4.6 }));
+    const brandLines = !brand ? [] : fits(brand, MID, 4.2, true) ? [brand] : splitBrand(brand), two = brandLines.length === 2;
+    const brandPt = two ? Math.min(sizeFor([brandLines[0]], HIGH, 4.2, 3.2, true), sizeFor([brandLines[1]], MID, 4.2, 3.2, true))
+      : sizeFor(brandLines, MID, 4.2, 3.2, true);
+    brandLines.forEach((line, i) => put("brand", line, { x: x1, base: two ? 3.0 + 1.7 * i : 4.5, w: two && i === 0 ? HIGH : MID, pt: brandPt, bold: true }));
+    codeGroups(piece.tag_code).forEach((group, i) => put("code", group, { x: x1, base: two ? 7.2 + 1.95 * i : 7.0 + 2.0 * i, w: HIGH, pt: 4.6 }));
 
-    const x2 = END + NECK + 1.4, w2 = 19.4;
-    // The serial on one line from 5.4 pt down to 4.6 pt; one that does not fit even then stands on two lines at 5.0 pt or less.
+    const x2 = 39, w2 = 16.1;
+    // The serial on one line from 5.4 pt down to 4.6 pt; one that does not fit even then stands on two lines, at 5.0 pt down
+    // to 3.6 pt (fourteen of the widest letters).
     const serial = said(piece.serial);
     let serialLines = serial ? [serial] : [], serialPt = sizeFor(serialLines, w2, 5.4, 4.6, true);
     if (serial && !fits(serial, w2, serialPt, true)) {
       serialLines = splitSerial(serial);
-      serialPt = sizeFor(serialLines, w2, 5.0, FLOOR, true);
+      serialPt = sizeFor(serialLines, w2, 5.0, 3.6, true);
     }
-    // The material at 4.5 pt on one line or two (no line when a key has no word: a note says so). Four lines at most stand
-    // above the price: a piece that would need five has its material on one line, as small as it then needs, down to
-    // 3.6 pt (three golds on one line do not fit at 3.8 pt).
+    // The material at 4.5 pt on one line or two (no line when a key has no word: a note says so).
     for (const key of piece.metal_keys || []) if (materialText([key]) === null) note("No word for the material \"{m}\".", { m: key });
-    let material = materialLines(piece.metal_keys || [], (text) => fits(text, w2, 4.5, false)) || [], materialLeast = FLOOR;
-    const carats = caratText(piece.carat);
-    if (serialLines.length + material.length + (carats ? 1 : 0) > 4) {
-      material = [materialText(piece.metal_keys)];
-      materialLeast = 3.6;
-    }
-    const materialPt = sizeFor(material, w2, 4.5, materialLeast, false);
-    const above = serialLines.map((line) => ["serial", line, { pt: serialPt, bold: true }])
+    const material = materialLines(piece.metal_keys || [], (text) => fits(text, w2, 4.5, false)) || [], carats = caratText(piece.carat);
+    // The lines above the price from the baseline at 3 mm: 2.25 mm apart, four lines 2 mm. Five (a long serial, two lines of
+    // material and carats) begin at 2.9 mm, stand 1.66 mm apart and are set at 4.1 pt or less.
+    const count = serialLines.length + material.length + (carats ? 1 : 0), five = count > 4;
+    const from = five ? 2.9 : 3.0, step = five ? 1.66 : count > 3 ? 2.0 : 2.25, small = five ? 4.1 : 4.5;
+    const materialPt = sizeFor(material, w2, small, FLOOR, false);
+    const above = serialLines.map((line) => ["serial", line, { pt: five ? Math.min(serialPt, small) : serialPt, bold: true }])
       .concat(material.map((line) => ["material", line, { pt: materialPt }]))
-      .concat(carats ? [["carats", carats, { pt: 4.5, least: FLOOR }]] : []);
-    // from the baseline at 3 mm: 2.25 mm apart, four lines 2 mm apart
-    const step = above.length > 3 ? 2.0 : 2.25;
-    above.forEach(([part, text, size], i) => put(part, text, Object.assign({ x: x2, base: 3.0 + step * i, w: w2 }, size)));
+      .concat(carats ? [["carats", carats, { pt: small, least: FLOOR }]] : []);
+    above.forEach(([part, text, size], i) => put(part, text, Object.assign({ x: x2, base: from + step * i, w: w2 }, size)));
     const price = priceMln(piece.price_uzs);
     if (price) put("price", price, { x: x2, base: 11.7, w: w2, pt: 5.6, least: FLOOR, bold: true });
   }

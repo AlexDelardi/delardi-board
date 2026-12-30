@@ -65,13 +65,31 @@ const LAYOUTS = [
 ];
 const SIZES = {
   tag_58x31: { shop: [8, 8], brand: [3.8, 6.2], name: [5, 5], label: [5, 5], article: [3.8, 5.4], serial: [3.8, 5.4], size: [3.8, 5.4], price: [3.8, 9], code: [4, 4], barcode: [3.8, 3.8] },
-  dumbbell_56x13: { brand: [3.2, 4.2], code: [4.6, 4.6], serial: [3.8, 5.4], material: [3.8, 4.5], carats: [3.8, 4.5], price: [3.8, 5.6] },
+  dumbbell_56x13: { brand: [3.2, 4.2], code: [4.6, 4.6], serial: [3.6, 5.4], material: [3.8, 4.5], carats: [3.8, 4.5], price: [3.8, 5.6] },
 };
-const SQUEEZED = 3.6;                    // the dumbbell's material when it has to stand on one line: the smallest it may be
 const BOLD = ["shop", "brand", "article", "serial", "size", "price"];
 const FONT = "Arial, \"Liberation Sans\", sans-serif";
 const T = 0.02;                          // mm: what a position may be off by (the browser lays out in 64ths of a pixel)
-const NECK = [22, 34];                   // the dumbbell: where its neck lies, mm from the left
+// The dumbbell's paper, measured on the roll of 30 Dec 2026: an end has its full height for 16.2 mm and curves in to the
+// neck, which begins at 21 mm and is cut in 3.6 mm at the top and at the foot; the right half mirrors the left.
+const PAPER = { full: 16.2, neck: 21, edge: 3.6 };
+const SPARE = 0.5;                       // mm of paper around every line and the QR: what a print may be off by
+function onPaper(x, y) {
+  const a = Math.min(x, 56 - x), b = Math.min(y, 13 - y);
+  if (a < 0 || b < 0) return false;
+  if (a <= PAPER.full) return true;
+  if (a >= PAPER.neck) return b >= PAPER.edge;
+  const mid = (PAPER.full + PAPER.neck) / 2;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 40; i++) {         // the point of the curve at this x
+    const t = (lo + hi) / 2, u = 1 - t, at = u * u * u * PAPER.full + 3 * u * t * mid + t * t * t * PAPER.neck;
+    if (at < a) lo = t; else hi = t;
+  }
+  return b >= PAPER.edge * (3 * lo * lo - 2 * lo * lo * lo);
+}
+// The letters of a line: from the top of a capital (0.73 of the size above the baseline) to the foot of a comma (0.15 under it).
+const letters = (t) => ({ x: t.ink.x, w: t.ink.w, y: t.base - 0.73 * t.pt * 25.4 / 72, h: 0.88 * t.pt * 25.4 / 72 });
+const cornersOff = (b) => [[b.x - SPARE, b.y - SPARE], [b.x + b.w + SPARE, b.y - SPARE], [b.x - SPARE, b.y + b.h + SPARE], [b.x + b.w + SPARE, b.y + b.h + SPARE]].filter(([x, y]) => !onPaper(x, y)).length;
 
 // ------------------------------------------------------------------------------------------------- measuring, in the page
 // measure(piece, layoutId) draws one tag, measures it and takes it away again. Lengths are mm from the tag's corner.
@@ -184,14 +202,13 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
     all("no font is smaller than its floor or larger than its size, and the tag font is used, black, bold where it should be",
       (m) => m.texts.filter((t) => {
         const [least, most] = SIZES[id][t.part] || [Infinity, 0];
-        const squeezed = dumbbell && t.part === "material" && parts(m, "material").length === 1 && parts(m, "serial").length === 2 && parts(m, "carats").length === 1;
-        return t.pt < (squeezed ? SQUEEZED : least) - 0.001 || t.pt > most + 0.001 || t.family !== FONT || t.colour !== "rgb(0, 0, 0)" || t.weight !== (BOLD.includes(t.part) ? "700" : "400");
+        return t.pt < least - 0.001 || t.pt > most + 0.001 || t.family !== FONT || t.colour !== "rgb(0, 0, 0)" || t.weight !== (BOLD.includes(t.part) ? "700" : "400");
       }).map((t) => t.part + " " + round(t.pt) + " pt " + t.weight));
     if (dumbbell) {
-      all("nothing stands on the neck (" + NECK[0] + " to " + NECK[1] + " mm from the left)",
-        (m) => m.texts.map((t) => t.box).concat([m.qr]).filter((b) => b.x + b.w > NECK[0] + T && b.x < NECK[1] - T).length);
-      all("at most four lines stand above the price, which is the bottom line of End 2",
-        (m, pc) => { const above = parts(m, "serial", "material", "carats"), price = parts(m, "price")[0]; return above.length > 4 || (pc.price_uzs !== null && !(price && above.every((t) => t.box.y + t.box.h <= price.box.y + T))); });
+      all("every line and the QR lie on the paper of an end, " + SPARE + " mm inside its edge: nothing on the neck or on the curve to it",
+        (m) => m.texts.filter((t) => cornersOff(letters(t))).map((t) => t.text).concat(cornersOff(m.qr) ? ["the QR"] : []));
+      all("at most five lines stand above the price, which is the bottom line of End 2",
+        (m, pc) => { const above = parts(m, "serial", "material", "carats"), price = parts(m, "price")[0]; return above.length > 5 || (pc.price_uzs !== null && !(price && above.every((t) => t.box.y + t.box.h <= price.box.y + T))); });
     }
     all("the QR's left and top are multiples of 0.125 mm and its side is 21 x " + L.qrDots + " x 0.125 = " + 21 * L.qrDots * 0.125 + " mm",
       (m) => !(onGrid(m.qr.x) && onGrid(m.qr.y) && Math.abs(m.qr.w - 21 * L.qrDots * 0.125) <= 0.01 && Math.abs(m.qr.h - 21 * L.qrDots * 0.125) <= 0.01) && [round(m.qr.x), round(m.qr.y), round(m.qr.w), round(m.qr.h)]);
@@ -239,11 +256,11 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
       check(id + ": the short piece says, in reading order: the brand, the code in three groups of four, the serial, the material, the carats, the price in millions",
         same(short.texts.map((t) => [t.part, t.text]), [["brand", "Zz Brand"], ["code", "2000"], ["code", "0000"], ["code", "0011"], ["serial", "ZY000000"], ["material", "Белое золото"],
           ["carats", "0,45 ct"], ["price", "115,17 млн сум"]]), short.texts.map((t) => t.text));
-      check(id + ": every line stands where the reference drawing has it (left edge and baseline, to 0.05 mm): a brand on one line and on two, three lines above the price and four; the QR at 2 and 2.5 mm",
-        placed(short, [["brand", 11.375, 3.5], ["code", 11.375, 6.5], ["code", 11.375, 8.55], ["code", 11.375, 10.6], ["serial", 35.4, 3.0], ["material", 35.4, 5.25], ["carats", 35.4, 7.5], ["price", 35.4, 11.7]])
-        && placed(by("the brand Stephen Webster"), [["brand", 11.375, 3.0], ["brand", 11.375, 4.7], ["code", 11.375, 7.2], ["code", 11.375, 9.15], ["code", 11.375, 11.1], ["serial", 35.4, 3.0], ["material", 35.4, 5.25], ["carats", 35.4, 7.5], ["price", 35.4, 11.7]])
-        && placed(by("a 28-character serial, three golds and carats"), [["brand", 11.375, 3.5], ["code", 11.375, 6.5], ["code", 11.375, 8.55], ["code", 11.375, 10.6], ["serial", 35.4, 3.0], ["serial", 35.4, 5.0], ["material", 35.4, 7.0], ["carats", 35.4, 9.0], ["price", 35.4, 11.7]])
-        && Math.abs(short.qr.x - 2) <= 0.01 && Math.abs(short.qr.y - 2.5) <= 0.01, places(short));
+      check(id + ": every line stands where the reference drawing has it (left edge and baseline, to 0.05 mm): a brand on one line and on two, three lines above the price and five; the QR at 1.75 and 2.5 mm",
+        placed(short, [["brand", 11.125, 4.5], ["code", 11.125, 7.0], ["code", 11.125, 9.0], ["code", 11.125, 11.0], ["serial", 39, 3.0], ["material", 39, 5.25], ["carats", 39, 7.5], ["price", 39, 11.7]])
+        && placed(by("the brand Stephen Webster"), [["brand", 11.125, 3.0], ["brand", 11.125, 4.7], ["code", 11.125, 7.2], ["code", 11.125, 9.15], ["code", 11.125, 11.1], ["serial", 39, 3.0], ["material", 39, 5.25], ["carats", 39, 7.5], ["price", 39, 11.7]])
+        && placed(by("a 28-character serial, three golds and carats"), [["brand", 11.125, 4.5], ["code", 11.125, 7.0], ["code", 11.125, 9.0], ["code", 11.125, 11.0], ["serial", 39, 2.9], ["serial", 39, 4.56], ["material", 39, 6.22], ["material", 39, 7.88], ["carats", 39, 9.54], ["price", 39, 11.7]])
+        && Math.abs(short.qr.x - 1.75) <= 0.01 && Math.abs(short.qr.y - 2.5) <= 0.01, places(short));
       all("the code is in three groups of four, the price in millions; carats and material are there only when the piece has them",
         (m, pc) => !(same(words(m, "code"), [pc.tag_code.slice(0, 4), pc.tag_code.slice(4, 8), pc.tag_code.slice(8)]) && same(words(m, "price"), pc.price_uzs === null ? [] : [W.priceMln(pc.price_uzs)])
           && same(words(m, "carats"), pc.carat === null ? [] : [W.caratText(pc.carat)]) && words(m, "material").join(" ") === (W.materialText(pc.metal_keys) || "") && words(m, "material").length <= 2
@@ -255,18 +272,17 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
         const brand = parts(d.m, "brand"), serial = parts(d.m, "serial"), material = parts(d.m, "material"), carats = parts(d.m, "carats");
         // 1 for a text that fits its place on one line, 2 for one that does not, 0 when it is within a hundredth of the place's width (either is right)
         const lines = async (text, pt, bold, place) => { const w = await lay(text, pt, bold); return w <= place * 0.99 ? 1 : w > place ? 2 : 0; };
-        const want = { brand: /[ -]/.test(d.piece.brand) ? await lines(d.piece.brand, 4.2, true, 9.725) : 1, serial: await lines(d.piece.serial, 4.6, true, 19.4),
-          material: material.length ? await lines(W.materialText(d.piece.metal_keys), 4.5, false, 19.4) : 0 };
-        if (serial.length === 2 && carats.length === 1 && want.material === 2) want.material = 1;
+        const want = { brand: /[ -]/.test(d.piece.brand) ? await lines(d.piece.brand, 4.2, true, 7.875) : 1, serial: await lines(d.piece.serial, 4.6, true, 16.1),
+          material: material.length ? await lines(W.materialText(d.piece.metal_keys), 4.5, false, 16.1) : 0 };
         for (const [part, got] of [["brand", brand], ["serial", serial], ["material", material]]) if (want[part] && got.length !== want[part]) wrongLines.push(d.name + ": " + part + " on " + got.length);
         if (serial.length === 2 && serial.some((t) => t.pt > 5.0001 || t.pt !== serial[0].pt)) wrongLines.push(d.name + ": serial at " + serial.map((t) => t.pt));
         if (material.some((t) => /(^| )и$/.test(t.text))) wrongLines.push(d.name + ": a material line ends in \"и\"");
       }
-      check(id + ": brand, serial and material stand on two lines only when they do not fit on one (the serial at 4.6 pt, then both lines at 5.0 pt or less), and a piece that would need five lines above the price has its material on one",
+      check(id + ": brand, serial and material stand on two lines only when they do not fit on one (the serial at 4.6 pt, then both lines at 5.0 pt or less)",
         wrongLines.length === 0, wrongLines.slice(0, 5));
       const five = by("a 28-character serial, three golds and carats");
-      check(id + ": a 28-character serial with three golds and carats: the serial on two lines, the material on one line set smaller, the carats, the price",
-        same(words(five, "serial"), ["000.ZZ.0000.ZZ-", "ZZZ00.00.0000"]) && same(words(five, "material"), ["Белое, жёлтое и розовое золото"]) && parts(five, "material")[0].pt < 4.5
+      check(id + ": a 28-character serial with three golds and carats: the serial on two lines, the material on two, the carats, the price, five lines set smaller",
+        same(words(five, "serial"), ["000.ZZ.0000.ZZ-", "ZZZ00.00.0000"]) && same(words(five, "material"), ["Белое, жёлтое", "и розовое золото"]) && parts(five, "serial", "material", "carats").every((t) => t.pt <= 4.1)
         && same(words(five, "carats"), ["12,35 ct"]) && words(five, "price").length === 1, five.texts.map((t) => t.text + " " + round(t.pt)));
     }
 

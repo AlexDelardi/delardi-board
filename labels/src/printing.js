@@ -21,12 +21,13 @@ let pvSaid = null;                   // the kit's dialog this file has open: the
 
 // How a piece is named beside a note and in the list of a batch: by its serial; one without by its article, else its code.
 const pieceSaid = (p) => String([p.serial, p.article, p.tag_code].find((v) => !blank(v)) || "—");
-// Where the paper of a tag ends, in mm from its corner. The dumbbell is two ends of 22 x 13 mm with a neck of 12 x 6 mm
-// between them, on which tagdraw.js draws nothing (an estimate until the tags are measured); any other layout is its rectangle.
+// Where the paper of a tag ends, in mm from its corner. The dumbbell is two ends with a thin neck between them, joined by a
+// curve (DUMBBELL in tagdraw.js); any other layout is its rectangle.
 function tagOutline(l) {
   if (l.id !== "dumbbell_56x13") return "M0 0h" + l.w + "v" + l.h + "H0z";
-  const end = 22, neck = l.w - 2 * end, edge = (l.h - 6) / 2;
-  return "M0 0h" + end + "v" + edge + "h" + neck + "V0h" + end + "v" + l.h + "h-" + end + "v-" + edge + "h-" + neck + "v" + edge + "H0z";
+  const { full, neck, edge } = DUMBBELL, mid = (full + neck) / 2, w = l.w, h = l.h;
+  return "M0 0H" + full + "C" + mid + " 0 " + mid + " " + edge + " " + neck + " " + edge + "H" + (w - neck) + "C" + (w - mid) + " " + edge + " " + (w - mid) + " 0 " + (w - full) + " 0H" + w
+    + "V" + h + "H" + (w - full) + "C" + (w - mid) + " " + h + " " + (w - mid) + " " + (h - edge) + " " + (w - neck) + " " + (h - edge) + "H" + neck + "C" + mid + " " + (h - edge) + " " + mid + " " + h + " " + full + " " + h + "H0z";
 }
 // A tag as the preview shows it: on white inside the line of its paper, enlarged (css/preview.css). The line is the
 // screen's alone.
