@@ -50,7 +50,7 @@ module.exports = async (run, browser) => {
     await openMenu(page);
     const items = await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()));
     const current = await page.$$eval("#kit-menu [data-part=tools] [aria-current=page]", (ns) => ns.map((n) => n.textContent.trim()));
-    check("menu: the registry's tools, Inventory current (not a link)", items.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access" &&
+    check("menu: the registry's tools, Inventory current (not a link)", items.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Labels,Access" &&
       current.join() === "Inventory" && !(await page.$("#kit-menu a[href='../inventory/']")), items.join() + " / " + current.join());
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     check("menu: this tool's sections are its tabs, Pieces current", (await secs()) === "Pieces=#/pieces*,Review=#/review,Colibri=#/colibri,Import=#/import", await secs());

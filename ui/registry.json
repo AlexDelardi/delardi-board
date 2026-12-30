@@ -114,6 +114,24 @@
     "no_right": "grey"
   },
   {
+    "id": "labels",
+    "art": "labels.webp",
+    "desc": {
+      "en": "Print the tag with its QR code for any piece, one by one or a whole arrival.",
+      "ru": "Напечатать бирку с QR-кодом: по одной или на всю поставку."
+    },
+    "name": {
+      "en": "Label Printing",
+      "ru": "Печать бирок"
+    },
+    "short": {
+      "en": "Labels",
+      "ru": "Бирки"
+    },
+    "aliases": [],
+    "no_right": "grey"
+  },
+  {
     "id": "access",
     "art": "access.svg",
     "desc": {

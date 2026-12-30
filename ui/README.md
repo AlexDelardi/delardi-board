@@ -91,6 +91,18 @@ For a rename, move the tool's folder with `git mv` and put the old label into th
 
 Then check: `python3 ui/inline_registry.py`, `qa/registry-parity.sh` and `python3 qa/check-builds.py` (it fails if a forwarding page is out of date).
 
+What else follows a new tool. No menu is edited, but the checks pin the list of tools by hand in several places, and each of these fails, or leaves the tool out, until it is told (Labels, the first tool added this way, found them one failing run at a time):
+
+- **Each tool's own suite** names the menu's list of tools, one line under `<tool>/src/qa/` (the Catalogue's is `catalogue/src/qa/areas/shell.js`; the till has two, in `registry/src/qa/shell.js`). The SQL tests of the registry, the sign-in and Access name the tools and the rights too (`db/tests/tool_t*.sql`, `hub_t1_single_login.sql`, `acc_t1_access.sql`, `board_t1_right.sql`, `ntc_t1_notices.sql`).
+- **`ui/test_inline_registry.py`** pins the number of rows of the registry.
+- **`ui/examples/*.html`** carry the registry: rebuild them with `python3 ui/build_examples.py`, whose example session names every tool's entry in `tools`.
+- **`qa/kit.cjs` and `qa/shell.cjs`** pin the number of tools, their ids in order and the menu as it reads in both languages; `qa/kit.cjs` also lists the tools whose `build.py` must inline `ui/back.js` between `unsaved.js` and `shell.js`.
+- **`qa/lib/v4tools.cjs`** takes the tool's entry (the stand-in for its service, its session, its states from `<tool>/src/qa/states.js`) and counts the tiles of tools still to come on the home page (`planned`), one fewer when a tool announced there is built. The tool then needs its line in `qa/v4-known.json`, its own assertions in `SETS` of `qa/lib/v4shell.cjs` (an empty list if it has none) and its states in `PRINT` of `qa/v4-print.cjs`: each of the two suites fails by the tool's name until it has them.
+- **`qa/hub.cjs`** (`TOOLS`, and the keys of the last touch in "stale idle"), **`qa/kit-parts.cjs`** (the tools whose fields are measured, and those whose Russian is compared), **`qa/forward.cjs`** (the addresses a forwarding page may open) and **`qa/ui-foundations.cjs`** (`PAGES`, the built pages whose colours it reads) list the tools by hand. Labels is in `PAGES` with one exception (`TAG_BLACK`): the `color: #000` in its `.lbl-tag` rule, because a printed tag is black for the thermal printer. Any other colour that is not the guideline's fails there as on every page.
+- **`deploy/test_deploy.py`** pins the number of services in `deploy/functions.json`.
+- **Access's stand-ins** for the Logins matrix list the tools as the database gives them (`access/src/qa/mock.js`, `access/src/qa/states_more.js`), and `access/src/qa/logins.js` pins the head of the matrix.
+- **Access's rights on paper.** One person's rights are one sheet of A4 in two columns of groups (`access/src/css/rights.css`, `RIGHT_COLS` in `access/src/rights.js`), and the right column is as tall as the sheet allows: a further group there does not fit without a decision about the layout.
+
 ## The top bar, the menu and the dialog (`shell.js`, `dialog.js`)
 
 One bar, one burger menu and one dialog for every page, built by the kit; a tool hands over only what is its own. See them on the examples page `ui/examples/shell.html` (built by `python3 ui/build_examples.py`, invented data, not a tool; `?lang=ru`, `?mode=signedout` or `client`, `?menu=open`, `?news=open`, `?help=open`). Check: `node qa/shell.cjs` (360, 390, 768, 1024 and 1280 px, English and Russian). Screenshots for review go to `ui/examples/shots/` (git-ignored).

@@ -2,7 +2,7 @@
 // that loads the kit's own files, with a panel deep in the page as the tools draw theirs, the confirm (ui/confirm.js) over
 // it, the undo bar and the unsaved question. The kit's dialog, which stands on it, is checked by qa/shell.cjs and
 // qa/actions.cjs. Ends with changed copies of the script, each of which must fail the check named beside it.
-// The seven tools' built pages and Home are opened too (qa/lib/v4tools.cjs): nothing of theirs lies over an open confirm.
+// The eight tools' built pages and Home are opened too (qa/lib/v4tools.cjs): nothing of theirs lies over an open confirm.
 // Run from anywhere:  node qa/layer.cjs   (ONLY="text" runs the groups whose name contains it)
 'use strict';
 const { chromium } = require('playwright');

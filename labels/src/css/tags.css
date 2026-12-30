@@ -1,0 +1,26 @@
+/* A tag as it is printed (tagdraw.js draws it): a box of the tag's own size in millimetres, in it the text boxes and the QR,
+   each at its place. Places, sizes and the font family are set by tagdraw.js, which measures every text in that font; here
+   is what all of them share. Lengths are mm, pt and in only, so the tag is the same at true size on paper and enlarged on a
+   screen. Black on nothing: no ground and no line, since whatever is drawn here is printed. */
+
+/* Nothing of the page around it reaches a tag: not its font, its colour, its centring or its spacing. This rule weighs
+   nothing, so a later rule that names a tag (its page, its scale in the preview) still has its way. */
+:where(.lbl-tag) { all: initial; }
+
+/* The box of a tag. The class is lbl-tag because .tag is the kit's status chip. Kerning and ligatures are off so that a
+   text is exactly as wide as its letters, in Arial and in Liberation Sans alike: what fits in the checks fits on the PC
+   that prints. */
+.lbl-tag {
+  display: block; position: relative; overflow: hidden; color: #000; font-size: 5pt; line-height: 1.13; white-space: pre;
+  font-kerning: none; font-variant-ligatures: none;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;   /* a phone does not enlarge text here */
+}
+
+/* One line of text. It is laid out twenty times enlarged, and its transform (set by tagdraw.js, which says why) brings it
+   down to size and moves it to its place from the tag's corner. The line is 1.13 of its size high: Arial's own height and
+   a hair over, so no letter is cut at its top or foot. What is wider than the place is not shown. */
+.lbl-tag > .tbox { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+
+/* The QR: one inch square here, brought to its side and its place by its transform, so that its squares lie on the
+   printer's dots; their edges are not smoothed. */
+.lbl-tag > .qr { position: absolute; left: 0; top: 0; width: 1in; height: 1in; transform-origin: 0 0; display: block; fill: #000; shape-rendering: crispEdges; }

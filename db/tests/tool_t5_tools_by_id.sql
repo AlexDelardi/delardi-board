@@ -18,7 +18,7 @@ begin
   -- one key per active tool, by its id, plus the two extras
   t := hub_tools('Zz Byid Seller');
   select array_agg(k order by k) into keys from jsonb_object_keys(t) k;
-  assert keys = array['access', 'catalogue', 'catalogue_manage', 'crm', 'crm_edit', 'inventory', 'performance', 'registry', 'tasks'], 'ids and extras only: ' || keys::text;
+  assert keys = array['access', 'catalogue', 'catalogue_manage', 'crm', 'crm_edit', 'inventory', 'labels', 'performance', 'registry', 'tasks'], 'ids and extras only: ' || keys::text;
   assert not (t ? 'sales') and not (t ? 'stock') and not (t ? 'perf'), 'no old label in the answer: ' || t::text;
   assert (select bool_and(jsonb_typeof(value) = 'boolean') from jsonb_each(t)), 'every value a boolean';
 
@@ -26,7 +26,7 @@ begin
   assert (t->>'registry')::boolean and not (t->>'inventory')::boolean and not (t->>'crm')::boolean and not (t->>'access')::boolean
      and not (t->>'crm_edit')::boolean and not (t->>'catalogue_manage')::boolean, 'selling opens registry only: ' || t::text;
   t := hub_tools('Zz Byid Nothing');
-  assert (select count(*) from jsonb_each(t)) = 9 and not (select bool_or(value::boolean) from jsonb_each_text(t)), 'no right: nine keys, all false';
+  assert (select count(*) from jsonb_each(t)) = 10 and not (select bool_or(value::boolean) from jsonb_each_text(t)), 'no right: ten keys, all false';
   t := hub_tools('Zz Byid Wide');
   assert (t->>'crm')::boolean and (t->>'crm_edit')::boolean and (t->>'catalogue')::boolean and (t->>'catalogue_manage')::boolean
      and (t->>'tasks')::boolean and (t->>'performance')::boolean and (t->>'access')::boolean
@@ -36,15 +36,15 @@ begin
   -- a tool switched off leaves the answer
   update app_tools set active = false where id = 'performance';
   t := hub_tools('Zz Byid Wide');
-  assert not (t ? 'performance') and not (t ? 'perf') and (select count(*) from jsonb_each(t)) = 8, 'off tool leaves the answer: ' || t::text;
+  assert not (t ? 'performance') and not (t ? 'perf') and (select count(*) from jsonb_each(t)) = 9, 'off tool leaves the answer: ' || t::text;
   update app_tools set active = true where id = 'performance';
 
-  -- an eighth tool with an alias: under its id only
+  -- a ninth tool with an alias: under its id only
   insert into app_tools(id, aliases, position, name_en, short_en, name_ru, short_ru, desc_en, desc_ru, art, open_rights, no_right)
-    values ('zzbyid', '{zzoldname}', 8, 'Zz Byid', 'Zz', 'Зз', 'Зз', 'Zz tool.', 'Зз.', 'zzbyid.webp', '{can_view_crm}', 'grey');
+    values ('zzbyid', '{zzoldname}', 9, 'Zz Byid', 'Zz', 'Зз', 'Зз', 'Zz tool.', 'Зз.', 'zzbyid.webp', '{can_view_crm}', 'grey');
   t := hub_tools('Zz Byid Wide');
-  assert (t->>'zzbyid')::boolean and not (t ? 'zzoldname') and (select count(*) from jsonb_each(t)) = 10, 'eighth tool under its id only: ' || t::text;
-  assert not (hub_tools('Zz Byid Nothing')->>'zzbyid')::boolean, 'eighth tool: no right, false';
+  assert (t->>'zzbyid')::boolean and not (t ? 'zzoldname') and (select count(*) from jsonb_each(t)) = 11, 'ninth tool under its id only: ' || t::text;
+  assert not (hub_tools('Zz Byid Nothing')->>'zzbyid')::boolean, 'ninth tool: no right, false';
   assert tool_id('zzoldname') = 'zzbyid', 'its alias still resolves';
   delete from app_tools where id = 'zzbyid';
 

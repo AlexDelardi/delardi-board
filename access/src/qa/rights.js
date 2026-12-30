@@ -12,7 +12,7 @@ module.exports = async (run, browser) => {
     const active = await names(page, "#people-on");
     await choose(page, "Zz Lena Lead"); await page.waitForSelector("#rights-host");
     check("rights: every active person in the list, a row per right, grouped by tool", JSON.stringify(active) === JSON.stringify(["Zz Tessa Boss", "Zz Lena Lead", "Zz Rita Rep", "Zz Nina New", "Zz Peter Peek"])
-      && (await page.$$("#rights-host .cell[data-right]")).length === 27 && JSON.stringify(await page.$$eval("#rights-host .r-group .group-head", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["CRM", "Catalogue", "Cash Registry", "Inventory Management", "Performance Dashboard", "Task Manager", "Access Management"]));
+      && (await page.$$("#rights-host .cell[data-right]")).length === 28 && JSON.stringify(await page.$$eval("#rights-host .r-group .group-head", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["CRM", "Catalogue", "Cash Registry", "Inventory Management", "Performance Dashboard", "Task Manager", "Label Printing", "Access Management"]));
     check("rights: each row says what the right allows", /Open the CRM: client list, client cards, phone numbers\./.test(await page.textContent('#rights-host .cell[data-right="can_view_crm"]')));
     check("rights: the cells show what each person has", (await page.getAttribute(await cell(page, "Zz Lena Lead", "can_manage_stock"), "aria-pressed")) === "true" && (await page.getAttribute(await cell(page, "Zz Rita Rep", "can_view_stock"), "aria-pressed")) === "false"
       && (await page.getAttribute(await cell(page, "Zz Rita Rep", "can_view_stock"), "aria-label")) === "Zz Rita Rep: See stock");
@@ -20,7 +20,7 @@ module.exports = async (run, browser) => {
     check("rights: Suggestions inbox (the Tasks inbox is gone) has no row though the snapshot still sends the key and people still hold it; it is not counted",
       mock.RIGHTS.includes("can_view_email_suggestions") && person("Zz Tessa Boss").rights.can_view_email_suggestions === true && !(await page.$('[data-right="can_view_email_suggestions"]'))
       && !/Suggestions inbox|Task suggestions drafted/.test(await page.textContent("#rights-host")), await page.textContent("#rights-host"));
-    check("rights: every cell is a 44 px target", await page.$$eval("#rights-host .cell", (cs) => cs.length === 27 && cs.every((c) => { const r = c.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
+    check("rights: every cell is a 44 px target", await page.$$eval("#rights-host .cell", (cs) => cs.length === 28 && cs.every((c) => { const r = c.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
     await choose(page, "Zz Lena Lead"); await page.waitForSelector(await cell(page, "Zz Lena Lead", "can_edit_stock"));
     check("rights: the Stock group has the Edit stock records row, after Manage stock", /Editor mode on the piece sheet/.test(await page.textContent('#rights-host .cell[data-right="can_edit_stock"]')) && JSON.stringify(await page.$$eval('#rights-host .cell[data-right]', (rs) => rs.map((r) => r.dataset.right).filter((k) => /_stock$/.test(k)))) === JSON.stringify(["can_view_stock", "can_manage_stock", "can_edit_stock"]) && /Edit stock records/.test(await page.getAttribute(await cell(page, "Zz Rita Rep", "can_edit_stock"), "aria-label")));
     check("rights: Edit stock records is disabled while Manage stock is off, with the hint", await page.isDisabled(await cell(page, "Zz Rita Rep", "can_edit_stock")) && (await page.getAttribute(await cell(page, "Zz Rita Rep", "can_edit_stock"), "title")) === 'Needs "Manage stock".' && await page.isEnabled(await cell(page, "Zz Lena Lead", "can_edit_stock")));
@@ -85,7 +85,7 @@ module.exports = async (run, browser) => {
     await go(page, "#/rights"); await page.waitForSelector("#who");
     check("rights (phone): one person at a time, chosen from a list", !(await page.isVisible(".who-frame")) && JSON.stringify(await page.$$eval("#who option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Choose a person", "Zz Tessa Boss · Retail Director", "Zz Lena Lead · Head of Sales", "Zz Rita Rep · Sales Rep", "Zz Nina New · Sales Rep", "Zz Peter Peek · Managing Partner", "Zz Gone Gary · switched off · Junior Consultant", "Claude QA · switched off"]));
     await page.selectOption("#who", { label: "Zz Rita Rep · Sales Rep" });
-    check("rights (phone): every right is a row with its words and a box, ticked when it is on", (await page.$$("#rights-host .cell.row .r-box")).length === 27 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && (await box(page, '.cell.row[data-right="can_view_crm"]')) === "tick" && (await box(page, '.cell.row[data-right="can_view_stock"]')) === "empty");
+    check("rights (phone): every right is a row with its words and a box, ticked when it is on", (await page.$$("#rights-host .cell.row .r-box")).length === 28 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && (await box(page, '.cell.row[data-right="can_view_crm"]')) === "tick" && (await box(page, '.cell.row[data-right="can_view_stock"]')) === "empty");
     await page.click('.cell.row[data-right="can_view_stock"]');
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Zz Rita Rep: See stock is on.");
     check("rights (phone): a tap switches it, and the person stays chosen", person("Zz Rita Rep").rights.can_view_stock && (await page.$eval("#who", (s) => s.options[s.selectedIndex].textContent)) === "Zz Rita Rep · Sales Rep" && (await box(page, '.cell.row[data-right="can_view_stock"]')) === "tick");
@@ -234,6 +234,37 @@ module.exports = async (run, browser) => {
     await ph.ctx.close();
   });
 
+  // Labels: one right, "Print tags", in a group of its own under the tool's name. An ordinary right: a tap switches it, nothing asks.
+  const LABELS = require("../../../ui/registry.json").find((t) => t.id === "labels"), TAGS = "can_print_tags", RITA = "Zz Rita Rep";
+  const TAG_WORDS = { en: { name: "Print tags", what: "Open Labels and print tags for pieces in store.", on: "Zz Rita Rep: Print tags is on.", off: "Zz Rita Rep: Print tags is off.", line: "Print tags: on" },
+    ru: { name: "Печать бирок", what: "Открывать «Бирки» и печатать бирки для изделий в магазине.", on: "Zz Rita Rep: «Печать бирок» включено.", off: "Zz Rita Rep: «Печать бирок» выключено.", line: "Печать бирок: вкл" } };
+  for (const lang of ["en", "ru"]) await run("print tags " + lang, async () => {
+    const W = TAG_WORDS[lang], { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/rights", lang });
+    const said = (t) => page.waitForFunction((t) => document.querySelector("#toast").textContent === t, t);
+    await page.waitForSelector("#who-list"); await choose(page, RITA); await page.waitForSelector("#rights-host");
+    const seen = await page.evaluate((key) => {
+      const g = document.querySelector('#rights-host .r-group[data-group="labels"]'), o = document.querySelector(`#who-right option[value="${key}"]`), id = (n) => (n ? n.dataset.group : null);
+      return { group: g && { head: g.querySelector(".group-head").textContent, prev: id(g.previousElementSibling), next: id(g.nextElementSibling),
+        rows: [...g.querySelectorAll(".cell")].map((c) => [c.dataset.right, c.querySelector(".row-name").textContent, c.querySelector(".row-what").textContent, c.getAttribute("aria-label"), c.getAttribute("aria-describedby"), !!c.querySelector(".r-lock")]) },
+        choice: o && [o.parentNode.label, o.textContent] };
+    }, TAGS);
+    check(lang + ": Labels has a group of its own after Tasks and before Access, headed by the tool's name, with one switch, its words and no lock",
+      JSON.stringify(seen.group) === JSON.stringify({ head: LABELS.name[lang], prev: "tasks", next: "access", rows: [[TAGS, W.name, W.what, RITA + ": " + W.name, "what-" + TAGS, false]] }), seen.group);
+    check(lang + ': "Who has this right?" offers it under the tool\'s name', JSON.stringify(seen.choice) === JSON.stringify([LABELS.name[lang], W.name]), seen.choice);
+    const sel = await cell(page, RITA, TAGS), n = callsOf("set_right").length;
+    await page.click(sel); await said(W.on);
+    const { token, ...sent } = callsOf("set_right").slice(-1)[0];
+    check(lang + ": a tap switches Print tags on at once, without a question, sent as every right is", !(await page.$(CF)) && callsOf("set_right").length === n + 1 && !!token
+      && JSON.stringify(sent) === JSON.stringify({ action: "set_right", person_id: person(RITA).person_id, right: TAGS, on: true }) && person(RITA).rights[TAGS] === true && (await page.getAttribute(sel, "aria-pressed")) === "true", sent);
+    await page.waitForFunction((l) => { const h = document.querySelector("#history .h-line"); return !!h && h.textContent.includes(l); }, W.line);
+    check(lang + ": the change is at the top of the history, in the right's words", /Zz Tessa Boss/.test(await page.textContent("#history .h-line")) && /Zz Rita Rep/.test(await page.textContent("#history .h-line")));
+    await page.click(sel); await said(W.off);
+    const back = callsOf("set_right").slice(-1)[0];
+    check(lang + ": a second tap switches it off, again without a question", !(await page.$(CF)) && callsOf("set_right").length === n + 2 && back.right === TAGS && back.on === false && person(RITA).rights[TAGS] === false && (await page.getAttribute(sel, "aria-pressed")) === "false", back);
+    check(lang + ": no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   // A right that goes with another one: what is not known, or on its way, of one of them holds the others too.
   await run("linked rights, not known", async () => {
     const drop = (...actions) => actions.forEach((a) => { mock.lost[a] = "drop"; });
@@ -249,14 +280,14 @@ module.exports = async (run, browser) => {
       for (const k of keys) person(who).rights[k] = true;
       const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/rights", keep: true }), had = mock.RIGHTS.filter((k) => person(who).rights[k]).length;
       const first = await cell(page, who, keys[0]), name = keys[0];
-      check(name + " and what goes with it: on, and the count is a number", (await seen(page, keys)) === keys.map(() => "on!").join(" ") && (await numbers(page)).join("|") === `${had} of 27 rights|${had} / 27|${had} of 27 rights`, await numbers(page));
+      check(name + " and what goes with it: on, and the count is a number", (await seen(page, keys)) === keys.map(() => "on!").join(" ") && (await numbers(page)).join("|") === `${had} of 28 rights|${had} / 28|${had} of 28 rights`, await numbers(page));
       // off, and neither the answer nor the reading comes
       drop("set_right", "snapshot"); await page.click(first); await yes(page); await page.waitForSelector(first + " .again");
       check(name + " off, the answer lost: every right that goes with it is not known, and none can be pressed", (await seen(page, keys)) === keys.map(() => "?").join(" "), await seen(page, keys));
       check(name + " off, the answer lost: no count claims a number", (await numbers(page)).every((t) => !/\d+ (of|\/)/.test(t) && /\?/.test(t)), await numbers(page));
       check(name + " off, the answer lost: the other rights stand and work", (await seen(page, ["can_view_crm"])) === "on!");
       await page.click(first + " .again"); await settled(page);
-      check(name + " off, read again: all are off, the ones that need it cannot be pressed, the count is a number again", (await seen(page, keys)) === ["off!"].concat(keys.slice(1).map(() => "off")).join(" ") && (await numbers(page))[0] === `${had - keys.length} of 27 rights`, [await seen(page, keys), await numbers(page)]);
+      check(name + " off, read again: all are off, the ones that need it cannot be pressed, the count is a number again", (await seen(page, keys)) === ["off!"].concat(keys.slice(1).map(() => "off")).join(" ") && (await numbers(page))[0] === `${had - keys.length} of 28 rights`, [await seen(page, keys), await numbers(page)]);
       // on again, lost the same way
       drop("set_right", "snapshot"); await page.click(first); await page.waitForSelector(first + " .again");
       check(name + " on, the answer lost: what needs it is not known either, and cannot be pressed", (await seen(page, keys)) === keys.map(() => "?").join(" "), await seen(page, keys));
@@ -288,7 +319,7 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/rights", keep: true });
     const has = async (key) => { await page.selectOption("#who-right", key); await page.waitForTimeout(40); };
     const said = () => page.textContent("#who-has-n");
-    check("who has it: one choice above the list: Everybody, then the 27 rights by group", await page.evaluate(() => { const s = document.querySelector("#who-right"); return s.options[0].textContent === "Everybody" && s.value === "" && s.options.length === 28 && s.querySelectorAll("optgroup").length === 7
+    check("who has it: one choice above the list: Everybody, then the 28 rights by group", await page.evaluate(() => { const s = document.querySelector("#who-right"); return s.options[0].textContent === "Everybody" && s.value === "" && s.options.length === 29 && s.querySelectorAll("optgroup").length === 8
       && s.getBoundingClientRect().bottom < document.querySelector(".who-frame").getBoundingClientRect().top; }) && !(await page.$("#who-has-n")));
     await has("can_export_crm");
     check("who has it: only who has it, the switched-off in a group of their own, with the count", (await names(page, "#people-on")).join() === "Zz Tessa Boss,Zz Rita Rep" && (await names(page, "#people-off")).join() === "Zz Gone Gary" && !(await page.$("#people-test")) && (await said()) === "3 people have it, 1 of them switched off", await said());
@@ -344,7 +375,7 @@ module.exports = async (run, browser) => {
     check("look: with See tickets the line is gone", !/"See tickets" is off/.test(await text("can_post_sales")));
     await choose(page, "Zz Gone Gary"); await page.waitForSelector("#rights-off");
     await page.click('.cell[data-right="can_view_catalogue"]'); await page.waitForFunction(() => /See the Catalogue is on/.test(document.querySelector("#toast").textContent)); await page.waitForTimeout(250);      // the reading after it draws the list again
-    check("look: rights of somebody switched off are the real ones and can be changed", (await box(page, '.cell[data-right="can_view_crm"]')) === "tick" && gary.rights.can_view_catalogue && !gary.active && (await page.textContent("#rights-n")) === "2 of 27 rights", [await box(page, '.cell[data-right="can_view_crm"]'), gary.rights.can_view_catalogue, gary.active, await page.textContent("#rights-n")]);
+    check("look: rights of somebody switched off are the real ones and can be changed", (await box(page, '.cell[data-right="can_view_crm"]')) === "tick" && gary.rights.can_view_catalogue && !gary.active && (await page.textContent("#rights-n")) === "2 of 28 rights", [await box(page, '.cell[data-right="can_view_crm"]'), gary.rights.can_view_catalogue, gary.active, await page.textContent("#rights-n")]);
     // paper: one sheet for the rights, the history after it
     await choose(page, "Zz Lena Lead"); await page.waitForFunction(() => /Zz Lena Lead/.test(document.querySelector("#rights-of").textContent)); await page.emulateMedia({ media: "print" }); await page.setViewportSize({ width: 718, height: 1032 });
     const paper = await page.evaluate(() => ({ h: Math.round(document.querySelector("#rights-host").getBoundingClientRect().bottom), date: document.querySelector("#rights-date").textContent, shown: !!document.querySelector("#rights-date").getClientRects().length, next: getComputedStyle(document.querySelector("#rights-history")).breakBefore, list: !!document.querySelector("#who-list").getClientRects().length }));
@@ -352,12 +383,15 @@ module.exports = async (run, browser) => {
     check("look: no script errors", errors.length === 0, errors);
     await ctx.close();
     // as it is printed: one sheet for the rights and one for a short history, also for the longest texts
-    const sheets = {};
+    const sheets = {}, top = {};
     for (const lang of ["en", "ru"]) {
       const o = await T.open(browser, { tool: "access", state: S1.state("rights-paper"), lang, w: 1280, h: 800 });
       sheets[lang] = ((await o.page.pdf({ preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length;
+      await o.page.emulateMedia({ media: "print" }); await o.page.setViewportSize({ width: 718, height: 1032 });
+      top[lang] = await o.page.evaluate(() => { const f = document.querySelector("#rights-host"), y = f.getBoundingClientRect().top; return { head: f.querySelector(":scope > .phead").getBoundingClientRect().top - y, line: f.clientTop }; });
       await o.close();
     }
+    check("paper: the head of the rights sheet, white, starts below the navy line at the top of its frame, in both languages", ["en", "ru"].every((l) => top[l].line > 0 && top[l].head >= top[l].line), top);
     check("paper: printed, a long name and role, switched off, with every reason: two sheets, the rights whole on the first", sheets.en === 2 && sheets.ru === 2, sheets);
     // every width, both languages, 60 people, long names and roles
     for (const [name, lang, w] of [["rights-rich", "ru", 360], ["rights-rich", "ru", 720], ["rights-rich", "ru", 1099], ["rights-rich", "ru", 1100], ["rights-rich", "en", 1850], ["rights-unsure", "ru", 360], ["rights-unsure", "ru", 1100], ["rights-who", "ru", 390], ["rights-off", "ru", 390]]) {

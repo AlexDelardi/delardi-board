@@ -1,4 +1,4 @@
-// The v4 checks on the real tools (wave 6, slice 6.2, task 6.2-1; guideline v4 section 8, "From V1"). The seven built
+// The v4 checks on the real tools (wave 6, slice 6.2, task 6.2-1; guideline v4 section 8, "From V1"). The eight built
 // tools and the home page are opened on their own invented mock data (qa/lib/v4tools.cjs), signed in, in their useful
 // states, in English and Russian, at the widths of section 8. Nothing reaches the network.
 //   Must pass: the state itself (what it is about stays drawn, before and after the checks, at every size); a signed-out
@@ -280,7 +280,7 @@ async function proof(browser, ctx, copies) {
   const over = L.judge([{ tool: 'access', state: 'people', lang: 'ru', w: 600, h: 800, checks: { keyboard: [{ check: 'keyboard', selector: 'bar', detail: stop }] } }], Object.assign({}, waitCtx, { step: 'V5' }), { pending: waiting });
   say(over.stats.access.keyboard.failed === 1 && over.lapsed.length === 0, 'a found fault still there once the step of its tool is on', 'fails');
   const bare = L.TOOLS.access.states.filter(s => !(s.set || []).includes('accessLogins.denied'));
-  say(L.unrun('access', ctx, bare).join() === 'accessLogins.denied' && L.unrun('access', ctx, []).length === 7 && !L.unrun('access', waitCtx, []).length && !Object.keys(L.TOOLS).flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 with an assertion of its own that no state runs', 'fails, by its name; the seven tools and Home run all of theirs');
+  say(L.unrun('access', ctx, bare).join() === 'accessLogins.denied' && L.unrun('access', ctx, []).length === 7 && !L.unrun('access', waitCtx, []).length && !Object.keys(L.TOOLS).flatMap(t => L.unrun(t, ctx)).length, 'a tool on v4 with an assertion of its own that no state runs', 'fails, by its name; the eight tools and Home run all of theirs');
   // a signed-out tool that does not hand over: it stays open on its old session, or nothing covers it on the way out
   for (const [fault, transform, says] of [
     ['a signed-out tool that opens with its old session', swap('if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }', 'if (!h) return false;'), /does not go to the home page/],

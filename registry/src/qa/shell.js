@@ -310,7 +310,7 @@ module.exports = async (run, browser) => {
     await openMenu(page);
     const tools = await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()));
     const cur = await page.$$eval("#kit-menu [data-part=tools] [aria-current=page]", (ns) => ns.map((n) => n.textContent.trim()));
-    check("kit menu: the registry's tools, in its order, this one marked", tools.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access" && cur.join() === "Registry", tools.join() + " / " + cur.join());
+    check("kit menu: the registry's tools, in its order, this one marked", tools.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Labels,Access" && cur.join() === "Registry", tools.join() + " / " + cur.join());
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     check("kit menu: this tool's sections are its tabs, New sale current", (await secs()) === "New sale=#/sale*,Tickets=#/tickets,Admin=#/admin", await secs());
     check("kit menu: the person and Lock are in it", /Till Manager/.test(await page.textContent("#kit-menu [data-part=person]")) && !!(await page.$("#kit-menu [data-part=lock]")));
@@ -771,7 +771,7 @@ module.exports = async (run, browser) => {
         head: Math.round(document.querySelector(".kit-head").getBoundingClientRect().height), tabs: Math.round(document.querySelector(".kit-tabs").getBoundingClientRect().top), scrim: !!document.querySelector("#kit-menu .kit-shell-scrim") }; });
       check(L + ": the menu is a panel on the right edge, the full height of the screen", dr.r === dr.w && dr.t === 0 && dr.b === dr.h && dr.l >= dr.w * 0.1 && dr.scrim, JSON.stringify(dr));
       check(L + ": the header and the tabs stay where they were under it", dr.head === 56 && dr.tabs === 56 + (await page.evaluate(() => Math.round(document.querySelector("#app > .top").getBoundingClientRect().top))), JSON.stringify(dr));
-      check(L + ": the tools are listed straight away, this one marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.filter((l) => l.getBoundingClientRect().height >= 44).map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+      check(L + ": the tools are listed straight away, this one marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.filter((l) => l.getBoundingClientRect().height >= 44).map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Labels", "Access"])
         && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Registry");
       check(L + ": the sections are listed, New sale marked", (await page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join())) === "New sale*,Tickets,Admin");
       check(L + ": focus moves into the menu", await page.evaluate(() => !!document.activeElement.closest("#kit-menu")));

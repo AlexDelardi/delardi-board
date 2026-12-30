@@ -163,7 +163,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => S.discreet === false);
     check("menu: the person and the note (can edit)", norm(await page.textContent("#kit-menu .kit-p-who")) === "Tester" && norm(await page.textContent("#kit-menu .kit-p-note")) === "can edit");
     const items = await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()).join("|"));
-    check("menu: the registry's tools, this one marked", items === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "CRM", items);
+    check("menu: the registry's tools, this one marked", items === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Labels|Access" && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "CRM", items);
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     check("menu: this tool's sections are its tabs, All clients current", (await secs()) === "All clients*,Cockpit,Insights", await secs());
     await page.evaluate(() => { window.__same = 1; });

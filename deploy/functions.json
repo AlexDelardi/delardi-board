@@ -2,6 +2,7 @@
   "hub-api": ["home/api/index.ts"],
   "access-api": ["access/src/api/index.ts"],
   "tasks-api": ["tasks/src/api/index.ts"],
+  "labels-api": ["labels/src/api/index.ts"],
   "perf-api": ["performance/src/api/index.ts"],
   "sales-api": ["registry/src/api/index.ts"],
   "stock-api": ["inventory/src/api/index.ts"],

@@ -85,7 +85,7 @@ module.exports = async (run, browser) => {
     check("header: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head > .kit-lang")));
     check("name: the top bar and the tab say Performance Dashboard, the nav is named by it", (await barTitle(page)) === "Performance Dashboard" && await page.title() === "Delardi Performance Dashboard" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Performance Dashboard");
     await openMenu(page);
-    check("name: the menu lists the registry's tools, this one marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+    check("name: the menu lists the registry's tools, this one marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Labels", "Access"])
       && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Performance");
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     check("menu: this tool's sections are its tabs, Month current", (await secs()) === "Month=#/month*,Year=#/year,Brands=#/brands,Incentive=#/incentive,Inputs=#/inputs", await secs());

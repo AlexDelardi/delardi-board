@@ -1,5 +1,5 @@
 # Production's own answer to db/checks/drift.sql, with the day it was read. Written only after the query was run on
 # production (SQL Editor or the read-only connector); db/dev/refresh_baseline.sh requires it to equal drift.expected.
-# after 20270129_reg_02_search_tag_code was applied (29 Dec 2026, through the connector)
-# read: 2026-12-29
-relations=126:ea0a86fb constraints=371:3aae1d99 indexes=260:b618dd0f triggers=53:498296dc views=14:212f9ca0 sequences=52:7e027f90 policies=0:d41d8cd9 function_text=330:1d9efefb function_settings=330:dd6df5e2 function_rights=330:9df23cc6 table_rights=126:15ebfeea sequence_rights=52:38f572cd schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36
+# after 20270130_lbl_02_labels_tool was applied (30 Dec 2026, through the connector)
+# read: 2026-12-30
+relations=127:f074f785 constraints=375:c4f2de0d indexes=263:df62cbd9 triggers=53:498296dc views=14:212f9ca0 sequences=53:54f810f9 policies=0:d41d8cd9 function_text=335:e3696c40 function_settings=335:b5ffe5e1 function_rights=335:869c1a46 table_rights=127:24e28516 sequence_rights=53:53d719f6 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36

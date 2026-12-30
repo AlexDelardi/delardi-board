@@ -197,9 +197,10 @@ class DeployTest(unittest.TestCase):
                                          "hugduzqwyqwryicfzipu"])
         self.assertEqual(r.calls[0][1], folder)
 
-    def test_real_map_has_the_eleven_functions_and_existing_sources(self):
+    def test_real_map_has_the_twelve_functions_and_existing_sources(self):
         fmap = deploy.load_map()
-        self.assertEqual(len(fmap), 11)
+        self.assertEqual(len(fmap), 12)
+        self.assertEqual(fmap["labels-api"], ["labels/src/api/index.ts"])
         # the retired Weekly Board's service is gone from the map and from the tree
         self.assertNotIn("board-api", fmap)
         self.assertFalse(any(f.startswith("board/") for files in fmap.values() for f in files))

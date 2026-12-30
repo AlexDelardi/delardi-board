@@ -70,7 +70,7 @@ DEMO = r'''
 
   try {
     localStorage.setItem('delardi_session', JSON.stringify({ token: 'zz-demo-token', name: PERSON, expires_at: '2099-01-01T00:00:00Z',
-      tools: { registry: true, inventory: false, crm: true, catalogue: true, tasks: true, performance: true, access: false } }));
+      tools: { registry: true, inventory: false, crm: true, catalogue: true, tasks: true, performance: true, labels: true, access: false } }));
   } catch (e) { /* private mode: every tool counts as allowed */ }
 
   kitHubCall = function (action, body) {

@@ -1,4 +1,4 @@
-// Opens the seven built tools and the home page for the v4 shell suite (qa/v4-shell.cjs), signed in, on their own
+// Opens the eight built tools and the home page for the v4 shell suite (qa/v4-shell.cjs), signed in, on their own
 // invented mock data, in one state and language. The mocks are the tools' own (<tool>/src/qa/mock.js) and, for Home,
 // the hub-api stand-in (qa/lib/hub-mock.cjs); nothing is copied here. Every opened page gets its own fresh mock, so
 // pages can run side by side.
@@ -58,7 +58,7 @@ const HOME_NO = ['inventory', 'performance', 'access'], HOME_SET = ['home.tiles'
 const HOME_NEWS = [{ id: 1, published_at: '2026-11-16T07:00:00Z', title: { en: 'Zz a new page', ru: 'Зз новая страница' }, body: { en: 'Zz the first line.\nZz the second line.', ru: 'Зз первая строка.\nЗз вторая строка.' } }];
 const signIn = (code) => async (page) => { await page.waitForSelector('#signin:not([hidden])'); await page.fill('#pass', code); await page.click('#signin button[type=submit]'); };
 const homeExp = (st, m) => { const no = st.noRight || [];
-  return { tools: require('../../ui/registry.json').map(r => ({ id: r.id, name: r.short, href: r.id + '/', open: !no.includes(r.id) })), planned: 2, unread: m.world.unread, mayAccess: !no.includes('access'),
+  return { tools: require('../../ui/registry.json').map(r => ({ id: r.id, name: r.short, href: r.id + '/', open: !no.includes(r.id) })), planned: 1, unread: m.world.unread, mayAccess: !no.includes('access'),
     words: { no: { en: 'No access', ru: 'Нет доступа' }, soon: { en: 'Coming soon', ru: 'Скоро' } } }; };
 // A state of inventory/src/qa/states.js by its name, with what this suite adds to it.
 const INVENTORY = require(path.join(ROOT, 'inventory/src/qa/states.js'));
@@ -119,6 +119,12 @@ const manyDiffs = (m) => { for (let k = m.diffs.length; k < 130; k++) { const p 
 const design = (pred, colour) => (m) => { const x = m.MODELS.find(pred); if (!x) throw new Error('the mock has no such design'); return '#/model/' + encodeURIComponent(x.model_id) + (colour ? '?v=' + encodeURIComponent(x.model_id + '-' + colour) : ''); };
 const onDesign = (name, pred, more) => Object.assign({ name, few: true, here: 'main .mp-top .mp-info', hash: design(pred), act: wait('.mp-gallery, .mp-photo, .g-strip') }, more);
 const tabbed = (screens) => Object.entries(screens).map(([n, here]) => ({ name: n, here, hash: '#/' + n, tab: '#/' + n }));
+// Labels' states (labels/src/qa/states.js), all of them, as they are. The list is one frame with one table at every width (a piece is a
+// row from 1200 px and a block of lines below). The list, the list of all pieces, the menu and the preview of the tags go through every
+// size. What opens over the list, the preview of the tags and the question after a print, is a panel there: only what is in it is looked at.
+const LABELS = require(path.join(ROOT, 'labels/src/qa/states.js'));
+const LABELS_FULL = ['list', 'list-all', 'menu', 'preview-58'];
+const labels = () => LABELS.map((s) => Object.assign({ few: !LABELS_FULL.includes(s.name) }, s, s.kind === 'page' ? { tables: 1 } : {}, s.name === 'list-error' ? { errors: 1 } : {}));
 
 const accPerson = (n, sel) => async (page) => { await page.waitForSelector('#who-list'); await page.evaluate((n) => { location.hash = location.hash.split('/').slice(0, 2).join('/') + '/' + allPeople().find((p) => p.name === n).person_id; }, n); await page.waitForSelector(sel); };
 const TOOLS = {
@@ -264,6 +270,12 @@ const TOOLS = {
       ...perf(2, 0, 'my-seller', { few: false }), ...perf(2, 0, 'my-as my-reached my-noelig'), ...perf(1, 0, 'my'),
       ...perf(4, 0, 'rules', { few: false }), ...perf(4, 0, 'rules-form'), ...perf(3, 0, 'rules-viewer'), ...perf(0, 0, 'rules-remove'),
       ...perf(10, 7, 'menu', { few: false }), ...perf(3, 1, 'menu-managers')] },
+  // one screen: no tab row and no sections in the menu. Ready: the start and a list (or why it did not come) are there, nothing is on its way
+  labels: { title: 'Labels', step: 'V5', kitTabs: false, pass: 'demo', menuHere: [],
+    api: { 'labels-api': (m, b) => m.handle(b) },
+    seed: (m, pass) => ({ session: session('labels_session', m.signIn(pass)) }),
+    ready: () => typeof S !== 'undefined' && !S.locked && !!S.start && (!!S.list || !!S.listErr) && !S.loading && !qTimer && !pvReading && !!document.querySelector('#pieces tbody') && !document.querySelector('main [aria-busy=true]'),
+    states: labels() },
   access: { title: 'Access', step: 'V5', kitTabs: true, pass: 'demo', now: '2031-03-03T06:00:00Z',               // the days its invented sign-ins are in
     api: { 'access-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('access_session', m.signIn(pass)) }),

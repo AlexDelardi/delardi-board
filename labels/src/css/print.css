@@ -1,0 +1,52 @@
+/* On paper. Without a preview (A4): the list of pieces as it is filtered. The kit takes out the bar, the buttons and what
+   lies over the page (ui/kit.css); here this page's own controls: the filters, the layout, the tick boxes and the line of
+   what is chosen. The list stays a table with its head, whatever the width of the window (the blocks of css/list.css are
+   for a screen only).
+   With the preview open (printing.js: body has the class printing-tags): the tags of #print-sheet and nothing else, one
+   to a sheet of the tag's own size, without a margin. A sheet's size is its layout's named page; the person picks the
+   printer of that size in the print window. */
+@page { size: A4; margin: 12mm; }
+@page tag-58x31 { size: 58mm 31mm; margin: 0; }
+@page dumbbell-56x13 { size: 56mm 13mm; margin: 0; }
+@media print {
+  /* the tags: whatever else is in the page is left out, each tag ends its sheet, and no empty sheet follows the last */
+  body.printing-tags > :not(#print-sheet) { display: none !important; }
+  body.printing-tags #print-sheet { display: block; }
+  #print-sheet .lbl-tag { break-after: page; break-inside: avoid; }
+  #print-sheet .lbl-tag.tag_58x31 { page: tag-58x31; }
+  #print-sheet .lbl-tag.dumbbell_56x13 { page: dumbbell-56x13; }
+  #print-sheet .lbl-tag:last-child { break-after: auto; }
+  /* the list */
+  #app { display: block; min-height: 0; }
+  main { padding: 0; }
+  /* the table is as wide as its frame; the words over it keep their margin */
+  .frame { padding: 12px 0; }
+  .page-head { margin: 0 12px; padding-bottom: 8px; border-bottom: 0; }
+  #found-line { margin: 0 12px; }
+  .filters, .page-tools, #pick-bar, .tbl.pieces .c-pick, .season-mark, .state-ic { display: none !important; }
+  /* Eight columns across a sheet of 186 mm, whatever the pieces hold: every column has its share of the width (the table
+     does not grow with what is in it), the type is smaller with less air, and what is longer than its column takes another
+     line, inside a word only where the word alone is too long. So nothing reaches over the edge of the sheet. */
+  .tbl.pieces { table-layout: fixed; font-size: 11px; line-height: 1.35; }
+  .tbl.pieces :is(th, td) { padding: 5px 3px; }
+  .tbl.pieces :is(th, td).c-brand { padding-left: 8px; }
+  .tbl.pieces :is(th, td).c-tag { padding-right: 8px; }
+  .tbl.pieces thead th { font-size: 11px; letter-spacing: 0; text-transform: none; overflow-wrap: break-word; }
+  .tbl.pieces thead .c-brand { width: 9.9%; }
+  .tbl.pieces thead .c-article { width: 11.7%; }
+  .tbl.pieces thead .c-serial { width: 13.9%; }
+  .tbl.pieces thead .c-name { width: 17%; }
+  .tbl.pieces thead .c-price { width: 13%; }
+  .tbl.pieces thead .c-arrived { width: 11.4%; }
+  .tbl.pieces thead .c-state { width: 11%; }
+  .tbl.pieces thead .c-tag { width: 12.1%; }
+  .tbl.pieces tbody tr { height: auto; }
+  .tbl.pieces :is(td.c-brand, td.c-article, td.c-serial, td.c-name, td.c-price, td.c-arrived, td.c-state, td.c-tag) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .state { display: inline; white-space: normal; }
+  /* the tag's state in plain words: a box of capitals is wider than its column, and a dark ground is not printed. Only
+     "Price changed" is bold; the day of a print stands under its word. */
+  .tbl.pieces .tag { display: inline; min-height: 0; padding: 0; border: 0; background: var(--white); font: inherit; letter-spacing: 0; text-transform: none; white-space: normal; }
+  .tbl.pieces .tag.act { color: var(--navy-deep); font-weight: 700; }
+  .tbl.pieces .when { display: block; }
+  .tbl.pieces .empty td:last-child { padding: 24px 12px; }
+}

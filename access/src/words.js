@@ -34,6 +34,8 @@ const GROUPS = [
     ["can_use_backoffice_tasks", "Backoffice tasks", "View and work on Backoffice tasks."],
     ["can_manage_tasks", "Assign and archive", "Give a task to someone else, archive tasks."],
     ["can_view_sensitive", "See sensitive tasks", "Backoffice tasks marked sensitive."]]],
+  ["labels", [
+    ["can_print_tags", "Print tags", "Open Labels and print tags for pieces in store."]]],
   ["access", [
     ["can_manage_access", "Manage access", "This tool: people, rights and passcodes."],
     ["can_view_logins", "See the login log", "Who signed in to what, in this tool."]]],
@@ -144,7 +146,7 @@ const RU = {
   "Edit Performance": "Редактировать показатели", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "Edit stock records": "Редактировать записи склада", 'Needs "Manage stock".': "Нужно право «Управлять складом».",
   '"Edit stock records" needs "Manage stock".': "Для права «Редактировать записи склада» нужно право «Управлять складом».", "See cost and margin": "Видеть себестоимость и маржу",
   "See Performance": "Видеть показатели", "Shop floor tasks": "Задачи бутика", "Backoffice tasks": "Задачи бэк-офиса", "Assign and archive": "Назначать и архивировать",
-  "See sensitive tasks": "Видеть конфиденциальные задачи", "Suggestions inbox": "Входящие предложения", "Manage access": "Управлять доступом", "See the login log": "Видеть журнал входов",
+  "See sensitive tasks": "Видеть конфиденциальные задачи", "Suggestions inbox": "Входящие предложения", "Print tags": "Печать бирок", "Manage access": "Управлять доступом", "See the login log": "Видеть журнал входов",
   "Open the CRM: client list, client cards, phone numbers.": "CRM: список клиентов, карточки, телефоны.",
   "Add and change clients, notes, contact log, owners.": "Добавлять и изменять клиентов, заметки, контакты, ответственных.",
   "Choose whose cockpit to look at. Without it a person sees only their own.": "Выбирать, чей кабинет смотреть. Без этого права виден только свой.",
@@ -170,6 +172,7 @@ const RU = {
   "View and work on Backoffice tasks.": "Видеть и вести задачи бэк-офиса.",
   "Give a task to someone else, archive tasks.": "Передавать задачу другому, убирать в архив.",
   "Backoffice tasks marked sensitive.": "Задачи бэк-офиса с отметкой «Конфиденциально».",
+  "Open Labels and print tags for pieces in store.": "Открывать «Бирки» и печатать бирки для изделий в магазине.",
   "This tool: people, rights and passcodes.": "Этот инструмент: люди, права и коды.",
   "Who signed in to what, in this tool.": "Кто и куда входил, в этом инструменте.",
   // guarded rights
