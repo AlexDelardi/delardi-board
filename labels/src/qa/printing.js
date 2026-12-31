@@ -232,11 +232,12 @@ module.exports = async (run, browser) => {
     check("preview: it names the dumbbell's layout and its printer", (await words(page, "#print-count")) === "4 tags · Dumbbell 56 × 13 mm" && (await words(page, "#print-printer")) === PRINTER("Godex dumbbell 56x13"), [await words(page, "#print-count"), await words(page, "#print-printer")]);
     const kd = tags.map((t) => [t.w / (56 * MM), t.h / (13 * MM)]);
     check("preview: the dumbbell is enlarged too", kd.every(([a, b]) => a >= 2 && a <= 4 && Math.abs(a - b) < 0.005), kd);
-    // its outline: two ends whose full height ends at 16.2 mm, and the neck from 21 mm on, 5.8 mm high
-    const shape = await page.$$eval("#print-view .pv-paper .pv-outline", (os) => os.map((o) => { const s = o.querySelector("svg"), p = o.querySelector("path"), at = (x, y) => p.isPointInFill(new DOMPoint(x, y)), r = p.getBoundingClientRect(), t = o.parentElement.querySelector(".lbl-tag").getBoundingClientRect();
+    // its outline: two ends whose full height ends at 16.2 mm, and the neck from 21 mm on, 5.8 mm high. The printer sets this
+    // tag 3.5 mm above its place on the sheet, so the sheet's top lies that much over the line, enlarged as the tag is
+    const shape = await page.$$eval("#print-view .pv-paper .pv-outline", (os) => os.map((o) => { const s = o.querySelector("svg"), p = o.querySelector("path"), at = (x, y) => p.isPointInFill(new DOMPoint(x, y)), r = p.getBoundingClientRect(), t = o.parentElement.querySelector(".lbl-tag").getBoundingClientRect(), up = 3.5 / 13 * t.height;
       return { box: s.getAttribute("viewBox"), ends: at(1, 1) && at(16.1, 0.1) && at(16.1, 12.9) && at(39.9, 0.1) && at(39.9, 12.9) && at(55, 12), neck: at(28, 6.5) && at(21.1, 3.7) && at(34.9, 9.3), cut: !at(28, 3.5) && !at(20.8, 3) && !at(18.6, 1.5) && !at(37.4, 11.5) && !at(28, 9.5),
-        off: Math.max(Math.abs(r.left - t.left), Math.abs(r.top - t.top), Math.abs(r.right - t.right), Math.abs(r.bottom - t.bottom)), stroke: getComputedStyle(p).stroke }; }));
-    check("preview: the dumbbell is shown with its outline: two ends and the neck between them", shape.length === 4 && shape.every((s) => s.box === "0 0 56 13" && s.ends && s.neck && s.cut && s.off <= 1.5 && s.stroke !== "none"), shape);
+        off: Math.max(Math.abs(r.left - t.left), Math.abs(r.top - t.top - up), Math.abs(r.right - t.right), Math.abs(r.bottom - t.bottom - up)), stroke: getComputedStyle(p).stroke }; }));
+    check("preview: the dumbbell is shown with its outline, two ends and the neck between them, and lies in it as the printer will set it", shape.length === 4 && shape.every((s) => s.box === "0 0 56 13" && s.ends && s.neck && s.cut && s.off <= 1.5 && s.stroke !== "none"), shape);
     const bare = await page.evaluate(() => ({ kids: [...document.querySelector("#print-sheet").children].map((c) => c.className).join(), lines: document.querySelectorAll("#print-sheet .pv-outline, #print-sheet svg:not(.qr)").length }));
     check("preview: the outline is not among what waits for the paper", bare.kids === Array(4).fill("lbl-tag dumbbell_56x13").join() && bare.lines === 0, bare);
     await page.keyboard.press("Escape"); await closed(page);

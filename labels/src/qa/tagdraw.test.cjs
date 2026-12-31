@@ -60,12 +60,12 @@ const UNKNOWN = "an unknown metal key";
 
 // What the plan gives each layout, and the font sizes in points each part may have: [the smallest, the largest].
 const LAYOUTS = [
-  { id: "tag_58x31", w: 58, h: 31, qrDots: 4, name: { en: "Tag 58 × 31 mm", ru: "Бирка 58 × 31 мм" }, printer: "Godex tags 58x31" },
-  { id: "dumbbell_56x13", w: 56, h: 13, qrDots: 3, name: { en: "Dumbbell 56 × 13 mm", ru: "Гантель 56 × 13 мм" }, printer: "Godex dumbbell 56x13" },
+  { id: "tag_58x31", w: 58, h: 31, qrDots: 4, name: { en: "Tag 58 × 31 mm", ru: "Бирка 58 × 31 мм" }, printer: "Godex tags 58x31", high: 0 },
+  { id: "dumbbell_56x13", w: 56, h: 13, qrDots: 3, name: { en: "Dumbbell 56 × 13 mm", ru: "Гантель 56 × 13 мм" }, printer: "Godex dumbbell 56x13", high: 3.5 },
 ];
 const SIZES = {
   tag_58x31: { shop: [8, 8], brand: [3.8, 6.2], name: [5, 5], label: [5, 5], article: [3.8, 5.4], serial: [3.8, 5.4], size: [3.8, 5.4], price: [3.8, 9], code: [4, 4], barcode: [3.8, 3.8] },
-  dumbbell_56x13: { brand: [3.2, 4.2], code: [4.6, 4.6], serial: [3.6, 5.4], material: [3.8, 4.5], carats: [3.8, 4.5], price: [3.8, 5.6] },
+  dumbbell_56x13: { brand: [3.2, 4.2], code: [4.6, 4.6], serial: [3.4, 5.4], material: [3.4, 4.5], carats: [3.4, 4.5], price: [3.8, 5.6] },
 };
 const BOLD = ["shop", "brand", "article", "serial", "size", "price"];
 const FONT = "Arial, \"Liberation Sans\", sans-serif";
@@ -74,6 +74,8 @@ const T = 0.02;                          // mm: what a position may be off by (t
 // neck, which begins at 21 mm and is cut in 3.6 mm at the top and at the foot; the right half mirrors the left.
 const PAPER = { full: 16.2, neck: 21, edge: 3.6 };
 const SPARE = 0.5;                       // mm of paper around every line and the QR: what a print may be off by
+// The printer sets a dumbbell 3.5 mm above its place on the sheet (tagdraw.js, high): what is drawn at y lands on the tag at y - HIGH.
+const HIGH = LAYOUTS[1].high;
 function onPaper(x, y) {
   const a = Math.min(x, 56 - x), b = Math.min(y, 13 - y);
   if (a < 0 || b < 0) return false;
@@ -87,9 +89,10 @@ function onPaper(x, y) {
   }
   return b >= PAPER.edge * (3 * lo * lo - 2 * lo * lo * lo);
 }
-// The letters of a line: from the top of a capital (0.73 of the size above the baseline) to the foot of a comma (0.15 under it).
-const letters = (t) => ({ x: t.ink.x, w: t.ink.w, y: t.base - 0.73 * t.pt * 25.4 / 72, h: 0.88 * t.pt * 25.4 / 72 });
-const cornersOff = (b) => [[b.x - SPARE, b.y - SPARE], [b.x + b.w + SPARE, b.y - SPARE], [b.x - SPARE, b.y + b.h + SPARE], [b.x + b.w + SPARE, b.y + b.h + SPARE]].filter(([x, y]) => !onPaper(x, y)).length;
+// The letters of a line: from the top of a capital (0.73 of the size above the baseline) to the foot of a "р" (0.22 under it).
+const letters = (t) => ({ x: t.ink.x, w: t.ink.w, y: t.base - 0.73 * t.pt * 25.4 / 72, h: 0.95 * t.pt * 25.4 / 72 });
+// The corners of what is drawn that lie off the paper, once the printer has set it.
+const cornersOff = (b) => [[b.x - SPARE, b.y - SPARE], [b.x + b.w + SPARE, b.y - SPARE], [b.x - SPARE, b.y + b.h + SPARE], [b.x + b.w + SPARE, b.y + b.h + SPARE]].filter(([x, y]) => !onPaper(x, y - HIGH)).length;
 
 // ------------------------------------------------------------------------------------------------- measuring, in the page
 // measure(piece, layoutId) draws one tag, measures it and takes it away again. Lengths are mm from the tag's corner.
@@ -193,10 +196,13 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
         && m.texts.every((t) => t.elements === 0 && t.text !== "" && t.plain)));
     all("the node's box is " + L.w + " x " + L.h + " mm (within 0.05 mm)", (m) => (Math.abs(m.w - L.w) > 0.05 || Math.abs(m.h - L.h) > 0.05) && [round(m.w), round(m.h)]);
     all("every text box lies inside the tag", (m) => m.texts.filter((t) => t.box.x < -T || t.box.y < -T || t.box.x + t.box.w > L.w + T || t.box.y + t.box.h > L.h + T).map((t) => t.text));
-    all("no text box overlaps another", (m) => m.texts.flatMap((a, i) => m.texts.slice(i + 1).filter((b) => intersects(a.box, b.box)).map((b) => a.text + " / " + b.text)));
-    all("no text box comes nearer than 1.5 mm to the QR, and the QR lies 1.5 mm inside the tag",
+    // the lines of the dumbbell stand closer than their boxes are high: there the letters count
+    const room = (t) => (dumbbell ? letters(t) : t.box);
+    all("no " + (dumbbell ? "line of letters" : "text box") + " overlaps another", (m) => m.texts.flatMap((a, i) => m.texts.slice(i + 1).filter((b) => intersects(room(a), room(b))).map((b) => a.text + " / " + b.text)));
+    const foot = dumbbell ? 0.5 : 1.5;   // what is under the QR on the sheet; the dumbbell has 3.5 mm more of white tag there
+    all("no text box comes nearer than 1.5 mm to the QR, and the QR lies 1.5 mm inside the sheet, " + foot + " mm at its foot",
       (m) => m.texts.filter((t) => intersects(grown(m.qr, 1.5), t.box)).map((t) => t.text)
-        .concat(m.qr.x < 1.5 - T || m.qr.y < 1.5 - T || m.qr.x + m.qr.w > L.w - 1.5 + T || m.qr.y + m.qr.h > L.h - 1.5 + T ? ["the QR itself"] : []));
+        .concat(m.qr.x < 1.5 - T || m.qr.y < 1.5 - T || m.qr.x + m.qr.w > L.w - 1.5 + T || m.qr.y + m.qr.h > L.h - foot + T ? ["the QR itself"] : []));
     all("no text is wider than its box (scrollWidth <= clientWidth), and the letters as laid out lie inside the box on all four sides",
       (m) => m.texts.filter((t) => t.scrollWidth > t.clientWidth || t.ink.x < t.box.x - T || t.ink.x + t.ink.w > t.box.x + t.box.w + T || t.ink.y < t.box.y - T || t.ink.y + t.ink.h > t.box.y + t.box.h + T).map((t) => t.text));
     all("no font is smaller than its floor or larger than its size, and the tag font is used, black, bold where it should be",
@@ -208,7 +214,7 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
       all("every line and the QR lie on the paper of an end, " + SPARE + " mm inside its edge: nothing on the neck or on the curve to it",
         (m) => m.texts.filter((t) => cornersOff(letters(t))).map((t) => t.text).concat(cornersOff(m.qr) ? ["the QR"] : []));
       all("at most five lines stand above the price, which is the bottom line of End 2",
-        (m, pc) => { const above = parts(m, "serial", "material", "carats"), price = parts(m, "price")[0]; return above.length > 5 || (pc.price_uzs !== null && !(price && above.every((t) => t.box.y + t.box.h <= price.box.y + T))); });
+        (m, pc) => { const above = parts(m, "serial", "material", "carats"), price = parts(m, "price")[0]; return above.length > 5 || (pc.price_uzs !== null && !(price && above.every((t) => letters(t).y + letters(t).h <= letters(price).y + T))); });
     }
     all("the QR's left and top are multiples of 0.125 mm and its side is 21 x " + L.qrDots + " x 0.125 = " + 21 * L.qrDots * 0.125 + " mm",
       (m) => !(onGrid(m.qr.x) && onGrid(m.qr.y) && Math.abs(m.qr.w - 21 * L.qrDots * 0.125) <= 0.01 && Math.abs(m.qr.h - 21 * L.qrDots * 0.125) <= 0.01) && [round(m.qr.x), round(m.qr.y), round(m.qr.w), round(m.qr.h)]);
@@ -256,11 +262,16 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
       check(id + ": the short piece says, in reading order: the brand, the code in three groups of four, the serial, the material, the carats, the price in millions",
         same(short.texts.map((t) => [t.part, t.text]), [["brand", "Zz Brand"], ["code", "2000"], ["code", "0000"], ["code", "0011"], ["serial", "ZY000000"], ["material", "Белое золото"],
           ["carats", "0,45 ct"], ["price", "115,17 млн сум"]]), short.texts.map((t) => t.text));
-      check(id + ": every line stands where the reference drawing has it (left edge and baseline, to 0.05 mm): a brand on one line and on two, three lines above the price and five; the QR at 1.75 and 2.5 mm",
-        placed(short, [["brand", 11.125, 4.5], ["code", 11.125, 7.0], ["code", 11.125, 9.0], ["code", 11.125, 11.0], ["serial", 39, 3.0], ["material", 39, 5.25], ["carats", 39, 7.5], ["price", 39, 11.7]])
-        && placed(by("the brand Stephen Webster"), [["brand", 11.125, 3.0], ["brand", 11.125, 4.7], ["code", 11.125, 7.2], ["code", 11.125, 9.15], ["code", 11.125, 11.1], ["serial", 39, 3.0], ["material", 39, 5.25], ["carats", 39, 7.5], ["price", 39, 11.7]])
-        && placed(by("a 28-character serial, three golds and carats"), [["brand", 11.125, 4.5], ["code", 11.125, 7.0], ["code", 11.125, 9.0], ["code", 11.125, 11.0], ["serial", 39, 2.9], ["serial", 39, 4.56], ["material", 39, 6.22], ["material", 39, 7.88], ["carats", 39, 9.54], ["price", 39, 11.7]])
-        && Math.abs(short.qr.x - 1.75) <= 0.01 && Math.abs(short.qr.y - 2.5) <= 0.01, places(short));
+      // places on the tag; and a piece with four lines above its price
+      const onTag = (m, want) => placed(m, want.map(([part, x, base]) => [part, x, base + HIGH]));
+      const four = drawn.find((d) => parts(d.m, "serial", "material", "carats").length === 4 && parts(d.m, "brand").length === 1 && d.piece.price_uzs !== null);
+      check(id + ": every line stands where the reference drawing has it (left edge and baseline, to 0.05 mm): a brand on one line, on two and of one long word, three lines above the price, four and five; the QR at 1.75 and 1.125 mm; on the sheet all of it 3.5 mm lower",
+        onTag(short, [["brand", 11.125, 2.85], ["code", 11.125, 5.2], ["code", 11.125, 7.1], ["code", 11.125, 9.0], ["serial", 39, 2.6], ["material", 39, 4.55], ["carats", 39, 6.5], ["price", 39, 9.0]])
+        && onTag(by("the brand Stephen Webster"), [["brand", 11.125, 2.5], ["brand", 11.125, 4.1], ["code", 11.125, 5.8], ["code", 11.125, 7.4], ["code", 11.125, 9.0], ["serial", 39, 2.6], ["material", 39, 4.55], ["carats", 39, 6.5], ["price", 39, 9.0]])
+        && placed({ texts: parts(by("the brand Chronoswiss"), "brand") }, [["brand", 11.125, 3.4 + HIGH]])
+        && onTag(four.m, [["brand", 11.125, 2.85], ["code", 11.125, 5.2], ["code", 11.125, 7.1], ["code", 11.125, 9.0], ...parts(four.m, "serial", "material", "carats").map((t, i) => [t.part, 39, 2.35 + 1.55 * i]), ["price", 39, 9.0]])
+        && onTag(by("a 28-character serial, three golds and carats"), [["brand", 11.125, 2.85], ["code", 11.125, 5.2], ["code", 11.125, 7.1], ["code", 11.125, 9.0], ["serial", 39, 2.1], ["serial", 39, 3.35], ["material", 39, 4.6], ["material", 39, 5.85], ["carats", 39, 7.1], ["price", 39, 9.0]])
+        && Math.abs(short.qr.x - 1.75) <= 0.01 && Math.abs(short.qr.y - HIGH - 1.125) <= 0.01, places(short));
       all("the code is in three groups of four, the price in millions; carats and material are there only when the piece has them",
         (m, pc) => !(same(words(m, "code"), [pc.tag_code.slice(0, 4), pc.tag_code.slice(4, 8), pc.tag_code.slice(8)]) && same(words(m, "price"), pc.price_uzs === null ? [] : [W.priceMln(pc.price_uzs)])
           && same(words(m, "carats"), pc.carat === null ? [] : [W.caratText(pc.carat)]) && words(m, "material").join(" ") === (W.materialText(pc.metal_keys) || "") && words(m, "material").length <= 2
@@ -272,7 +283,7 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
         const brand = parts(d.m, "brand"), serial = parts(d.m, "serial"), material = parts(d.m, "material"), carats = parts(d.m, "carats");
         // 1 for a text that fits its place on one line, 2 for one that does not, 0 when it is within a hundredth of the place's width (either is right)
         const lines = async (text, pt, bold, place) => { const w = await lay(text, pt, bold); return w <= place * 0.99 ? 1 : w > place ? 2 : 0; };
-        const want = { brand: /[ -]/.test(d.piece.brand) ? await lines(d.piece.brand, 4.2, true, 7.875) : 1, serial: await lines(d.piece.serial, 4.6, true, 16.1),
+        const want = { brand: /[ -]/.test(d.piece.brand) ? await lines(d.piece.brand, 3.8, true, 6.575) : 1, serial: await lines(d.piece.serial, 4.6, true, 16.1),
           material: material.length ? await lines(W.materialText(d.piece.metal_keys), 4.5, false, 16.1) : 0 };
         for (const [part, got] of [["brand", brand], ["serial", serial], ["material", material]]) if (want[part] && got.length !== want[part]) wrongLines.push(d.name + ": " + part + " on " + got.length);
         if (serial.length === 2 && serial.some((t) => t.pt > 5.0001 || t.pt !== serial[0].pt)) wrongLines.push(d.name + ": serial at " + serial.map((t) => t.pt));
@@ -282,7 +293,7 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
         wrongLines.length === 0, wrongLines.slice(0, 5));
       const five = by("a 28-character serial, three golds and carats");
       check(id + ": a 28-character serial with three golds and carats: the serial on two lines, the material on two, the carats, the price, five lines set smaller",
-        same(words(five, "serial"), ["000.ZZ.0000.ZZ-", "ZZZ00.00.0000"]) && same(words(five, "material"), ["Белое, жёлтое", "и розовое золото"]) && parts(five, "serial", "material", "carats").every((t) => t.pt <= 4.1)
+        same(words(five, "serial"), ["000.ZZ.0000.ZZ-", "ZZZ00.00.0000"]) && same(words(five, "material"), ["Белое, жёлтое", "и розовое золото"]) && parts(five, "serial", "material", "carats").every((t) => Math.abs(t.pt - 3.4) < 0.001)
         && same(words(five, "carats"), ["12,35 ct"]) && words(five, "price").length === 1, five.texts.map((t) => t.text + " " + round(t.pt)));
     }
 
@@ -316,7 +327,7 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
     const cutParts = dumbbell ? ["brand", "serial"] : ["brand", "article", "serial", "size"];
     check(id + ": a brand, an article, a serial and a size far too long for the tag are cut in their own places and end in \"…\", nothing overlaps or leaves the tag, and a note names each line that was cut",
       !far.threw && cutParts.every((p) => parts(far, p).length > 0 && parts(far, p).every((t) => t.text.endsWith("…") && FAR.includes(t.text.slice(0, -1)) && t.text.length > 4 && t.scrollWidth <= t.clientWidth && t.ink.x + t.ink.w <= t.box.x + t.box.w + T))
-      && far.texts.every((t, i) => t.box.x >= -T && t.box.x + t.box.w <= L.w + T && t.box.y + t.box.h <= L.h + T && !intersects(grown(far.qr, 1.5), t.box) && far.texts.slice(i + 1).every((u) => !intersects(t.box, u.box)))
+      && far.texts.every((t, i) => t.box.x >= -T && t.box.x + t.box.w <= L.w + T && t.box.y + t.box.h <= L.h + T && !intersects(grown(far.qr, 1.5), t.box) && far.texts.slice(i + 1).every((u) => !intersects(room(t), room(u))))
       && far.notes.length === parts(far, ...cutParts).length && far.notes.every((n) => n.text === "Too long for the tag, cut short: \"{t}\"." && FAR.includes(n.vars.t)),
       far.threw || [far.notes.length, far.texts.map((t) => t.text.length)]);
   }

@@ -29,10 +29,10 @@ function tagOutline(l) {
   return "M0 0H" + full + "C" + mid + " 0 " + mid + " " + edge + " " + neck + " " + edge + "H" + (w - neck) + "C" + (w - mid) + " " + edge + " " + (w - mid) + " 0 " + (w - full) + " 0H" + w
     + "V" + h + "H" + (w - full) + "C" + (w - mid) + " " + h + " " + (w - mid) + " " + (h - edge) + " " + (w - neck) + " " + (h - edge) + "H" + neck + "C" + mid + " " + (h - edge) + " " + mid + " " + h + " " + full + " " + h + "H0z";
 }
-// A tag as the preview shows it: on white inside the line of its paper, enlarged (css/preview.css). The line is the
-// screen's alone.
+// A tag as the preview shows it: on white inside the line of its paper, enlarged (css/preview.css), and as it comes out of
+// the printer, so moved up by the layout's high (tagdraw.js). The line is the screen's alone.
 function tagPaper(node, l) {
-  return el("div", { class: "pv-paper " + l.id, style: "--w: " + l.w + "mm; --h: " + l.h + "mm" },
+  return el("div", { class: "pv-paper " + l.id, style: "--w: " + l.w + "mm; --h: " + l.h + "mm; --high: " + l.high + "mm" },
     el("span", { class: "pv-outline", "aria-hidden": "true", html: '<svg viewBox="0 0 ' + l.w + " " + l.h + '"><path d="' + tagOutline(l) + '"/></svg>' }), node);
 }
 
