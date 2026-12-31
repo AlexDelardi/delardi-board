@@ -2549,7 +2549,8 @@ const tagNode = (() => {
       serialPt = sizeFor(serialLines, w2, 5.0, 3.6, true);
     }
     for (const key of piece.metal_keys || []) if (materialText([key]) === null) note("No word for the material \"{m}\".", { m: key });
-    const material = materialLines(piece.metal_keys || [], (text) => fits(text, w2, 4.5, false)) || [], carats = caratText(piece.carat);
+    const carats = caratText(piece.carat), lines = (pt) => materialLines(piece.metal_keys || [], (text) => fits(text, w2, pt, false)) || [];
+    const small = serialLines.length > 1 && carats ? lines(FLOOR) : [], material = small.length === 1 ? small : lines(4.5);
     const count = serialLines.length + material.length + (carats ? 1 : 0);
     const [from, step, most] = count > 4 ? [2.1, 1.25, 3.4] : count > 3 ? [2.35, 1.55, 4.1] : [2.6, 1.95, 4.5], least = Math.min(most, FLOOR);
     const materialPt = sizeFor(material, w2, most, least, false);

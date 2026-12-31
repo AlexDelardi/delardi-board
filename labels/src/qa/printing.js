@@ -123,10 +123,11 @@ const a4 = (s) => Math.abs(s.w - 210 * PT) <= 1 && Math.abs(s.h - 297 * PT) <= 1
 const sizesOf = (sheets) => sheets.map((s) => Math.round(s.w * 100) / 100 + " x " + Math.round(s.h * 100) / 100);
 // Where the QR lies on a sheet of the PDF itself, in mm from the sheet's top left corner (left, top, right, bottom): the box
 // around everything that is filled in pure black there, text apart. The QR is all a tag fills in black, so a black shape
-// anywhere outside it moves the box. What is filled in another colour, or in black inside the box, is not looked at. Its place (tagdraw.js): on today's tag 352 and 82 printer dots from the corner, on the dumbbell 16
-// and 20, and 21 squares of 4 or 3 dots each way; a dot is 0.125 mm. On the dots means on them: a hundredth of a millimetre
-// is let pass, far less than a dot, so that a print step that scales the tag by a hundredth is seen on the small QR too.
-const QR_AT = { tag_58x31: [44, 10.25, 54.5, 20.75], dumbbell_56x13: [2, 2.5, 9.875, 10.375] };
+// anywhere outside it moves the box. What is filled in another colour, or in black inside the box, is not looked at.
+// Its place (tagdraw.js): on today's tag 352 and 82 printer dots from the corner, on the sheet of a dumbbell 14 and 37 (3.5 mm
+// lower than on the tag: high), and 21 squares of 4 or 3 dots each way; a dot is 0.125 mm. On the dots means on them: a
+// hundredth of a millimetre is let pass, far less than a dot, so that a print step that scales the tag by a hundredth is seen on the small QR too.
+const QR_AT = { tag_58x31: [44, 10.25, 54.5, 20.75], dumbbell_56x13: [1.75, 4.625, 9.625, 12.5] };
 function qrOn(sheet) {
   const black = sheet.shapes.filter((b) => b.rgb.every((v) => v === 0));
   return black.length ? [Math.min(...black.map((b) => b.x0)), Math.min(...black.map((b) => b.y0)), Math.max(...black.map((b) => b.x1)), Math.max(...black.map((b) => b.y1))].map((v) => Math.round(v / PT * 10000) / 10000) : null;
@@ -571,7 +572,7 @@ module.exports = async (run, browser) => {
     const bells = await tagsIn(page, "#print-sheet");
     check("paper: four dumbbell tags give four sheets of 56 x 13 mm (158.74 x 36.85 pt, within a point)", sheets.length === 4 && sheets.every((s) => sheetOf(s, "dumbbell_56x13")), sizesOf(sheets));
     check("paper: each with its own tag and nothing else", sheets.length === 4 && sheets.every((s, i) => flat(s.text) === flat(bells[i].words)) && !sheets.some((s) => OF_THE_PAGE.test(s.text)), sheets.map((s, i) => [flat(s.text), flat(bells[i].words)]));
-    check("paper: in the PDF itself the box around all that is filled in pure black, the dumbbell's QR, lies 2 to 9.875 mm across and 2.5 to 10.375 mm down on every sheet, its edges on the printer's dots", sheets.length === 4 && qrInPlace(sheets, "dumbbell_56x13"), sheets.map(qrOn));
+    check("paper: in the PDF itself the box around all that is filled in pure black, the dumbbell's QR, lies 1.75 to 9.625 mm across and 4.625 to 12.5 mm down on every sheet, its edges on the printer's dots", sheets.length === 4 && qrInPlace(sheets, "dumbbell_56x13"), sheets.map(qrOn));
     await page.emulateMedia({ media: "print" });
     const bell = await page.evaluate(() => [...document.querySelectorAll("#print-sheet .lbl-tag")].map((t) => { const r = t.getBoundingClientRect(); return [r.width, r.height]; }));
     check("paper: a dumbbell tag has its true size, and its outline is not on paper", bell.length === 4 && bell.every(([w, h]) => Math.abs(w - 56 * MM) < 0.1 && Math.abs(h - 13 * MM) < 0.1)

@@ -41,6 +41,7 @@ const PIECES = [
   ...MIXES.map((m) => ["the materials " + m, piece({ metal_keys: m.split("+") })]),
   ["a 28-character serial, three golds and carats", piece({ serial: SERIAL_28, metal_keys: THREE_GOLDS, carat: 12.345 })],
   ["a 28-character serial without a sign, three golds and carats", piece({ serial: "ZZ00000000000011111111111199", metal_keys: THREE_GOLDS, carat: 2 })],
+  ["a 28-character serial, rose gold and steel, and carats", piece({ serial: SERIAL_28, metal_keys: ["rose_gold", "steel"], carat: 1.5 })],
   ["a 28-character serial and article of wide letters", piece({ serial: WIDE_28, article: WIDE_28, metal_keys: ["rose_gold", "steel"] })],
   ["a serial of 29 with its only sign near the start", piece({ serial: SIGN_EARLY[0], metal_keys: THREE_GOLDS, carat: 2 })],
   ["a serial of 28, A- and 26 digits", piece({ serial: SIGN_EARLY[1] })],
@@ -284,13 +285,23 @@ const lengths = (m, by) => [m.w, m.h, m.qr, ...m.texts.flatMap((t) => [t.box, t.
         // 1 for a text that fits its place on one line, 2 for one that does not, 0 when it is within a hundredth of the place's width (either is right)
         const lines = async (text, pt, bold, place) => { const w = await lay(text, pt, bold); return w <= place * 0.99 ? 1 : w > place ? 2 : 0; };
         const want = { brand: /[ -]/.test(d.piece.brand) ? await lines(d.piece.brand, 3.8, true, 6.575) : 1, serial: await lines(d.piece.serial, 4.6, true, 16.1),
-          material: material.length ? await lines(W.materialText(d.piece.metal_keys), 4.5, false, 16.1) : 0 };
+          material: material.length ? await lines(W.materialText(d.piece.metal_keys), serial.length > 1 && carats.length ? 3.8 : 4.5, false, 16.1) : 0 };
         for (const [part, got] of [["brand", brand], ["serial", serial], ["material", material]]) if (want[part] && got.length !== want[part]) wrongLines.push(d.name + ": " + part + " on " + got.length);
         if (serial.length === 2 && serial.some((t) => t.pt > 5.0001 || t.pt !== serial[0].pt)) wrongLines.push(d.name + ": serial at " + serial.map((t) => t.pt));
         if (material.some((t) => /(^| )и$/.test(t.text))) wrongLines.push(d.name + ": a material line ends in \"и\"");
       }
       check(id + ": brand, serial and material stand on two lines only when they do not fit on one (the serial at 4.6 pt, then both lines at 5.0 pt or less)",
         wrongLines.length === 0, wrongLines.slice(0, 5));
+      // what stands above the price is only as small as its number of lines asks: up to three at full size, four at 4.1 pt, five at 3.4 pt
+      all("up to three lines above the price have the material and the carats at 4.5 pt and the serial at 4.6 pt or more (3.6 pt on two lines), four have 4.1 pt at most and 3.8 pt at least (a serial on two lines 3.6 pt), only five have 3.4 pt",
+        (m) => {
+          const above = parts(m, "serial", "material", "carats"), n = above.length, pair = parts(m, "serial").length === 2, is = (t, least, most) => t.pt >= least - 0.001 && t.pt <= most + 0.001;
+          return above.filter((t) => !(n > 4 ? is(t, 3.4, 3.4) : t.part === "serial" ? is(t, pair ? 3.6 : n > 3 ? 4.1 : 4.6, n > 3 ? 4.1 : pair ? 5 : 5.4)
+            : n > 3 ? is(t, t.part === "material" && pair ? 3.8 : 4.1, 4.1) : is(t, 4.5, 4.5))).map((t) => t.part + " " + round(t.pt) + " of " + n);
+        });
+      const tight = by("a 28-character serial, rose gold and steel, and carats");
+      check(id + ": beside a serial on two lines and carats a material that fits one line at 3.8 pt or more stays on it: four lines, not five",
+        same(words(tight, "material"), ["Розовое золото и сталь"]) && parts(tight, "serial", "material", "carats").length === 4, tight.texts.map((t) => t.text + " " + round(t.pt)));
       const five = by("a 28-character serial, three golds and carats");
       check(id + ": a 28-character serial with three golds and carats: the serial on two lines, the material on two, the carats, the price, five lines set smaller",
         same(words(five, "serial"), ["000.ZZ.0000.ZZ-", "ZZZ00.00.0000"]) && same(words(five, "material"), ["Белое, жёлтое", "и розовое золото"]) && parts(five, "serial", "material", "carats").every((t) => Math.abs(t.pt - 3.4) < 0.001)

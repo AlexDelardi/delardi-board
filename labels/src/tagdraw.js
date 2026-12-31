@@ -46,7 +46,7 @@ const tagNode = (() => {
   // and a hair over. So its baseline lies this share of the size under its top.
   const RISE = 0.9115;
   const FLOOR = 3.8;                                     // points: the smallest a text is set, unless its place names another
-  const CLEAR = 1.5;                                     // mm kept clear around a QR
+  const CLEAR = 1.5;                                     // mm kept clear around a QR, but for the dumbbell's top: there the paper ends 1.125 mm over it
 
   // One canvas measures every width, in mm: at the enlarged size the text is laid out at, so the two agree, and with
   // kerning off as on the tag (css/tags.css). A hundredth of a millimetre of every place is kept free.
@@ -152,16 +152,18 @@ const tagNode = (() => {
 
     const x2 = 39, w2 = 16.1;
     // The serial on one line from 5.4 pt down to 4.6 pt; one that does not fit even then stands on two lines, at 5.0 pt down
-    // to 3.6 pt (fourteen of the widest letters).
+    // to 3.6 pt; what is too wide even then is cut, with a note.
     const serial = said(piece.serial);
     let serialLines = serial ? [serial] : [], serialPt = sizeFor(serialLines, w2, 5.4, 4.6, true);
     if (serial && !fits(serial, w2, serialPt, true)) {
       serialLines = splitSerial(serial);
       serialPt = sizeFor(serialLines, w2, 5.0, 3.6, true);
     }
-    // The material at 4.5 pt on one line or two (no line when a key has no word: a note says so).
+    // The material at 4.5 pt on one line or two (no line when a key has no word: a note says so). Beside a serial on two
+    // lines and carats it stays on one down to 3.8 pt: a fifth line would make all of them smaller still.
     for (const key of piece.metal_keys || []) if (materialText([key]) === null) note("No word for the material \"{m}\".", { m: key });
-    const material = materialLines(piece.metal_keys || [], (text) => fits(text, w2, 4.5, false)) || [], carats = caratText(piece.carat);
+    const carats = caratText(piece.carat), lines = (pt) => materialLines(piece.metal_keys || [], (text) => fits(text, w2, pt, false)) || [];
+    const small = serialLines.length > 1 && carats ? lines(FLOOR) : [], material = small.length === 1 ? small : lines(4.5);
     // The lines above the price: up to three 1.95 mm apart at their full size, four 1.55 mm apart at 4.1 pt or less, five (a
     // long serial, two lines of material and carats) 1.25 mm apart at 3.4 pt.
     const count = serialLines.length + material.length + (carats ? 1 : 0);
