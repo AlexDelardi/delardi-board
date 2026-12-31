@@ -28,7 +28,7 @@
    of 58 mm still lies whole in a window of 360 px */
 #print-tags { --k: 2.5; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; padding: 24px; background: var(--card); border: 1px solid var(--mist); }
 .pv-paper { position: relative; flex: none; width: calc(var(--w) * var(--k)); height: calc(var(--h) * var(--k)); }
-.pv-paper > .lbl-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k)); }
+.pv-paper > .lbl-tag { position: absolute; left: 0; top: calc(var(--high) * var(--k) * -1); transform-origin: 0 0; transform: scale(var(--k)); }
 /* where the paper ends: the layout's rectangle, or the dumbbell's two ends and its neck */
 .pv-outline, .pv-outline svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .pv-outline svg { overflow: visible; }

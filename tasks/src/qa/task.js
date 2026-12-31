@@ -441,9 +441,10 @@ module.exports = async (run, browser) => {
     check("date: half a date is not taken for none; what stands in the box stays", (await page.textContent("#t-due-err")) === WHY && await page.$eval("#t-due", (n) => n.validity.badInput) && callsOf("save").length === 0);
     await page.fill("#t-title", ""); await page.click("#panel-save");
     check("date: two fields wrong: both are said, the keyboard is in the first", !!(await page.$("#t-due-err")) && !!(await page.$("#t-title-err")) && await focusIs(page, "#t-title"));
-    await page.fill("#t-title", FIRST); await page.fill("#t-due", "2026-12-30"); check("date: corrected, the word goes", !(await page.$("#t-due-err")) && !(await page.$("#t-title-err")));
+    // a day far ahead: one that has gone by reads "Overdue" as well
+    await page.fill("#t-title", FIRST); await page.fill("#t-due", "2098-12-30"); check("date: corrected, the word goes", !(await page.$("#t-due-err")) && !(await page.$("#t-title-err")));
     await page.click("#panel-save"); await reading(page, FIRST);
-    check("date: saved", taskOf(FIRST).due_on === "2026-12-30" && (await facts(page))[1] === "Due: 30 Dec 2026", await facts(page));
+    check("date: saved", taskOf(FIRST).due_on === "2098-12-30" && (await facts(page))[1] === "Due: 30 Dec 2098", await facts(page));
     await edit(page); await page.fill("#t-due", ""); await page.click("#panel-save"); await reading(page, FIRST); check("date: taken away", taskOf(FIRST).due_on === null && (await facts(page))[1] === "Due: No date");
     // an old date that nobody touches does not stand in the way
     await page.click("#panel-close"); await open(page, "Polish the window display"); await edit(page); await page.fill("#t-notes", "Zz note"); await page.click("#panel-save"); await reading(page, "Polish the window display");

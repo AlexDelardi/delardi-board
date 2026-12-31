@@ -1,7 +1,8 @@
 /* Delardi Labels — tagdraw.js
    How a tag is drawn, in its two layouts. A tag is printed as it is drawn here, so every length is in mm or pt.
    LAYOUTS                    → the layouts a person can choose: id, size in mm, printer dots per square of the QR, the name
-                                in both languages and the printer entry to pick in the print window.
+                                in both languages, the printer entry to pick in the print window, and high: how many mm
+                                above its place the printer sets this tag (see below; 0 when it sets it right).
    tagNode(piece, layoutId)   → { node, notes } for a piece as the list gives it. node is a div.lbl-tag.<layoutId> of the
                                 layout's size holding one div.tbox for every line of text (data-part says which) and one
                                 svg.qr. notes is what the preview should tell the person about this tag: a list of
@@ -15,6 +16,12 @@
    Positions are those of the reference drawings (baselines, in mm from the tag's top left corner). Text from data is set
    as text, never as HTML. It stands on qr.js and tagwords.js; the look shared by all tags is css/tags.css.
 
+   What high is for: the printer finds a tag by looking at the middle of the roll. On the dumbbell that is the neck, 3.6 mm
+   inside the ends, so every tag is printed that much too high (3.5 mm as measured on 30 Dec 2026, the same on each; the
+   driver's own start position changed nothing). So the sheet is drawn that much lower than the tag: a place in a drawing
+   below is a place on the tag, tagNode adds high to it, and the preview takes it off again (printing.js). The last 3.5 mm
+   of the tag are out of the printer's reach and stay white: nothing of a dumbbell stands lower than 9.5 mm.
+
    Why every text box and the QR are placed by a transform: a browser stands a line of text on a whole pixel and moves a
    box to whole pixels before it paints, on paper too (a pixel is 0.26 mm, two printer dots). At 4 pt that is a quarter of
    a letter's height, and a QR moved by it leaves the printer's dots. So a line of text is laid out twenty times enlarged
@@ -22,9 +29,13 @@
    its place by the same transform, which the browser carries out as written. */
 
 const LAYOUTS = [
-  { id: "tag_58x31", w: 58, h: 31, qrDots: 4, name: { en: "Tag 58 × 31 mm", ru: "Бирка 58 × 31 мм" }, printer: "Godex tags 58x31" },
-  { id: "dumbbell_56x13", w: 56, h: 13, qrDots: 3, name: { en: "Dumbbell 56 × 13 mm", ru: "Гантель 56 × 13 мм" }, printer: "Godex dumbbell 56x13" },
+  { id: "tag_58x31", w: 58, h: 31, qrDots: 4, name: { en: "Tag 58 × 31 mm", ru: "Бирка 58 × 31 мм" }, printer: "Godex tags 58x31", high: 0 },
+  { id: "dumbbell_56x13", w: 56, h: 13, qrDots: 3, name: { en: "Dumbbell 56 × 13 mm", ru: "Гантель 56 × 13 мм" }, printer: "Godex dumbbell 56x13", high: 3.5 },
 ];
+
+// The paper of the dumbbell tag in mm from its corner, as measured on the roll of 30 Dec 2026: the ends have their full
+// height for 16.2 mm and curve in to a neck 5.8 mm high from 21 mm on. Its left half; the right half mirrors it.
+const DUMBBELL = { full: 16.2, neck: 21, edge: 3.6 };
 
 const tagNode = (() => {
   const DOT = 0.125;                                     // one dot of the 203 dpi printer, mm
@@ -35,7 +46,7 @@ const tagNode = (() => {
   // and a hair over. So its baseline lies this share of the size under its top.
   const RISE = 0.9115;
   const FLOOR = 3.8;                                     // points: the smallest a text is set, unless its place names another
-  const CLEAR = 1.5;                                     // mm kept clear around a QR
+  const CLEAR = 1.5;                                     // mm kept clear around a QR, but for the dumbbell's top: there the paper ends 1.125 mm over it
 
   // One canvas measures every width, in mm: at the enlarged size the text is laid out at, so the two agree, and with
   // kerning off as on the tag (css/tags.css). A hundredth of a millimetre of every place is kept free.
@@ -123,46 +134,47 @@ const tagNode = (() => {
   }
 
   // ------------------------------------------------------------------------------------- the dumbbell tag, 56 x 13 mm
-  // Two ends of 22 mm and a neck of 12 mm between them, on which nothing is drawn. End 1: the QR, beside it the brand and
-  // the code in three groups of four. End 2: serial, material, carats when the piece has them, and the price in millions
-  // on the bottom line. Reference: end1() and end2() in build_tags_v3.py.
+  // Two ends and a thin neck between them, on which nothing is drawn (DUMBBELL, measured on the roll of 30 Dec 2026). An end
+  // has its full height for 16.2 mm only and then curves in to the neck, so a line near the top or the foot of the tag is
+  // shorter than one at mid height. End 1: the QR, beside it the brand and the code in three groups of four. End 2: serial,
+  // material, carats when the piece has them, and the price in millions on the bottom line.
   function dumbbell56x13(piece, put, qr, note) {
-    const END = 22, NECK = 12, QR_X = 2, QR_Y = 2.5;           // the QR: 16 and 20 printer dots from the corner
-    const x1 = QR_X + qr(QR_X, QR_Y) + CLEAR, w1 = END - x1 - 0.9;
-    // The brand at 4.2 pt on one line when it fits, else on two; then as much smaller as it needs, down to 3.2 pt.
+    const QR_X = 1.75, QR_Y = 1.125;                           // the QR: 14 and 9 printer dots from the corner
+    const x1 = QR_X + qr(QR_X, QR_Y) + CLEAR, HIGH = 17.7 - x1, LOW = 18.25 - x1, MID = 19 - x1;   // the room of a line: the lower it stands on the curve, the more
+    // The brand on one line from 4.2 pt down to 3.8 pt; one that does not fit even then stands on two, of which the second
+    // has more room; a single long word (Chronoswiss) stands lower, where there is more room too, and goes down to 3.2 pt.
     const brand = said(piece.brand);
-    const brandLines = !brand ? [] : fits(brand, w1, 4.2, true) ? [brand] : splitBrand(brand);
-    const brandPt = sizeFor(brandLines, w1, 4.2, 3.2, true), two = brandLines.length === 2;
-    brandLines.forEach((line, i) => put("brand", line, { x: x1, base: two ? 3.0 + 1.7 * i : 3.5, w: w1, pt: brandPt, bold: true }));
-    codeGroups(piece.tag_code).forEach((group, i) => put("code", group, { x: x1, base: two ? 7.2 + 1.95 * i : 6.5 + 2.05 * i, w: w1, pt: 4.6 }));
+    const brandLines = !brand ? [] : fits(brand, HIGH, FLOOR, true) ? [brand] : splitBrand(brand), two = brandLines.length === 2, long = !two && !fits(brand, HIGH, FLOOR, true);
+    const brandPt = two ? Math.min(sizeFor([brandLines[0]], HIGH, 4.2, 3.2, true), sizeFor([brandLines[1]], MID, 4.2, 3.2, true))
+      : sizeFor(brandLines, long ? LOW : HIGH, 4.2, 3.2, true);
+    brandLines.forEach((line, i) => put("brand", line, { x: x1, base: two ? 2.5 + 1.6 * i : long ? 3.4 : 2.85, w: i ? MID : long ? LOW : HIGH, pt: brandPt, bold: true }));
+    codeGroups(piece.tag_code).forEach((group, i) => put("code", group, { x: x1, base: two ? 5.8 + 1.6 * i : 5.2 + 1.9 * i, w: HIGH, pt: 4.6 }));
 
-    const x2 = END + NECK + 1.4, w2 = 19.4;
-    // The serial on one line from 5.4 pt down to 4.6 pt; one that does not fit even then stands on two lines at 5.0 pt or less.
+    const x2 = 39, w2 = 16.1;
+    // The serial on one line from 5.4 pt down to 4.6 pt; one that does not fit even then stands on two lines, at 5.0 pt down
+    // to 3.6 pt; what is too wide even then is cut, with a note.
     const serial = said(piece.serial);
     let serialLines = serial ? [serial] : [], serialPt = sizeFor(serialLines, w2, 5.4, 4.6, true);
     if (serial && !fits(serial, w2, serialPt, true)) {
       serialLines = splitSerial(serial);
-      serialPt = sizeFor(serialLines, w2, 5.0, FLOOR, true);
+      serialPt = sizeFor(serialLines, w2, 5.0, 3.6, true);
     }
-    // The material at 4.5 pt on one line or two (no line when a key has no word: a note says so). Four lines at most stand
-    // above the price: a piece that would need five has its material on one line, as small as it then needs, down to
-    // 3.6 pt (three golds on one line do not fit at 3.8 pt).
+    // The material at 4.5 pt on one line or two (no line when a key has no word: a note says so). Beside a serial on two
+    // lines and carats it stays on one down to 3.8 pt: a fifth line would make all of them smaller still.
     for (const key of piece.metal_keys || []) if (materialText([key]) === null) note("No word for the material \"{m}\".", { m: key });
-    let material = materialLines(piece.metal_keys || [], (text) => fits(text, w2, 4.5, false)) || [], materialLeast = FLOOR;
-    const carats = caratText(piece.carat);
-    if (serialLines.length + material.length + (carats ? 1 : 0) > 4) {
-      material = [materialText(piece.metal_keys)];
-      materialLeast = 3.6;
-    }
-    const materialPt = sizeFor(material, w2, 4.5, materialLeast, false);
-    const above = serialLines.map((line) => ["serial", line, { pt: serialPt, bold: true }])
+    const carats = caratText(piece.carat), lines = (pt) => materialLines(piece.metal_keys || [], (text) => fits(text, w2, pt, false)) || [];
+    const small = serialLines.length > 1 && carats ? lines(FLOOR) : [], material = small.length === 1 ? small : lines(4.5);
+    // The lines above the price: up to three 1.95 mm apart at their full size, four 1.55 mm apart at 4.1 pt or less, five (a
+    // long serial, two lines of material and carats) 1.25 mm apart at 3.4 pt.
+    const count = serialLines.length + material.length + (carats ? 1 : 0);
+    const [from, step, most] = count > 4 ? [2.1, 1.25, 3.4] : count > 3 ? [2.35, 1.55, 4.1] : [2.6, 1.95, 4.5], least = Math.min(most, FLOOR);
+    const materialPt = sizeFor(material, w2, most, least, false);
+    const above = serialLines.map((line) => ["serial", line, { pt: count > 3 ? Math.min(serialPt, most) : serialPt, bold: true }])
       .concat(material.map((line) => ["material", line, { pt: materialPt }]))
-      .concat(carats ? [["carats", carats, { pt: 4.5, least: FLOOR }]] : []);
-    // from the baseline at 3 mm: 2.25 mm apart, four lines 2 mm apart
-    const step = above.length > 3 ? 2.0 : 2.25;
-    above.forEach(([part, text, size], i) => put(part, text, Object.assign({ x: x2, base: 3.0 + step * i, w: w2 }, size)));
+      .concat(carats ? [["carats", carats, { pt: most, least }]] : []);
+    above.forEach(([part, text, size], i) => put(part, text, Object.assign({ x: x2, base: from + step * i, w: w2 }, size)));
     const price = priceMln(piece.price_uzs);
-    if (price) put("price", price, { x: x2, base: 11.7, w: w2, pt: 5.6, least: FLOOR, bold: true });
+    if (price) put("price", price, { x: x2, base: 9.0, w: w2, pt: 5.6, least: FLOOR, bold: true });
   }
 
   const DRAW = { tag_58x31: tag58x31, dumbbell_56x13: dumbbell56x13 };
@@ -191,12 +203,12 @@ const tagNode = (() => {
       box.dataset.part = part;
       box.textContent = shown;
       Object.assign(box.style, { width: mm(at.w * LARGE), fontSize: Math.round(pt * LARGE) + "pt",
-        transform: "translate(" + mm(at.x) + ", " + mm(at.base - RISE * pt * PT) + ") scale(" + 1 / LARGE + ")" });
+        transform: "translate(" + mm(at.x) + ", " + mm(layout.high + at.base - RISE * pt * PT) + ") scale(" + 1 / LARGE + ")" });
       if (at.bold) box.style.fontWeight = "700";
       if (at.mid) box.style.textAlign = "center";
       node.appendChild(box);
     }
-    // The QR with its top left corner at x, y (mm; both whole printer dots): one path of the dark squares, row by row, in
+    // The QR with its top left corner at x, y (mm; both whole printer dots, as high is): one path of the dark squares, row by row, in
     // a grid of 21 x 21. The SVG is one inch square (css/tags.css) and is brought to the QR's side: 21 squares of the
     // layout's dots each. Gives that side back, in mm.
     function qr(x, y) {
@@ -207,7 +219,7 @@ const tagNode = (() => {
       path.setAttribute("d", d);
       svg.setAttribute("class", "qr");
       svg.setAttribute("viewBox", "0 0 " + squares.length + " " + squares.length);
-      svg.style.transform = "translate(" + mm(x) + ", " + mm(y) + ") scale(" + side / 25.4 + ")";
+      svg.style.transform = "translate(" + mm(x) + ", " + mm(layout.high + y) + ") scale(" + side / 25.4 + ")";
       svg.appendChild(path);
       node.appendChild(svg);
       return side;

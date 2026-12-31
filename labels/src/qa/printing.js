@@ -123,10 +123,11 @@ const a4 = (s) => Math.abs(s.w - 210 * PT) <= 1 && Math.abs(s.h - 297 * PT) <= 1
 const sizesOf = (sheets) => sheets.map((s) => Math.round(s.w * 100) / 100 + " x " + Math.round(s.h * 100) / 100);
 // Where the QR lies on a sheet of the PDF itself, in mm from the sheet's top left corner (left, top, right, bottom): the box
 // around everything that is filled in pure black there, text apart. The QR is all a tag fills in black, so a black shape
-// anywhere outside it moves the box. What is filled in another colour, or in black inside the box, is not looked at. Its place (tagdraw.js): on today's tag 352 and 82 printer dots from the corner, on the dumbbell 16
-// and 20, and 21 squares of 4 or 3 dots each way; a dot is 0.125 mm. On the dots means on them: a hundredth of a millimetre
-// is let pass, far less than a dot, so that a print step that scales the tag by a hundredth is seen on the small QR too.
-const QR_AT = { tag_58x31: [44, 10.25, 54.5, 20.75], dumbbell_56x13: [2, 2.5, 9.875, 10.375] };
+// anywhere outside it moves the box. What is filled in another colour, or in black inside the box, is not looked at.
+// Its place (tagdraw.js): on today's tag 352 and 82 printer dots from the corner, on the sheet of a dumbbell 14 and 37 (3.5 mm
+// lower than on the tag: high), and 21 squares of 4 or 3 dots each way; a dot is 0.125 mm. On the dots means on them: a
+// hundredth of a millimetre is let pass, far less than a dot, so that a print step that scales the tag by a hundredth is seen on the small QR too.
+const QR_AT = { tag_58x31: [44, 10.25, 54.5, 20.75], dumbbell_56x13: [1.75, 4.625, 9.625, 12.5] };
 function qrOn(sheet) {
   const black = sheet.shapes.filter((b) => b.rgb.every((v) => v === 0));
   return black.length ? [Math.min(...black.map((b) => b.x0)), Math.min(...black.map((b) => b.y0)), Math.max(...black.map((b) => b.x1)), Math.max(...black.map((b) => b.y1))].map((v) => Math.round(v / PT * 10000) / 10000) : null;
@@ -232,11 +233,12 @@ module.exports = async (run, browser) => {
     check("preview: it names the dumbbell's layout and its printer", (await words(page, "#print-count")) === "4 tags · Dumbbell 56 × 13 mm" && (await words(page, "#print-printer")) === PRINTER("Godex dumbbell 56x13"), [await words(page, "#print-count"), await words(page, "#print-printer")]);
     const kd = tags.map((t) => [t.w / (56 * MM), t.h / (13 * MM)]);
     check("preview: the dumbbell is enlarged too", kd.every(([a, b]) => a >= 2 && a <= 4 && Math.abs(a - b) < 0.005), kd);
-    // its outline: two ends of 22 x 13 mm and a neck of 12 x 6 mm between them
-    const shape = await page.$$eval("#print-view .pv-paper .pv-outline", (os) => os.map((o) => { const s = o.querySelector("svg"), p = o.querySelector("path"), at = (x, y) => p.isPointInFill(new DOMPoint(x, y)), r = p.getBoundingClientRect(), t = o.parentElement.querySelector(".lbl-tag").getBoundingClientRect();
-      return { box: s.getAttribute("viewBox"), ends: at(1, 1) && at(21, 12) && at(35, 1) && at(55, 12), neck: at(28, 6.5) && at(23, 4) && at(33, 9), cut: !at(28, 1) && !at(23, 3) && !at(33, 10) && !at(28, 12),
-        off: Math.max(Math.abs(r.left - t.left), Math.abs(r.top - t.top), Math.abs(r.right - t.right), Math.abs(r.bottom - t.bottom)), stroke: getComputedStyle(p).stroke }; }));
-    check("preview: the dumbbell is shown with its outline: two ends and the neck between them", shape.length === 4 && shape.every((s) => s.box === "0 0 56 13" && s.ends && s.neck && s.cut && s.off <= 1.5 && s.stroke !== "none"), shape);
+    // its outline: two ends whose full height ends at 16.2 mm, and the neck from 21 mm on, 5.8 mm high. The printer sets this
+    // tag 3.5 mm above its place on the sheet, so the sheet's top lies that much over the line, enlarged as the tag is
+    const shape = await page.$$eval("#print-view .pv-paper .pv-outline", (os) => os.map((o) => { const s = o.querySelector("svg"), p = o.querySelector("path"), at = (x, y) => p.isPointInFill(new DOMPoint(x, y)), r = p.getBoundingClientRect(), t = o.parentElement.querySelector(".lbl-tag").getBoundingClientRect(), up = 3.5 / 13 * t.height;
+      return { box: s.getAttribute("viewBox"), ends: at(1, 1) && at(16.1, 0.1) && at(16.1, 12.9) && at(39.9, 0.1) && at(39.9, 12.9) && at(55, 12), neck: at(28, 6.5) && at(21.1, 3.7) && at(34.9, 9.3), cut: !at(28, 3.5) && !at(20.8, 3) && !at(18.6, 1.5) && !at(37.4, 11.5) && !at(28, 9.5),
+        off: Math.max(Math.abs(r.left - t.left), Math.abs(r.top - t.top - up), Math.abs(r.right - t.right), Math.abs(r.bottom - t.bottom - up)), stroke: getComputedStyle(p).stroke }; }));
+    check("preview: the dumbbell is shown with its outline, two ends and the neck between them, and lies in it as the printer will set it", shape.length === 4 && shape.every((s) => s.box === "0 0 56 13" && s.ends && s.neck && s.cut && s.off <= 1.5 && s.stroke !== "none"), shape);
     const bare = await page.evaluate(() => ({ kids: [...document.querySelector("#print-sheet").children].map((c) => c.className).join(), lines: document.querySelectorAll("#print-sheet .pv-outline, #print-sheet svg:not(.qr)").length }));
     check("preview: the outline is not among what waits for the paper", bare.kids === Array(4).fill("lbl-tag dumbbell_56x13").join() && bare.lines === 0, bare);
     await page.keyboard.press("Escape"); await closed(page);
@@ -570,7 +572,7 @@ module.exports = async (run, browser) => {
     const bells = await tagsIn(page, "#print-sheet");
     check("paper: four dumbbell tags give four sheets of 56 x 13 mm (158.74 x 36.85 pt, within a point)", sheets.length === 4 && sheets.every((s) => sheetOf(s, "dumbbell_56x13")), sizesOf(sheets));
     check("paper: each with its own tag and nothing else", sheets.length === 4 && sheets.every((s, i) => flat(s.text) === flat(bells[i].words)) && !sheets.some((s) => OF_THE_PAGE.test(s.text)), sheets.map((s, i) => [flat(s.text), flat(bells[i].words)]));
-    check("paper: in the PDF itself the box around all that is filled in pure black, the dumbbell's QR, lies 2 to 9.875 mm across and 2.5 to 10.375 mm down on every sheet, its edges on the printer's dots", sheets.length === 4 && qrInPlace(sheets, "dumbbell_56x13"), sheets.map(qrOn));
+    check("paper: in the PDF itself the box around all that is filled in pure black, the dumbbell's QR, lies 1.75 to 9.625 mm across and 4.625 to 12.5 mm down on every sheet, its edges on the printer's dots", sheets.length === 4 && qrInPlace(sheets, "dumbbell_56x13"), sheets.map(qrOn));
     await page.emulateMedia({ media: "print" });
     const bell = await page.evaluate(() => [...document.querySelectorAll("#print-sheet .lbl-tag")].map((t) => { const r = t.getBoundingClientRect(); return [r.width, r.height]; }));
     check("paper: a dumbbell tag has its true size, and its outline is not on paper", bell.length === 4 && bell.every(([w, h]) => Math.abs(w - 56 * MM) < 0.1 && Math.abs(h - 13 * MM) < 0.1)

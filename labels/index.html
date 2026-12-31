@@ -426,7 +426,7 @@ body:has(#pick-bar) .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px
 
 #print-tags { --k: 2.5; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; padding: 24px; background: var(--card); border: 1px solid var(--mist); }
 .pv-paper { position: relative; flex: none; width: calc(var(--w) * var(--k)); height: calc(var(--h) * var(--k)); }
-.pv-paper > .lbl-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--k)); }
+.pv-paper > .lbl-tag { position: absolute; left: 0; top: calc(var(--high) * var(--k) * -1); transform-origin: 0 0; transform: scale(var(--k)); }
 .pv-outline, .pv-outline svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .pv-outline svg { overflow: visible; }
 .pv-outline path { fill: #fff; stroke: var(--sky); stroke-width: 1px; vector-effect: non-scaling-stroke; }
@@ -2446,9 +2446,11 @@ const { priceFull, priceMln, caratText, codeGroups, materialText, materialLines,
 
 
 const LAYOUTS = [
-  { id: "tag_58x31", w: 58, h: 31, qrDots: 4, name: { en: "Tag 58 × 31 mm", ru: "Бирка 58 × 31 мм" }, printer: "Godex tags 58x31" },
-  { id: "dumbbell_56x13", w: 56, h: 13, qrDots: 3, name: { en: "Dumbbell 56 × 13 mm", ru: "Гантель 56 × 13 мм" }, printer: "Godex dumbbell 56x13" },
+  { id: "tag_58x31", w: 58, h: 31, qrDots: 4, name: { en: "Tag 58 × 31 mm", ru: "Бирка 58 × 31 мм" }, printer: "Godex tags 58x31", high: 0 },
+  { id: "dumbbell_56x13", w: 56, h: 13, qrDots: 3, name: { en: "Dumbbell 56 × 13 mm", ru: "Гантель 56 × 13 мм" }, printer: "Godex dumbbell 56x13", high: 3.5 },
 ];
+
+const DUMBBELL = { full: 16.2, neck: 21, edge: 3.6 };
 
 const tagNode = (() => {
   const DOT = 0.125;
@@ -2530,36 +2532,34 @@ const tagNode = (() => {
   }
 
   function dumbbell56x13(piece, put, qr, note) {
-    const END = 22, NECK = 12, QR_X = 2, QR_Y = 2.5;
-    const x1 = QR_X + qr(QR_X, QR_Y) + CLEAR, w1 = END - x1 - 0.9;
+    const QR_X = 1.75, QR_Y = 1.125;
+    const x1 = QR_X + qr(QR_X, QR_Y) + CLEAR, HIGH = 17.7 - x1, LOW = 18.25 - x1, MID = 19 - x1;
     const brand = said(piece.brand);
-    const brandLines = !brand ? [] : fits(brand, w1, 4.2, true) ? [brand] : splitBrand(brand);
-    const brandPt = sizeFor(brandLines, w1, 4.2, 3.2, true), two = brandLines.length === 2;
-    brandLines.forEach((line, i) => put("brand", line, { x: x1, base: two ? 3.0 + 1.7 * i : 3.5, w: w1, pt: brandPt, bold: true }));
-    codeGroups(piece.tag_code).forEach((group, i) => put("code", group, { x: x1, base: two ? 7.2 + 1.95 * i : 6.5 + 2.05 * i, w: w1, pt: 4.6 }));
+    const brandLines = !brand ? [] : fits(brand, HIGH, FLOOR, true) ? [brand] : splitBrand(brand), two = brandLines.length === 2, long = !two && !fits(brand, HIGH, FLOOR, true);
+    const brandPt = two ? Math.min(sizeFor([brandLines[0]], HIGH, 4.2, 3.2, true), sizeFor([brandLines[1]], MID, 4.2, 3.2, true))
+      : sizeFor(brandLines, long ? LOW : HIGH, 4.2, 3.2, true);
+    brandLines.forEach((line, i) => put("brand", line, { x: x1, base: two ? 2.5 + 1.6 * i : long ? 3.4 : 2.85, w: i ? MID : long ? LOW : HIGH, pt: brandPt, bold: true }));
+    codeGroups(piece.tag_code).forEach((group, i) => put("code", group, { x: x1, base: two ? 5.8 + 1.6 * i : 5.2 + 1.9 * i, w: HIGH, pt: 4.6 }));
 
-    const x2 = END + NECK + 1.4, w2 = 19.4;
+    const x2 = 39, w2 = 16.1;
     const serial = said(piece.serial);
     let serialLines = serial ? [serial] : [], serialPt = sizeFor(serialLines, w2, 5.4, 4.6, true);
     if (serial && !fits(serial, w2, serialPt, true)) {
       serialLines = splitSerial(serial);
-      serialPt = sizeFor(serialLines, w2, 5.0, FLOOR, true);
+      serialPt = sizeFor(serialLines, w2, 5.0, 3.6, true);
     }
     for (const key of piece.metal_keys || []) if (materialText([key]) === null) note("No word for the material \"{m}\".", { m: key });
-    let material = materialLines(piece.metal_keys || [], (text) => fits(text, w2, 4.5, false)) || [], materialLeast = FLOOR;
-    const carats = caratText(piece.carat);
-    if (serialLines.length + material.length + (carats ? 1 : 0) > 4) {
-      material = [materialText(piece.metal_keys)];
-      materialLeast = 3.6;
-    }
-    const materialPt = sizeFor(material, w2, 4.5, materialLeast, false);
-    const above = serialLines.map((line) => ["serial", line, { pt: serialPt, bold: true }])
+    const carats = caratText(piece.carat), lines = (pt) => materialLines(piece.metal_keys || [], (text) => fits(text, w2, pt, false)) || [];
+    const small = serialLines.length > 1 && carats ? lines(FLOOR) : [], material = small.length === 1 ? small : lines(4.5);
+    const count = serialLines.length + material.length + (carats ? 1 : 0);
+    const [from, step, most] = count > 4 ? [2.1, 1.25, 3.4] : count > 3 ? [2.35, 1.55, 4.1] : [2.6, 1.95, 4.5], least = Math.min(most, FLOOR);
+    const materialPt = sizeFor(material, w2, most, least, false);
+    const above = serialLines.map((line) => ["serial", line, { pt: count > 3 ? Math.min(serialPt, most) : serialPt, bold: true }])
       .concat(material.map((line) => ["material", line, { pt: materialPt }]))
-      .concat(carats ? [["carats", carats, { pt: 4.5, least: FLOOR }]] : []);
-    const step = above.length > 3 ? 2.0 : 2.25;
-    above.forEach(([part, text, size], i) => put(part, text, Object.assign({ x: x2, base: 3.0 + step * i, w: w2 }, size)));
+      .concat(carats ? [["carats", carats, { pt: most, least }]] : []);
+    above.forEach(([part, text, size], i) => put(part, text, Object.assign({ x: x2, base: from + step * i, w: w2 }, size)));
     const price = priceMln(piece.price_uzs);
-    if (price) put("price", price, { x: x2, base: 11.7, w: w2, pt: 5.6, least: FLOOR, bold: true });
+    if (price) put("price", price, { x: x2, base: 9.0, w: w2, pt: 5.6, least: FLOOR, bold: true });
   }
 
   const DRAW = { tag_58x31: tag58x31, dumbbell_56x13: dumbbell56x13 };
@@ -2585,7 +2585,7 @@ const tagNode = (() => {
       box.dataset.part = part;
       box.textContent = shown;
       Object.assign(box.style, { width: mm(at.w * LARGE), fontSize: Math.round(pt * LARGE) + "pt",
-        transform: "translate(" + mm(at.x) + ", " + mm(at.base - RISE * pt * PT) + ") scale(" + 1 / LARGE + ")" });
+        transform: "translate(" + mm(at.x) + ", " + mm(layout.high + at.base - RISE * pt * PT) + ") scale(" + 1 / LARGE + ")" });
       if (at.bold) box.style.fontWeight = "700";
       if (at.mid) box.style.textAlign = "center";
       node.appendChild(box);
@@ -2598,7 +2598,7 @@ const tagNode = (() => {
       path.setAttribute("d", d);
       svg.setAttribute("class", "qr");
       svg.setAttribute("viewBox", "0 0 " + squares.length + " " + squares.length);
-      svg.style.transform = "translate(" + mm(x) + ", " + mm(y) + ") scale(" + side / 25.4 + ")";
+      svg.style.transform = "translate(" + mm(x) + ", " + mm(layout.high + y) + ") scale(" + side / 25.4 + ")";
       svg.appendChild(path);
       node.appendChild(svg);
       return side;
@@ -3066,11 +3066,12 @@ let pvSaid = null;
 const pieceSaid = (p) => String([p.serial, p.article, p.tag_code].find((v) => !blank(v)) || "—");
 function tagOutline(l) {
   if (l.id !== "dumbbell_56x13") return "M0 0h" + l.w + "v" + l.h + "H0z";
-  const end = 22, neck = l.w - 2 * end, edge = (l.h - 6) / 2;
-  return "M0 0h" + end + "v" + edge + "h" + neck + "V0h" + end + "v" + l.h + "h-" + end + "v-" + edge + "h-" + neck + "v" + edge + "H0z";
+  const { full, neck, edge } = DUMBBELL, mid = (full + neck) / 2, w = l.w, h = l.h;
+  return "M0 0H" + full + "C" + mid + " 0 " + mid + " " + edge + " " + neck + " " + edge + "H" + (w - neck) + "C" + (w - mid) + " " + edge + " " + (w - mid) + " 0 " + (w - full) + " 0H" + w
+    + "V" + h + "H" + (w - full) + "C" + (w - mid) + " " + h + " " + (w - mid) + " " + (h - edge) + " " + (w - neck) + " " + (h - edge) + "H" + neck + "C" + mid + " " + (h - edge) + " " + mid + " " + h + " " + full + " " + h + "H0z";
 }
 function tagPaper(node, l) {
-  return el("div", { class: "pv-paper " + l.id, style: "--w: " + l.w + "mm; --h: " + l.h + "mm" },
+  return el("div", { class: "pv-paper " + l.id, style: "--w: " + l.w + "mm; --h: " + l.h + "mm; --high: " + l.high + "mm" },
     el("span", { class: "pv-outline", "aria-hidden": "true", html: '<svg viewBox="0 0 ' + l.w + " " + l.h + '"><path d="' + tagOutline(l) + '"/></svg>' }), node);
 }
 
